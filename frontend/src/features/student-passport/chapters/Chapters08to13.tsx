@@ -166,8 +166,8 @@ export const Ch09LearningRhythm: React.FC<{ snapshot: StudentPassportSnapshot; c
           <motion.div
             initial={{ x: -50, y: 36, rotate: -3, scale: 0.9, opacity: 0 }}
             animate={{ x: 0, y: 0, rotate: 7, scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 160, damping: 16, delay: 0.44 }}
-            className="pointer-events-none absolute -right-12 -top-5 z-30 w-[132px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#9ec5e6] p-1.5 shadow-[0_18px_36px_rgba(8,18,14,0.42)]"
+            transition={{ type: 'spring', stiffness: 160, damping: 16, delay: 0.56 }}
+            className="sp-pop-sticker pointer-events-none absolute -right-12 -top-5 z-30 w-[132px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#9ec5e6] p-1.5 shadow-[0_18px_36px_rgba(8,18,14,0.42)]"
           >
             <div className="sp-font-serif text-[10px] italic text-[#17264b]">Greetings from</div>
             <div className="mt-1 rounded-md bg-[#1d345e] px-1.5 py-2.5 text-center text-white">

@@ -204,32 +204,72 @@
   animation: sp-foil-sweep 8.5s ease-in-out infinite;
 }
 
-/* Ambient drifting tree-branch canopy shadows unifying mat and passport */
-@keyframes sp-canopy-drift {
+/* Live organic swaying botanical canopy shadows — dual asynchronous wind cadences */
+@keyframes sp-canopy-sway-a {
   0%, 100% {
-    transform: translate3d(0px, 0px, 0) scale(1.03);
+    transform: translate3d(0px, 0px, 0) rotate(-0.6deg);
   }
-  50% {
-    transform: translate3d(16px, 10px, 0) scale(1.055);
+  33% {
+    transform: translate3d(12px, 6px, 0) rotate(0.9deg);
+  }
+  68% {
+    transform: translate3d(5px, 11px, 0) rotate(-0.2deg);
   }
 }
 
-.sp-canopy-drift {
-  animation: sp-canopy-drift 15s ease-in-out infinite;
+@keyframes sp-canopy-sway-b {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0.7deg) scale(1);
+  }
+  42% {
+    transform: translate3d(-14px, 8px, 0) rotate(-1.2deg) scale(1.018);
+  }
+  74% {
+    transform: translate3d(-6px, -4px, 0) rotate(0.4deg) scale(0.992);
+  }
 }
 
-/* Realistic 3D curved-illusion folding paper leaf anchored at center spine */
+.sp-canopy-sway-a {
+  transform-box: fill-box;
+  transform-origin: 0% 35%;
+  animation: sp-canopy-sway-a 9.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sp-canopy-sway-b {
+  transform-box: fill-box;
+  transform-origin: 95% 20%;
+  animation: sp-canopy-sway-b 6.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Hide popping overflow stickers on cloned/clipped turning-page layers mid-flip */
+[data-flipping="true"] .sp-pop-sticker {
+  display: none !important;
+}
+
+/* Keep already-printed ink crisp on turning pages and immediately after landing (zero fade-in blink) */
+[data-flipping="true"] .sp-stamp-pop,
+[data-flipping="true"] .sp-ink-rise,
+[data-instant-ink="true"] .sp-stamp-pop,
+[data-instant-ink="true"] .sp-ink-rise {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/* Realistic 3D curved-illusion dual-sided page turn anchored at center spine */
 @keyframes sp-leaf-flip-forward {
   0% {
     transform: rotateY(0deg) skewY(0deg);
     box-shadow: -4px 0 18px rgba(12, 16, 30, 0.08);
   }
   42% {
-    transform: rotateY(-78deg) skewY(-2.4deg) scaleX(0.98);
+    transform: rotateY(-78deg) skewY(-2.4deg) scaleX(0.985);
     box-shadow: -28px 18px 46px rgba(10, 14, 28, 0.36);
   }
   58% {
-    transform: rotateY(-108deg) skewY(1.8deg) scaleX(0.98);
+    transform: rotateY(-108deg) skewY(1.8deg) scaleX(0.985);
     box-shadow: 24px 16px 42px rgba(10, 14, 28, 0.32);
   }
   100% {
@@ -244,11 +284,11 @@
     box-shadow: 4px 0 12px rgba(12, 16, 30, 0.06);
   }
   42% {
-    transform: rotateY(-102deg) skewY(2.2deg) scaleX(0.98);
+    transform: rotateY(-102deg) skewY(2.2deg) scaleX(0.985);
     box-shadow: 26px 18px 44px rgba(10, 14, 28, 0.34);
   }
   58% {
-    transform: rotateY(-72deg) skewY(-1.8deg) scaleX(0.98);
+    transform: rotateY(-72deg) skewY(-1.8deg) scaleX(0.985);
     box-shadow: -26px 16px 42px rgba(10, 14, 28, 0.32);
   }
   100% {
@@ -259,12 +299,12 @@
 
 .sp-leaf-forward {
   transform-origin: left center;
-  animation: sp-leaf-flip-forward 0.68s cubic-bezier(0.36, 0.08, 0.22, 1) forwards;
+  animation: sp-leaf-flip-forward 0.76s cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
 }
 
 .sp-leaf-backward {
   transform-origin: left center;
-  animation: sp-leaf-flip-backward 0.68s cubic-bezier(0.36, 0.08, 0.22, 1) forwards;
+  animation: sp-leaf-flip-backward 0.76s cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
 }
 
 @keyframes sp-leaf-shadow-fade {
@@ -274,7 +314,7 @@
 }
 
 .sp-leaf-cast-shadow {
-  animation: sp-leaf-shadow-fade 0.68s cubic-bezier(0.36, 0.08, 0.22, 1) forwards;
+  animation: sp-leaf-shadow-fade 0.76s cubic-bezier(0.32, 0.08, 0.22, 1) forwards;
 }
 
 /* Smooth ink-stamp pop & sticker settle choreography */
@@ -356,7 +396,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sp-canopy-drift,
+  .sp-canopy-sway-a,
+  .sp-canopy-sway-b,
   .sp-foil-sheen,
   .sp-sticker-peek,
   .sp-leaf-forward,

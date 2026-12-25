@@ -53,8 +53,8 @@ class PassportAudioEngine {
         void this.ctx.resume();
       }
       if (!this.noiseBuffer) {
-        // Build 1.2s of soft pink-ish paper noise once and reuse it.
-        const length = Math.floor(this.ctx.sampleRate * 1.2);
+        // Build 1.4s of velvety pink/brown cotton-paper noise once and reuse it.
+        const length = Math.floor(this.ctx.sampleRate * 1.4);
         const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
         const data = buffer.getChannelData(0);
         let b0 = 0;
@@ -62,10 +62,10 @@ class PassportAudioEngine {
         let b2 = 0;
         for (let i = 0; i < length; i += 1) {
           const white = Math.random() * 2 - 1;
-          b0 = 0.997 * b0 + white * 0.029;
-          b1 = 0.985 * b1 + white * 0.032;
-          b2 = 0.950 * b2 + white * 0.048;
-          data[i] = (b0 + b1 + b2 + white * 0.18) * 1.5;
+          b0 = 0.998 * b0 + white * 0.025;
+          b1 = 0.988 * b1 + white * 0.028;
+          b2 = 0.960 * b2 + white * 0.042;
+          data[i] = (b0 + b1 + b2 + white * 0.065) * 1.35;
         }
         this.noiseBuffer = buffer;
       }
@@ -75,117 +75,121 @@ class PassportAudioEngine {
     }
   }
 
-  /** Realistic crisp cotton-paper page turn */
+  /** Silky, smooth cotton-paper page turn */
   public playPageFlip(direction: 1 | -1 = 1): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
-    const dur = 0.34;
+    const dur = 0.54;
 
-    // 1. Primary sweeping paper whoosh
+    // 1. Warm velvety air-whoosh sweep matching the curved 3D paper arc
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
-    src.playbackRate.setValueAtTime(direction > 0 ? 1.02 : 0.94, now);
-
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.setValueAtTime(1.4, now);
-    if (direction > 0) {
-      bp.frequency.setValueAtTime(750, now);
-      bp.frequency.exponentialRampToValueAtTime(2550, now + 0.13);
-      bp.frequency.exponentialRampToValueAtTime(920, now + dur);
-    } else {
-      bp.frequency.setValueAtTime(1050, now);
-      bp.frequency.exponentialRampToValueAtTime(2200, now + 0.11);
-      bp.frequency.exponentialRampToValueAtTime(680, now + dur);
-    }
+    src.playbackRate.setValueAtTime(direction > 0 ? 0.96 : 0.89, now);
 
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.setValueAtTime(340, now);
+    hp.frequency.setValueAtTime(210, now);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.setValueAtTime(0.85, now);
+    if (direction > 0) {
+      bp.frequency.setValueAtTime(420, now);
+      bp.frequency.exponentialRampToValueAtTime(1120, now + 0.21);
+      bp.frequency.exponentialRampToValueAtTime(460, now + dur);
+    } else {
+      bp.frequency.setValueAtTime(520, now);
+      bp.frequency.exponentialRampToValueAtTime(980, now + 0.19);
+      bp.frequency.exponentialRampToValueAtTime(400, now + dur);
+    }
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1750, now);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.24, now + 0.045);
-    gain.gain.exponentialRampToValueAtTime(0.11, now + 0.16);
+    gain.gain.linearRampToValueAtTime(0.085, now + 0.11);
+    gain.gain.exponentialRampToValueAtTime(0.115, now + 0.22);
+    gain.gain.exponentialRampToValueAtTime(0.032, now + 0.4);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     src.connect(hp);
     hp.connect(bp);
-    bp.connect(gain);
+    bp.connect(lp);
+    lp.connect(gain);
     gain.connect(ctx.destination);
-    src.start(now, Math.random() * 0.4, dur + 0.05);
+    src.start(now, Math.random() * 0.45, dur + 0.08);
 
-    // 2. Crisp finger-lift crackle transient at start
+    // 2. Delicate soft-vellum finger brush (no harsh high-frequency scratch)
     const lift = ctx.createBufferSource();
     lift.buffer = this.noiseBuffer;
     const liftBp = ctx.createBiquadFilter();
     liftBp.type = 'bandpass';
-    liftBp.frequency.setValueAtTime(3400, now);
-    liftBp.Q.setValueAtTime(2.6, now);
+    liftBp.frequency.setValueAtTime(1420, now);
+    liftBp.Q.setValueAtTime(0.95, now);
     const liftGain = ctx.createGain();
     liftGain.gain.setValueAtTime(0.0001, now);
-    liftGain.gain.linearRampToValueAtTime(0.14, now + 0.014);
-    liftGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    liftGain.gain.linearRampToValueAtTime(0.032, now + 0.035);
+    liftGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
     lift.connect(liftBp);
     liftBp.connect(liftGain);
     liftGain.connect(ctx.destination);
-    lift.start(now, Math.random() * 0.5, 0.07);
+    lift.start(now, Math.random() * 0.5, 0.14);
 
-    // 3. Soft paper settle thud as page lands flat
+    // 3. Soft cushioned sine settle as the leaf rests flat on the stack
     const osc = ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(165, now + 0.25);
-    osc.frequency.exponentialRampToValueAtTime(68, now + 0.33);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(98, now + 0.4);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.54);
     const thudGain = ctx.createGain();
-    thudGain.gain.setValueAtTime(0.0001, now + 0.24);
-    thudGain.gain.linearRampToValueAtTime(0.045, now + 0.26);
-    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+    thudGain.gain.setValueAtTime(0.0001, now + 0.39);
+    thudGain.gain.linearRampToValueAtTime(0.022, now + 0.42);
+    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
     osc.connect(thudGain);
     thudGain.connect(ctx.destination);
-    osc.start(now + 0.24);
-    osc.stop(now + 0.36);
+    osc.start(now + 0.39);
+    osc.stop(now + 0.58);
   }
 
-  /** Heavier leather cover open / close foley */
+  /** Plush leather cover open / close foley */
   public playCoverThud(opening = true): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
 
-    // Leather friction sweep
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(opening ? 1300 : 950, now);
-    lp.frequency.exponentialRampToValueAtTime(380, now + 0.38);
+    lp.frequency.setValueAtTime(opening ? 980 : 760, now);
+    lp.frequency.exponentialRampToValueAtTime(300, now + 0.48);
 
     const nGain = ctx.createGain();
     nGain.gain.setValueAtTime(0.0001, now);
-    nGain.gain.linearRampToValueAtTime(0.22, now + 0.06);
-    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    nGain.gain.linearRampToValueAtTime(0.11, now + 0.1);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
     src.connect(lp);
     lp.connect(nGain);
     nGain.connect(ctx.destination);
-    src.start(now, 0.1, 0.45);
+    src.start(now, 0.1, 0.56);
 
-    // Warm desk thump
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(opening ? 128 : 108, now + (opening ? 0.18 : 0.08));
-    osc.frequency.exponentialRampToValueAtTime(48, now + (opening ? 0.34 : 0.26));
+    osc.frequency.setValueAtTime(opening ? 112 : 94, now + (opening ? 0.22 : 0.1));
+    osc.frequency.exponentialRampToValueAtTime(46, now + (opening ? 0.42 : 0.32));
     const gain = ctx.createGain();
-    const t0 = now + (opening ? 0.18 : 0.08);
+    const t0 = now + (opening ? 0.22 : 0.1);
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(0.14, t0 + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+    gain.gain.linearRampToValueAtTime(0.085, t0 + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(t0);
-    osc.stop(t0 + 0.2);
+    osc.stop(t0 + 0.26);
   }
 
   /** Realistic wooden-handle rubber ink-stamp THUD */

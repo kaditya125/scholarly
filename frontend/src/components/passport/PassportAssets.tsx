@@ -136,7 +136,7 @@ export function CanopyShadowOverlay() {
             <feGaussianBlur stdDeviation="11" />
           </filter>
         </defs>
-        <g filter="url(#branch-leaf-blur)" fill="#0c1c11">
+        <g className="sp-canopy-sway-a" filter="url(#branch-leaf-blur)" fill="#0c1c11">
           {/* Left overhanging branch + serrated leaf clusters */}
           <path d="M -30 340 Q 95 280 215 160" stroke="#0c1c11" strokeWidth="10" fill="none" />
           <ellipse cx="38" cy="140" rx="74" ry="38" transform="rotate(-38 38 140)" />
@@ -151,7 +151,9 @@ export function CanopyShadowOverlay() {
           <ellipse cx="195" cy="690" rx="76" ry="36" transform="rotate(-24 195 690)" />
           <ellipse cx="315" cy="765" rx="92" ry="40" transform="rotate(14 315 765)" />
           <ellipse cx="430" cy="690" rx="54" ry="24" transform="rotate(-30 430 690)" />
+        </g>
 
+        <g className="sp-canopy-sway-b" filter="url(#branch-leaf-blur)" fill="#0c1c11">
           {/* Sweeping delicate leaf cluster brushing right across the upper-right of the passport */}
           <ellipse cx="792" cy="148" rx="68" ry="32" transform="rotate(-28 792 148)" />
           <ellipse cx="868" cy="222" rx="58" ry="26" transform="rotate(22 868 222)" />

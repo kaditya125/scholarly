@@ -3,6 +3,34 @@ import { motion } from 'motion/react';
 import { BookOpen, CheckCircle2, Compass, Flag, Layers, MessageSquare, Mic, Sparkles } from 'lucide-react';
 import { StudentPassportSnapshot } from '../types/studentPassport.types';
 
+/** Realistic hand-sewn waxed linen saddle-stitch binding down the center fold of every spread. */
+export const SpineStitching: React.FC<{ leftStyle?: string }> = ({ leftStyle = '50%' }) => (
+  <div
+    className="pointer-events-none absolute inset-y-0 z-30 flex -translate-x-1/2 flex-col items-center justify-between py-10"
+    style={{ left: leftStyle }}
+    aria-hidden="true"
+  >
+    {/* Deep fold shadow crease running continuously down the spine */}
+    <span className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-[#0f162c]/32" />
+    {[0, 1, 2, 3, 4].map((i) => (
+      <div key={i} className="relative z-10 flex flex-col items-center">
+        {/* Top punched eyelet hole */}
+        <span className="h-[4px] w-[4px] rounded-full bg-[#131a30]/80 shadow-[inset_0_1px_1px_rgba(0,0,0,0.75)]" />
+        {/* Raised ivory waxed-linen stitch thread */}
+        <span
+          className="-my-[1px] h-[34px] w-[3.5px] rounded-full border-x border-[#7d735f]/65 shadow-[0_1px_2.5px_rgba(8,12,24,0.58),1px_0_0_rgba(255,255,255,0.28)]"
+          style={{
+            background:
+              'linear-gradient(90deg, #b9ae97 0%, #fffdf6 38%, #efe7d5 70%, #9b917c 100%)',
+          }}
+        />
+        {/* Bottom punched eyelet hole */}
+        <span className="h-[4px] w-[4px] rounded-full bg-[#131a30]/80 shadow-[inset_0_1px_1px_rgba(0,0,0,0.75)]" />
+      </div>
+    ))}
+  </div>
+);
+
 /** Shared editorial spread frame keeping all 13 chapters physically unified. */
 export const SpreadFrame: React.FC<{
   left: React.ReactNode;
@@ -29,11 +57,7 @@ export const SpreadFrame: React.FC<{
     <div className="sp-book-shadow relative flex rounded-[14px] border-2 border-[#1f3278]">
       <div className="sp-paper-stack-edge-left pointer-events-none absolute inset-y-0 left-0 z-20 w-[4px] rounded-l-[12px]" />
       <div className="sp-paper-stack-edge-right pointer-events-none absolute inset-y-0 right-0 z-20 w-[4px] rounded-r-[12px]" />
-      <div className="pointer-events-none absolute inset-y-0 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center justify-evenly">
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i} className="h-5 w-[2.5px] rounded-full bg-[#17264b]/32" />
-        ))}
-      </div>
+      <SpineStitching />
       <div className={`${leftClass} sp-gutter-right relative flex h-[530px] w-[412px] flex-col justify-between rounded-l-[14px] p-7`}>
         {left}
       </div>
@@ -620,8 +644,8 @@ export const Ch07KnowledgeLibrary: React.FC<{ snapshot: StudentPassportSnapshot;
           <motion.div
             initial={{ x: -72, y: 12, rotate: -4, scale: 0.88, opacity: 0 }}
             animate={{ x: 0, y: 0, rotate: 7, scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 165, damping: 16, delay: 0.44 }}
-            className="pointer-events-none absolute -right-14 bottom-20 z-30 w-[134px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#1e356e] text-white shadow-[0_18px_36px_rgba(8,18,14,0.42)]"
+            transition={{ type: 'spring', stiffness: 165, damping: 16, delay: 0.56 }}
+            className="sp-pop-sticker pointer-events-none absolute -right-14 bottom-20 z-30 w-[134px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#1e356e] text-white shadow-[0_18px_36px_rgba(8,18,14,0.42)]"
           >
             <div className="bg-[#ebcb62] px-2 py-1 text-center sp-font-mono text-[7.5px] font-bold uppercase tracking-[0.08em] text-[#1b1a18]">
               {knowledge.totalTokens > 0 ? knowledge.bookEquivalent.badgeLabel : `${creations.notebooksCount} NOTEBOOKS`}

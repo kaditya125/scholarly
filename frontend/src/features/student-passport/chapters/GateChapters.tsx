@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, ArrowRight, Grid3X3 } from 'lucide-react';
 import { StudentPassportSnapshot } from '../types/studentPassport.types';
 import { SadhyaDotMatrixEmblem } from '../../../components/passport/PassportAssets';
+import { SpineStitching } from './Chapters03to07';
 
 /**
  * Printed-photo student portrait box:
@@ -129,12 +130,37 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
   snapshot,
   onOpen,
 }) => {
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, px: 50, py: 35, hovered: false });
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2; // -1..1
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2; // -1..1
+    setTilt({
+      rx: -ny * 7.5,
+      ry: nx * 9,
+      px: Math.round(50 + nx * 36),
+      py: Math.round(50 + ny * 36),
+      hovered: true,
+    });
+  };
+
+  const handleMouseLeave = () => {
+    setTilt({ rx: 0, ry: 0, px: 50, py: 35, hovered: false });
+  };
+
   return (
-    <div className="relative flex items-center justify-center">
-      {/* Physical printed & die-cut peeking inserts behind cover */}
+    <div
+      className="relative flex items-center justify-center"
+      style={{ perspective: '1300px' }}
+    >
+      {/* Physical printed & die-cut peeking inserts behind cover (react softly on cover hover) */}
       <div
-        className="sp-sticker-peek pointer-events-none absolute -top-7 left-[22%] h-16 w-32 overflow-hidden rounded-t-xl border-[3px] border-white/95 shadow-lg"
-        style={{ background: 'linear-gradient(180deg, #9fc7e8 0%, #d8eaf7 68%, #f4efe2 100%)' }}
+        className="sp-sticker-peek pointer-events-none absolute -top-7 left-[22%] h-16 w-32 overflow-hidden rounded-t-xl border-[3px] border-white/95 shadow-lg transition-transform duration-500"
+        style={{
+          background: 'linear-gradient(180deg, #9fc7e8 0%, #d8eaf7 68%, #f4efe2 100%)',
+          transform: tilt.hovered ? 'translateY(-4px) rotate(-1.5deg)' : undefined,
+        }}
       >
         <div className="absolute right-4 top-2.5 h-3.5 w-3.5 rounded-full bg-[#f5d278]" />
         <div className="absolute bottom-0 right-5 h-7 w-2 bg-[#fff9f0]" />
@@ -145,7 +171,12 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
       </div>
 
       {/* Die-cut illustrated academic sticker tab on mid-right */}
-      <div className="pointer-events-none absolute top-[28%] -right-5 h-32 w-12 rotate-2 rounded-r-2xl border-[3px] border-[#fcfaf4] bg-[#ebcb62] shadow-lg overflow-hidden transition-transform duration-300 group-hover:translate-x-0.5">
+      <div
+        className="pointer-events-none absolute top-[28%] -right-5 h-32 w-12 overflow-hidden rounded-r-2xl border-[3px] border-[#fcfaf4] bg-[#ebcb62] shadow-lg transition-transform duration-500"
+        style={{
+          transform: tilt.hovered ? 'translateX(4px) rotate(3.5deg)' : 'rotate(2deg)',
+        }}
+      >
         <div className="absolute inset-x-0 bottom-0 h-16 bg-[#1e356e]" />
         <div className="absolute right-1.5 top-3 h-3 w-3 rounded-full bg-[#ed6b76]" />
         <div className="absolute right-1.5 top-8 h-3 w-3 rounded-full bg-[#ed6b76]" />
@@ -153,16 +184,43 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
       </div>
 
       {/* Die-cut red HELLO name-tag corner peek */}
-      <div className="pointer-events-none absolute bottom-[12%] -right-5 h-20 w-11 rotate-6 rounded-r-xl border-[3px] border-[#fcfaf4] bg-[#df4856] shadow-lg overflow-hidden">
+      <div
+        className="pointer-events-none absolute bottom-[12%] -right-5 h-20 w-11 overflow-hidden rounded-r-xl border-[3px] border-[#fcfaf4] bg-[#df4856] shadow-lg transition-transform duration-500"
+        style={{
+          transform: tilt.hovered ? 'translateX(5px) rotate(8.5deg)' : 'rotate(6deg)',
+        }}
+      >
         <div className="absolute inset-x-0 bottom-4 top-6 bg-[#fcfaf4]" />
       </div>
 
-      <button
+      <motion.button
         type="button"
         onClick={onOpen}
-        className="sp-leather-cover group relative flex h-[452px] w-[332px] flex-col justify-between overflow-hidden rounded-r-[18px] rounded-l-[6px] px-6 py-6 text-left text-white transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.015] hover:-rotate-[0.4deg] focus:outline-none focus:ring-2 focus:ring-white/60 sm:h-[516px] sm:w-[400px] sm:px-7 sm:py-7"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        animate={{
+          rotateX: tilt.rx,
+          rotateY: tilt.ry,
+          scale: tilt.hovered ? 1.022 : 1,
+        }}
+        transition={{ type: 'spring', stiffness: 220, damping: 20, mass: 0.6 }}
+        style={{
+          transformStyle: 'preserve-3d',
+          boxShadow: tilt.hovered
+            ? `${Math.round(-tilt.ry * 2.1)}px ${Math.round(30 + tilt.rx * 1.4)}px 68px rgba(6,20,14,0.6), ${Math.round(-tilt.ry)}px 12px 24px rgba(6,20,14,0.34), inset 0 1px 0 rgba(255,255,255,0.22)`
+            : undefined,
+        }}
+        className="sp-leather-cover group relative flex h-[452px] w-[332px] flex-col justify-between overflow-hidden rounded-r-[18px] rounded-l-[6px] px-6 py-6 text-left text-white focus:outline-none focus:ring-2 focus:ring-white/60 sm:h-[516px] sm:w-[400px] sm:px-7 sm:py-7"
         aria-label={`Open ${snapshot.identity.displayName}'s ${snapshot.year} Sadhya Student Passport`}
       >
+        {/* Dynamic mouse-tracking leather specular light */}
+        <div
+          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+          style={{
+            opacity: tilt.hovered ? 1 : 0,
+            background: `radial-gradient(circle at ${tilt.px}% ${tilt.py}%, rgba(255,255,255,0.18) 0%, rgba(160,185,255,0.06) 28%, rgba(0,0,0,0) 60%)`,
+          }}
+        />
         {/* Stitched vertical spine groove */}
         <div
           className="pointer-events-none absolute inset-y-0 left-[9%] w-3"
@@ -206,7 +264,7 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
             {snapshot.identity.displayName}
           </span>
         </div>
-      </button>
+      </motion.button>
     </div>
   );
 };
@@ -374,11 +432,7 @@ export const GateCh01Identity: React.FC<{ snapshot: StudentPassportSnapshot; com
       <div className="sp-paper-stack-edge-left pointer-events-none absolute inset-y-0 left-0 z-20 w-[4px] rounded-l-[12px]" />
       <div className="sp-paper-stack-edge-right pointer-events-none absolute inset-y-0 right-0 z-20 w-[4px] rounded-r-[12px]" />
       {/* Stitched linen binding thread loops along spine */}
-      <div className="pointer-events-none absolute inset-y-0 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center justify-evenly">
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i} className="h-5 w-[2.5px] rounded-full bg-[#17264b]/35" />
-        ))}
-      </div>
+      <SpineStitching />
       {leftPage}
       {rightPage}
 
@@ -386,8 +440,8 @@ export const GateCh01Identity: React.FC<{ snapshot: StudentPassportSnapshot; com
       <motion.div
         initial={{ x: -86, y: -24, rotate: 2, scale: 0.88, opacity: 0 }}
         animate={{ x: 0, y: 0, rotate: -10, scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 165, damping: 16, delay: 0.42 }}
-        className="pointer-events-auto absolute -bottom-7 -right-14 z-30 w-[188px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#e24c5b] p-1.5 shadow-[0_18px_36px_rgba(8,18,14,0.45)]"
+        transition={{ type: 'spring', stiffness: 165, damping: 16, delay: 0.56 }}
+        className="sp-pop-sticker pointer-events-auto absolute -bottom-7 -right-14 z-30 w-[188px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#e24c5b] p-1.5 shadow-[0_18px_36px_rgba(8,18,14,0.45)]"
       >
         <div className="pb-1 text-center leading-none">
           <div className="sp-font-display text-[19px] tracking-wide text-white">HELLO</div>
@@ -654,14 +708,7 @@ export const GateCh02YearStamped: React.FC<{
       {/* Subtle layered deckled paper stack edges */}
       <div className="sp-paper-stack-edge-left pointer-events-none absolute inset-y-0 left-0 z-20 w-[4px] rounded-l-[12px]" />
       {/* Stitched linen binding thread loops along spine */}
-      <div
-        className="pointer-events-none absolute inset-y-0 z-30 flex -translate-x-1/2 flex-col items-center justify-evenly"
-        style={{ left: '412px' }}
-      >
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i} className="h-5 w-[2.5px] rounded-full bg-[#17264b]/35" />
-        ))}
-      </div>
+      <SpineStitching leftStyle="412px" />
       {leftPage}
       {rightPage}
       <AnimatePresence initial={false}>

@@ -78,9 +78,12 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
 }) => {
   const prevPageRef = useRef<GatePageId>(page);
   const [flipState, setFlipState] = useState<{
+    from: GatePageId;
+    to: GatePageId;
     dir: 'forward' | 'backward';
     key: number;
   } | null>(null);
+  const [instantInkPage, setInstantInkPage] = useState<GatePageId | null>(null);
   const flipKeyRef = useRef(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -89,14 +92,16 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
     prevPageRef.current = page;
     if (prev === page || isMobile) return;
 
-    // Trigger physical 3D folding leaf on any inner spread turn (Ch.01 <-> Ch.13)
+    // Trigger physical 3D dual-sided REAL CONTENT page turn on any inner spread (Ch.01 <-> Ch.13)
     if (INNER_SPREADS.has(prev) && INNER_SPREADS.has(page)) {
       const dir = GATE_PAGES.indexOf(page) > GATE_PAGES.indexOf(prev) ? 'forward' : 'backward';
       flipKeyRef.current += 1;
-      setFlipState({ dir, key: flipKeyRef.current });
-      const timer = window.setTimeout(() => setFlipState(null), 700);
+      setInstantInkPage(page);
+      setFlipState({ from: prev, to: page, dir, key: flipKeyRef.current });
+      const timer = window.setTimeout(() => setFlipState(null), 780);
       return () => window.clearTimeout(timer);
     }
+    setInstantInkPage(null);
     setFlipState(null);
   }, [page, isMobile]);
 
@@ -123,6 +128,65 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
     }
   };
 
+  const renderSpread = (id: GatePageId, allowWall = false) => {
+    switch (id) {
+      case 'cover':
+        return <GateFrontCover snapshot={snapshot} onOpen={onNext} />;
+      case 'ch01':
+        return <GateCh01Identity snapshot={snapshot} compact={isMobile} />;
+      case 'ch02':
+        return (
+          <GateCh02YearStamped
+            snapshot={snapshot}
+            wallOpen={allowWall ? wallOpen : false}
+            onToggleWall={onToggleWall}
+            compact={isMobile}
+          />
+        );
+      case 'ch03':
+        return <Ch03Syllabus snapshot={snapshot} compact={isMobile} />;
+      case 'ch04':
+        return <Ch04Mastery snapshot={snapshot} compact={isMobile} />;
+      case 'ch05':
+        return <Ch05AiJourney snapshot={snapshot} compact={isMobile} />;
+      case 'ch06':
+        return <Ch06PracticeGround snapshot={snapshot} compact={isMobile} />;
+      case 'ch07':
+        return <Ch07KnowledgeLibrary snapshot={snapshot} compact={isMobile} />;
+      case 'ch08':
+        return <Ch08BeyondScreen snapshot={snapshot} compact={isMobile} />;
+      case 'ch09':
+        return <Ch09LearningRhythm snapshot={snapshot} compact={isMobile} />;
+      case 'ch10':
+        return <Ch10Achievements snapshot={snapshot} compact={isMobile} />;
+      case 'ch11':
+        return <Ch11Progress snapshot={snapshot} compact={isMobile} />;
+      case 'ch12':
+        return (
+          <Ch12NextChapter
+            snapshot={snapshot}
+            pledgeStamped={pledgeStamped}
+            pledgeLoading={pledgeLoading}
+            onStampPledge={onStampPledge}
+            compact={isMobile}
+          />
+        );
+      case 'ch13':
+        return <Ch13FounderNote snapshot={snapshot} compact={isMobile} />;
+      case 'back':
+        return <GateBackCover snapshot={snapshot} />;
+      case 'end':
+        return (
+          <ClosingNextStepCard
+            snapshot={snapshot}
+            onShare={onShare}
+            onOpenPlan={onOpenPlan}
+            compact={isMobile}
+          />
+        );
+    }
+  };
+
   return (
     <div
       ref={scrollRef}
@@ -135,118 +199,115 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
       <StudyDeskBackground />
 
       <div className="sp-preserve-3d relative z-10 flex w-full items-center justify-center">
-        {/* Smooth cover-open / close & spread entrance choreography */}
-        <motion.div
-          key={`${page}-${isMobile ? 'm' : 'd'}`}
-          initial={
-            isMobile
-              ? { opacity: 0, y: 14, scale: 0.985 }
-              : page === 'cover'
-                ? { opacity: 0.9, rotateY: -14, scale: 0.96 }
-                : page === 'back'
-                  ? { opacity: 0.92, rotateY: 12, scale: 0.96 }
-                  : page === 'end'
-                    ? { opacity: 0.92, y: 10, scale: 0.975 }
-                    : { opacity: 0.95, scale: 0.98 }
-          }
-          animate={{ opacity: 1, y: 0, rotateY: 0, scale: 1 }}
-          transition={{ duration: 0.56, ease: [0.22, 1, 0.36, 1] }}
-          className="sp-preserve-3d relative flex w-full items-center justify-center"
-        >
-          {page === 'cover' && <GateFrontCover snapshot={snapshot} onOpen={onNext} />}
-          {page === 'ch01' && <GateCh01Identity snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch02' && (
-            <GateCh02YearStamped
-              snapshot={snapshot}
-              wallOpen={wallOpen}
-              onToggleWall={onToggleWall}
-              compact={isMobile}
-            />
-          )}
-          {page === 'ch03' && <Ch03Syllabus snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch04' && <Ch04Mastery snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch05' && <Ch05AiJourney snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch06' && <Ch06PracticeGround snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch07' && <Ch07KnowledgeLibrary snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch08' && <Ch08BeyondScreen snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch09' && <Ch09LearningRhythm snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch10' && <Ch10Achievements snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch11' && <Ch11Progress snapshot={snapshot} compact={isMobile} />}
-          {page === 'ch12' && (
-            <Ch12NextChapter
-              snapshot={snapshot}
-              pledgeStamped={pledgeStamped}
-              pledgeLoading={pledgeLoading}
-              onStampPledge={onStampPledge}
-              compact={isMobile}
-            />
-          )}
-          {page === 'ch13' && <Ch13FounderNote snapshot={snapshot} compact={isMobile} />}
-          {page === 'back' && <GateBackCover snapshot={snapshot} />}
-          {page === 'end' && (
-            <ClosingNextStepCard
-              snapshot={snapshot}
-              onShare={onShare}
-              onOpenPlan={onOpenPlan}
-              compact={isMobile}
-            />
-          )}
-
-          {/* Physical 3D folding paper page-flip leaf overlay (desktop Ch.01 <-> Ch.13) */}
-          {!isMobile && flipState && (
+        {/* Dual-sided real-content 3D page turn (desktop Ch.01 <-> Ch.13) */}
+        {!isMobile && flipState ? (
+          <div
+            key={flipState.key}
+            data-flipping="true"
+            className="sp-preserve-3d relative flex h-[534px] w-[828px] items-center justify-center"
+            aria-hidden="true"
+          >
+            {/* Stationary LEFT half underneath: outgoing left (forward) OR incoming left (backward) */}
             <div
-              key={flipState.key}
-              className="sp-preserve-3d pointer-events-none absolute inset-0 z-40 flex items-center justify-center"
-              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              style={{ clipPath: 'inset(0 50% 0 0)' }}
             >
-              {/* Soft cast shadow sweeping cleanly across the book during page arc */}
+              {renderSpread(flipState.dir === 'forward' ? flipState.from : flipState.to, false)}
+            </div>
+
+            {/* Stationary RIGHT half underneath: incoming right (forward) OR outgoing right (backward) */}
+            <div
+              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              style={{ clipPath: 'inset(0 0 0 50%)' }}
+            >
+              {renderSpread(flipState.dir === 'forward' ? flipState.to : flipState.from, false)}
+            </div>
+
+            {/* Soft moving cast shadow sweeping cleanly across the open book */}
+            <div
+              className="sp-leaf-cast-shadow pointer-events-none absolute h-[534px] w-[828px] rounded-[14px]"
+              style={{
+                zIndex: 35,
+                background:
+                  flipState.dir === 'forward'
+                    ? 'linear-gradient(90deg, rgba(10,14,28,0) 36%, rgba(10,14,28,0.42) 50%, rgba(10,14,28,0) 76%)'
+                    : 'linear-gradient(270deg, rgba(10,14,28,0) 36%, rgba(10,14,28,0.42) 50%, rgba(10,14,28,0) 76%)',
+              }}
+            />
+
+            {/* Hinged 3D turning leaf carrying ACTUAL rendered right/left pages on front & back */}
+            <div
+              className={`sp-preserve-3d absolute h-[534px] w-[414px] ${
+                flipState.dir === 'forward' ? 'sp-leaf-forward' : 'sp-leaf-backward'
+              }`}
+              style={{ left: '50%', zIndex: 40 }}
+            >
+              {/* Front face (visible when leaf sits on RIGHT side: 0deg → -90deg) */}
               <div
-                className="sp-leaf-cast-shadow pointer-events-none absolute h-[530px] w-[824px] rounded-[14px]"
-                style={{
-                  background:
-                    flipState.dir === 'forward'
-                      ? 'linear-gradient(90deg, rgba(10,14,28,0) 40%, rgba(10,14,28,0.6) 52%, rgba(10,14,28,0) 76%)'
-                      : 'linear-gradient(270deg, rgba(10,14,28,0) 40%, rgba(10,14,28,0.6) 52%, rgba(10,14,28,0) 76%)',
-                }}
-              />
-              {/* Hinged turning leaf sheet anchored precisely at center stitched spine */}
-              <div
-                className={`sp-preserve-3d absolute h-[530px] w-[412px] ${
-                  flipState.dir === 'forward' ? 'sp-leaf-forward' : 'sp-leaf-backward'
-                }`}
-                style={{ left: '50%' }}
+                className="absolute inset-0 overflow-hidden rounded-r-[14px]"
+                style={{ backfaceVisibility: 'hidden' }}
               >
-                {/* Front face (cream cotton stock w/ smooth full-bleed curved highlight) */}
+                <div className="pointer-events-none absolute left-[-414px] top-0 h-[534px] w-[828px]">
+                  {renderSpread(flipState.dir === 'forward' ? flipState.from : flipState.to, false)}
+                </div>
+                {/* Curved paper lighting sheen across turning page */}
                 <div
-                  className="sp-paper-cream absolute inset-0 rounded-r-[14px] border-y border-r border-[#1f3278]/40"
+                  className="pointer-events-none absolute inset-0"
                   style={{
-                    backfaceVisibility: 'hidden',
-                    backgroundSize: '100% 100%',
-                    backgroundRepeat: 'no-repeat',
-                    backgroundImage:
-                      'linear-gradient(90deg, rgba(16,20,36,0.16) 0%, rgba(255,255,255,0.22) 32%, rgba(16,20,36,0.06) 100%)',
+                    background:
+                      'linear-gradient(90deg, rgba(12,18,34,0.22) 0%, rgba(255,255,255,0.12) 26%, rgba(12,18,34,0.08) 100%)',
                   }}
                 />
-                {/* Back face (warm cream cotton stock facing opposite once rotated -180°) */}
+              </div>
+
+              {/* Back face (visible once rotated past -90deg toward LEFT side) */}
+              <div
+                className="absolute inset-0 overflow-hidden rounded-l-[14px]"
+                style={{
+                  transform: 'rotateY(180deg)',
+                  backfaceVisibility: 'hidden',
+                }}
+              >
+                <div className="pointer-events-none absolute left-0 top-0 h-[534px] w-[828px]">
+                  {renderSpread(flipState.dir === 'forward' ? flipState.to : flipState.from, false)}
+                </div>
+                {/* Curved paper lighting sheen across landed page */}
                 <div
-                  className="sp-paper-cream absolute inset-0 rounded-l-[14px] border-y border-l border-[#1f3278]/40"
+                  className="pointer-events-none absolute inset-0"
                   style={{
-                    transform: 'rotateY(180deg)',
-                    backfaceVisibility: 'hidden',
-                    backgroundSize: '100% 100%',
-                    backgroundRepeat: 'no-repeat',
-                    backgroundImage:
-                      'linear-gradient(270deg, rgba(16,20,36,0.16) 0%, rgba(255,255,255,0.2) 30%, rgba(16,20,36,0.05) 100%)',
+                    background:
+                      'linear-gradient(270deg, rgba(12,18,34,0.22) 0%, rgba(255,255,255,0.12) 26%, rgba(12,18,34,0.08) 100%)',
                   }}
                 />
               </div>
             </div>
-          )}
-        </motion.div>
+          </div>
+        ) : (
+          <motion.div
+            key={`${page}-${isMobile ? 'm' : 'd'}`}
+            data-instant-ink={instantInkPage === page ? 'true' : undefined}
+            initial={
+              isMobile
+                ? { opacity: 0, y: 14, scale: 0.985 }
+                : page === 'cover'
+                  ? { opacity: 0.9, rotateY: -14, scale: 0.96 }
+                  : page === 'back'
+                    ? { opacity: 0.92, rotateY: 12, scale: 0.96 }
+                    : page === 'end'
+                      ? { opacity: 0.92, y: 10, scale: 0.975 }
+                      : { opacity: 1, scale: 1 }
+            }
+            animate={{ opacity: 1, y: 0, rotateY: 0, scale: 1 }}
+            transition={{ duration: page === 'cover' || page === 'back' || isMobile ? 0.56 : 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="sp-preserve-3d relative flex w-full items-center justify-center"
+          >
+            {renderSpread(page, true)}
+          </motion.div>
+        )}
       </div>
 
-      {/* Unified drifting dappled tree-branch canopy shadow over BOTH mat and passport */}
-      <div className="sp-canopy-drift pointer-events-none fixed inset-0 z-20">
+      {/* Unified live swaying botanical tree-branch canopy shadow over BOTH mat and passport */}
+      <div className="pointer-events-none fixed inset-0 z-20">
         <CanopyShadowOverlay />
       </div>
     </div>
