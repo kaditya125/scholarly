@@ -1,7 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { 
-  UploadCloud,
   Film,
   Layers,
   Search,
@@ -21,16 +20,13 @@ import {
   Plus,
   Paperclip,
   Sparkles,
-  Zap,
   Brain,
-  ChevronRight,
   BrainCircuit,
   Activity,
   Trophy,
   Flame,
   Clock,
   HelpCircle,
-  Radio,
   Target,
   Compass,
   ArrowRight
@@ -46,6 +42,7 @@ import { useTheme } from "../lib/ThemeContext";
 import { api } from "../lib/api/client";
 import { useAdaptiveAssessment } from "../hooks/api/useAdaptiveAssessment";
 import { OnboardingChecklist } from "../components/dashboard/OnboardingChecklist";
+import QuickLaunchCards from "../components/dashboard/QuickLaunchCards";
 import { LearningVelocityWidget } from "../components/dashboard/LearningVelocityWidget";
 import { FocusAreasWidget } from "../components/dashboard/FocusAreasWidget";
 import { GreetingRobot } from "../components/dashboard/GreetingRobot";
@@ -440,96 +437,7 @@ export default function StudentDashboard() {
         </motion.div>
 
         {/* 4. Quick Launch Cards (4 Grid) */}
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1, duration: 0.3 }}
-          className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5"
-        >
-          <div 
-            onClick={() => navigate('/notebooks')} 
-            className={cn(
-              "p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border transition-all cursor-pointer group flex flex-col justify-between shadow-2xs",
-              isDarkMode 
-                ? "bg-[#161619] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.03]" 
-                : "bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-xs"
-            )}
-          >
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-300 group-hover:text-[#6ca855] dark:group-hover:text-[#c8e558] group-hover:border-[#6ca855]/30 dark:group-hover:border-[#c8e558]/30 transition-colors">
-                <UploadCloud className="w-4.5 h-4.5" />
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-[14px] text-slate-900 dark:text-white tracking-tight">Upload &amp; Analyze</h3>
-              <p className="text-[12px] sm:text-[12.5px] text-slate-500 dark:text-gray-400 mt-0.5 sm:mt-1 leading-snug sm:leading-relaxed">PDF, notes, syllabus &amp; web</p>
-            </div>
-          </div>
-
-          <div 
-            onClick={() => navigate('/podcasts')} 
-            className={cn(
-              "p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border transition-all cursor-pointer group flex flex-col justify-between shadow-2xs",
-              isDarkMode 
-                ? "bg-[#161619] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.03]" 
-                : "bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-xs"
-            )}
-          >
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-300 group-hover:text-[#6ca855] dark:group-hover:text-[#c8e558] group-hover:border-[#6ca855]/30 dark:group-hover:border-[#c8e558]/30 transition-colors">
-                <Headphones className="w-4.5 h-4.5" />
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-[14px] text-slate-900 dark:text-white tracking-tight">AI Podcasts</h3>
-              <p className="text-[12px] sm:text-[12.5px] text-slate-500 dark:text-gray-400 mt-0.5 sm:mt-1 leading-snug sm:leading-relaxed">Audio overview &amp; discussions</p>
-            </div>
-          </div>
-
-          <div 
-            onClick={() => navigate('/tests')} 
-            className={cn(
-              "p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border transition-all cursor-pointer group flex flex-col justify-between shadow-2xs",
-              isDarkMode 
-                ? "bg-[#161619] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.03]" 
-                : "bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-xs"
-            )}
-          >
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-300 group-hover:text-[#6ca855] dark:group-hover:text-[#c8e558] group-hover:border-[#6ca855]/30 dark:group-hover:border-[#c8e558]/30 transition-colors">
-                <Zap className="w-4.5 h-4.5" />
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-[14px] text-slate-900 dark:text-white tracking-tight">Adaptive Tests</h3>
-              <p className="text-[12px] sm:text-[12.5px] text-slate-500 dark:text-gray-400 mt-0.5 sm:mt-1 leading-snug sm:leading-relaxed">Mock papers &amp; AI diagnostics</p>
-            </div>
-          </div>
-
-          <div 
-            onClick={() => navigate('/my-classes')} 
-            className={cn(
-              "p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border transition-all cursor-pointer group flex flex-col justify-between shadow-2xs",
-              isDarkMode 
-                ? "bg-[#161619] border-white/[0.08] hover:border-white/20 hover:bg-white/[0.03]" 
-                : "bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-xs"
-            )}
-          >
-            <div className="flex items-center justify-between mb-3 sm:mb-4">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-300 group-hover:text-[#6ca855] dark:group-hover:text-[#c8e558] group-hover:border-[#6ca855]/30 dark:group-hover:border-[#c8e558]/30 transition-colors">
-                <Radio className="w-4.5 h-4.5" />
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-[14px] text-slate-900 dark:text-white tracking-tight">Live Classes</h3>
-              <p className="text-[12px] sm:text-[12.5px] text-slate-500 dark:text-gray-400 mt-0.5 sm:mt-1 leading-snug sm:leading-relaxed">Interactive &amp; recordings</p>
-            </div>
-          </div>
-        </motion.div>
+        <QuickLaunchCards isDarkMode={isDarkMode} />
 
         {/* 5. Study Tools & Content Shortcuts */}
         <motion.div 

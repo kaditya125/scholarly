@@ -21,6 +21,9 @@ interface ChecklistStep {
   time: string;
   icon: React.ElementType;
   path: string;
+  image: string;
+  imageAlt: string;
+  backdrop: string;
 }
 
 const STEPS: ChecklistStep[] = [
@@ -31,6 +34,9 @@ const STEPS: ChecklistStep[] = [
     time: '2 MIN',
     icon: User,
     path: '/onboarding',
+    image: '/images/dashboard/onboarding-profile.webp',
+    imageAlt: 'Colorful 3D peach-coral academic profile card with frosted avatar disc and slider toggle',
+    backdrop: '#fce0da',
   },
   {
     id: 'notebook',
@@ -39,6 +45,9 @@ const STEPS: ChecklistStep[] = [
     time: '5 MIN',
     icon: BookOpen,
     path: '/notebooks',
+    image: '/images/dashboard/onboarding-notebook.webp',
+    imageAlt: 'Colorful 3D cobalt-periwinkle study notebook with golden ribbon, pen, and aqua plus disc',
+    backdrop: '#d6e3ff',
   },
   {
     id: 'assessment',
@@ -47,6 +56,9 @@ const STEPS: ChecklistStep[] = [
     time: '20 MIN',
     icon: Brain,
     path: '/baseline-assessment',
+    image: '/images/dashboard/onboarding-assessment.webp',
+    imageAlt: 'Colorful 3D mint-citrus calibration dial gauge beside a frosted-glass checkmark cube',
+    backdrop: '#d8f4e4',
   },
   {
     id: 'chat',
@@ -55,6 +67,9 @@ const STEPS: ChecklistStep[] = [
     time: '3 MIN',
     icon: MessageSquare,
     path: '/chat',
+    image: '/images/dashboard/onboarding-chat.webp',
+    imageAlt: 'Colorful 3D indigo and pink speech bubbles with a golden crystal sparkle star',
+    backdrop: '#e2dbfc',
   },
   {
     id: 'explore',
@@ -63,6 +78,9 @@ const STEPS: ChecklistStep[] = [
     time: '2 MIN',
     icon: Compass,
     path: '/explore',
+    image: '/images/dashboard/onboarding-explore.webp',
+    imageAlt: 'Colorful 3D apricot flashcards, crimson-tipped compass dial, and lavender glass mind-map spheres',
+    backdrop: '#fde8d7',
   },
 ];
 
@@ -175,56 +193,111 @@ export function OnboardingChecklist() {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.04, duration: 0.25 }}
+                className="flex"
               >
                 <Link
                   to={step.path}
                   className={cn(
-                    'flex flex-row items-center gap-3 sm:flex-col sm:items-stretch sm:gap-0 w-full h-full rounded-xl sm:rounded-2xl p-3 sm:p-4 border transition-all duration-200 group cursor-pointer relative shadow-2xs',
+                    'flex flex-row items-center gap-3 sm:flex-col sm:items-stretch sm:justify-between sm:gap-0 w-full h-full rounded-xl sm:rounded-2xl p-2.5 border transition-all duration-200 group cursor-pointer relative shadow-2xs overflow-hidden',
                     done
-                      ? 'bg-slate-50/60 dark:bg-white/[0.02] border-slate-200/60 dark:border-white/5 opacity-60'
-                      : 'bg-white dark:bg-[#161619] border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50/80 dark:hover:bg-white/[0.04] hover:shadow-xs'
+                      ? 'bg-slate-50/70 dark:bg-white/[0.02] border-slate-200/70 dark:border-white/[0.06] opacity-85 hover:opacity-100'
+                      : 'bg-white dark:bg-[#161619] border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-[#c8e558]/35 hover:shadow-xs'
                   )}
                 >
-                  {/* Time / Status badge */}
-                  <div className="order-last sm:order-none shrink-0 flex items-center justify-between sm:mb-3">
-                    <span className={cn(
-                      'text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-md border',
-                      done 
-                        ? 'bg-[#6ca855]/15 text-[#6ca855] dark:bg-[#c8e558]/15 dark:text-[#c8e558] border-[#6ca855]/30 dark:border-[#c8e558]/30' 
+                  <div className="flex flex-row items-center gap-3 min-w-0 flex-1 sm:flex-col sm:items-stretch sm:gap-0">
+                    {/* Matching 16:10 3D visual bay (compact thumbnail on mobile rows, full top bay on desktop) */}
+                    <div
+                      className="relative h-12 w-16 shrink-0 sm:h-auto sm:w-full sm:aspect-[16/10] overflow-hidden rounded-lg sm:rounded-xl border border-slate-200/60 dark:border-white/[0.06]"
+                      style={{ backgroundColor: step.backdrop }}
+                    >
+                      <img
+                        src={step.image}
+                        alt={step.imageAlt}
+                        width={640}
+                        height={400}
+                        loading="lazy"
+                        decoding="async"
+                        className={cn(
+                          'h-full w-full object-cover object-center select-none transition-all duration-500 ease-out group-hover:scale-[1.07] dark:brightness-[0.86] dark:contrast-[1.05] motion-reduce:transition-none',
+                          done && 'grayscale-[30%] group-hover:grayscale-0'
+                        )}
+                      />
+
+                      {/* Subtle dark-mode edge vignette matching QuickLaunchCards */}
+                      <div
+                        className="pointer-events-none absolute inset-0 hidden dark:block bg-gradient-to-t from-[#161619]/65 via-transparent to-transparent"
+                        aria-hidden="true"
+                      />
+
+                      {/* Desktop frosted status pill tucked top-left */}
+                      <span
+                        className={cn(
+                          'hidden sm:inline-flex items-center gap-1 absolute left-1.5 top-1.5 text-[9.5px] font-semibold tracking-wider uppercase px-1.5 py-0.5 rounded-md border backdrop-blur-md shadow-2xs',
+                          done
+                            ? 'bg-white/85 dark:bg-[#141417]/75 text-[#528c3d] dark:text-[#c8e558] border-[#6ca855]/30 dark:border-[#c8e558]/40'
+                            : 'bg-white/80 dark:bg-[#141417]/75 text-slate-700 dark:text-slate-200 border-white/90 dark:border-white/15'
+                        )}
+                      >
+                        {done ? 'DONE ✓' : step.time}
+                      </span>
+
+                      {/* Subtle bottom-right icon glyph badge on desktop */}
+                      <span
+                        className={cn(
+                          'hidden sm:flex absolute right-1.5 bottom-1.5 h-6 w-6 items-center justify-center rounded-lg border backdrop-blur-md transition-colors',
+                          done
+                            ? 'bg-white/85 dark:bg-[#141417]/75 border-[#6ca855]/30 dark:border-[#c8e558]/40 text-[#528c3d] dark:text-[#c8e558]'
+                            : 'bg-white/80 dark:bg-[#141417]/75 border-white/90 dark:border-white/15 text-slate-700 dark:text-slate-200 group-hover:text-[#5b9144] dark:group-hover:text-[#c8e558]'
+                        )}
+                        aria-hidden="true"
+                      >
+                        {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Icon className="w-3.5 h-3.5" />}
+                      </span>
+                    </div>
+
+                    {/* Text */}
+                    <div className="min-w-0 flex-1 flex flex-col sm:px-1.5 sm:pt-3">
+                      <div className="font-semibold text-[13px] sm:text-[13.5px] text-slate-900 dark:text-white mb-0.5 tracking-tight leading-snug">
+                        {step.label}
+                      </div>
+                      <div className="text-[11.5px] text-slate-500 dark:text-gray-400 leading-snug flex-1">
+                        {step.description}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Mobile status pill */}
+                  <span
+                    className={cn(
+                      'sm:hidden shrink-0 whitespace-nowrap text-[9.5px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-md border',
+                      done
+                        ? 'bg-[#6ca855]/15 text-[#6ca855] dark:bg-[#c8e558]/15 dark:text-[#c8e558] border-[#6ca855]/30 dark:border-[#c8e558]/30'
                         : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-white/10'
-                    )}>
-                      {done ? 'DONE ✓' : step.time}
+                    )}
+                  >
+                    {done ? 'DONE ✓' : step.time}
+                  </span>
+
+                  {/* Desktop footer aligned with Student Passport card */}
+                  <div className="hidden sm:flex mt-3 items-center justify-between px-1.5 pb-0.5 text-[11.5px] font-medium transition-colors">
+                    <span
+                      className={cn(
+                        done
+                          ? 'text-[#5b9144] dark:text-[#c8e558]'
+                          : 'text-slate-600 dark:text-slate-300 group-hover:text-slate-950 dark:group-hover:text-[#c8e558]'
+                      )}
+                    >
+                      {done ? 'Completed' : 'Start'}
                     </span>
+                    <ChevronRight
+                      className={cn(
+                        'w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5',
+                        done
+                          ? 'text-[#6ca855]/70 dark:text-[#c8e558]/70'
+                          : 'text-slate-400 dark:text-gray-500 group-hover:text-slate-900 dark:group-hover:text-[#c8e558]'
+                      )}
+                    />
                   </div>
-
-                  {/* Icon */}
-                  <div className={cn(
-                    'w-8.5 h-8.5 shrink-0 rounded-xl flex items-center justify-center sm:mb-3 border transition-all duration-200',
-                    done 
-                      ? 'bg-[#6ca855]/15 dark:bg-[#c8e558]/15 border-[#6ca855]/30 dark:border-[#c8e558]/30 text-[#6ca855] dark:text-[#c8e558]' 
-                      : 'bg-slate-50 dark:bg-white/[0.04] border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 group-hover:border-slate-300 dark:group-hover:border-[#c8e558]/40 group-hover:text-[#6ca855] dark:group-hover:text-[#c8e558]'
-                  )}>
-                    {done
-                      ? <CheckCircle2 className="w-4 h-4" />
-                      : <Icon className="w-4 h-4" />}
-                  </div>
-
-                  {/* Text */}
-                  <div className="min-w-0 flex-1 flex flex-col">
-                    <div className="font-semibold text-[13.5px] text-slate-900 dark:text-white mb-0.5 sm:mb-1 tracking-tight leading-snug">
-                      {step.label}
-                    </div>
-                    <div className="text-[12px] text-slate-500 dark:text-gray-400 leading-snug sm:leading-relaxed flex-1">
-                      {step.description}
-                    </div>
-                  </div>
-
-                  {/* CTA link */}
-                  {!done && (
-                    <div className="hidden sm:flex mt-3 items-center gap-1 text-[11.5px] font-semibold text-slate-700 dark:text-[#c8e558] opacity-0 group-hover:opacity-100 transition-opacity">
-                      Start <ChevronRight className="w-3.5 h-3.5" />
-                    </div>
-                  )}
                 </Link>
               </motion.div>
             );
