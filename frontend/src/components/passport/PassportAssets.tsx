@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 import type { PassportBookEquivalent } from '../../types/passport.types';
 
-/* ── 1B. Full-Bleed Architectural 25x10 Sage Cutting Mat (Exact AI Studio Match) ── */
+/* ── 1B. Full-Bleed Responsive Architectural Cutting Mat (All 4 Sides Uncropped) ── */
 export function StudyDeskBackground({
   className,
 }: {
@@ -10,133 +10,215 @@ export function StudyDeskBackground({
   targetExam?: string;
   className?: string;
 }) {
-  const matX = 100;
-  const matY = 64;
-  const cell = 49.6; // 25 * 49.6 = 1240 -> 100..1340
-  const cols = 25;
-  const rows = 10;
-  const matW = cols * cell;
-  const matH = rows * cell; // Wait: keep vertical scale airy so mat fills 810 cleanly:
-  void matH;
-  const cellY = 68; // 10 * 68 = 680 -> 64..744
-  const fullH = rows * cellY;
-  const fullW = matW;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1440, h: 900 },
+  );
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setSize({ w: Math.round(rect.width), h: Math.round(rect.height) });
+      }
+    };
+    update();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  const w = Math.max(320, size.w);
+  const h = Math.max(400, size.h);
+  const isNarrow = w < 700;
+
+  // Keep every border, tick mark, and label comfortably inside the visible viewport
+  // and clear of the floating top toolbar and bottom scrubber pill bar.
+  const marginLeft = isNarrow ? 22 : 44;
+  const marginRight = isNarrow ? 22 : 44;
+  const marginTop = isNarrow ? 58 : 66;
+  const marginBottom = isNarrow ? 60 : 62;
+
+  const fullW = Math.max(120, w - marginLeft - marginRight);
+  const fullH = Math.max(120, h - marginTop - marginBottom);
+
+  // Choose clean integer cell counts so all 4 edges terminate on exact major marks
+  const targetCell = isNarrow ? 48 : w >= 1600 ? 64 : 54;
+  const cols = Math.max(isNarrow ? 6 : 12, Math.round(fullW / targetCell));
+  const rows = Math.max(isNarrow ? 6 : 8, Math.round(fullH / targetCell));
+  const cellX = fullW / cols;
+  const cellY = fullH / rows;
+  const labelEveryCol = isNarrow && cols > 8 ? 2 : cols > 28 ? 2 : 1;
+  const labelEveryRow = isNarrow && rows > 10 ? 2 : 1;
+  // Dense precision millimeter subdivisions (10 per cell with taller half-cm marks) matching reference
+  const tickSubdivisions = 10;
 
   return (
-    <div className={cn('fixed inset-0 overflow-hidden pointer-events-none select-none', className)}>
-      <div className="absolute inset-0 exact-cutting-mat" />
+    <div
+      ref={containerRef}
+      className={cn('fixed inset-0 overflow-hidden pointer-events-none select-none', className)}
+    >
+      <div className="absolute inset-0 sp-cutting-mat" />
 
       <svg
         className="absolute inset-0 w-full h-full"
-        viewBox="0 0 1440 810"
-        preserveAspectRatio="xMidYMid slice"
+        viewBox={`0 0 ${w} ${h}`}
         aria-hidden="true"
       >
         <defs>
-          <pattern id="exact-mat-cells" width={cell} height={cellY} patternUnits="userSpaceOnUse" x={matX} y={matY}>
+          <pattern
+            id="exact-mat-cells"
+            width={cellX}
+            height={cellY}
+            patternUnits="userSpaceOnUse"
+            x={marginLeft}
+            y={marginTop}
+          >
             <path
-              d={`M ${cell} 0 L 0 0 0 ${cellY}`}
+              d={`M ${cellX} 0 L 0 0 0 ${cellY}`}
               fill="none"
-              stroke="rgba(232,250,238,0.22)"
-              strokeWidth="0.9"
+              stroke="rgba(244,255,248,0.28)"
+              strokeWidth="0.95"
             />
           </pattern>
         </defs>
 
-        {/* Internal 25x10 grid + crisp white double outer border */}
+        {/* Internal grid + crisp bright double outer hairline frame */}
         <rect
-          x={matX}
-          y={matY}
+          x={marginLeft}
+          y={marginTop}
           width={fullW}
           height={fullH}
           fill="url(#exact-mat-cells)"
-          stroke="rgba(238,252,243,0.68)"
+          stroke="rgba(246,255,249,0.82)"
           strokeWidth="1.25"
         />
         <rect
-          x={matX - 3}
-          y={matY - 3}
-          width={fullW + 6}
-          height={fullH + 6}
+          x={marginLeft - 3.5}
+          y={marginTop - 3.5}
+          width={fullW + 7}
+          height={fullH + 7}
           fill="none"
-          stroke="rgba(238,252,243,0.3)"
+          stroke="rgba(246,255,249,0.36)"
           strokeWidth="0.7"
         />
 
-        {/* Dense precision millimeter ruler ticks across top & bottom borders */}
-        {Array.from({ length: cols * 5 + 1 }, (_, i) => {
-          const x = matX + i * (cell / 5);
-          const isMajor = i % 5 === 0;
-          const len = isMajor ? 10 : 4.5;
+        {/* Dense precision millimeter ticks across top and bottom borders */}
+        {Array.from({ length: cols * tickSubdivisions + 1 }, (_, i) => {
+          const x = marginLeft + i * (cellX / tickSubdivisions);
+          const isMajor = i % tickSubdivisions === 0;
+          const isHalf = !isMajor && i % (tickSubdivisions / 2) === 0;
+          const len = isMajor ? 9.5 : isHalf ? 6.5 : 3.5;
           return (
-            <g key={`x-${i}`} stroke="rgba(238,252,243,0.64)" strokeWidth={isMajor ? 1.05 : 0.65}>
-              <line x1={x} y1={matY - len} x2={x} y2={matY} />
-              <line x1={x} y1={matY + fullH} x2={x} y2={matY + fullH + len} />
+            <g
+              key={`x-${i}`}
+              stroke={isMajor ? 'rgba(248,255,250,0.84)' : 'rgba(244,255,248,0.58)'}
+              strokeWidth={isMajor ? 1.1 : isHalf ? 0.8 : 0.55}
+            >
+              <line x1={x} y1={marginTop - len} x2={x} y2={marginTop} />
+              <line x1={x} y1={marginTop + fullH} x2={x} y2={marginTop + fullH + len} />
             </g>
           );
         })}
 
-        {/* Dense precision millimeter ruler ticks down left & right borders */}
-        {Array.from({ length: rows * 5 + 1 }, (_, i) => {
-          const y = matY + i * (cellY / 5);
-          const isMajor = i % 5 === 0;
-          const len = isMajor ? 10 : 4.5;
+        {/* Dense precision millimeter ticks down left and right borders */}
+        {Array.from({ length: rows * tickSubdivisions + 1 }, (_, i) => {
+          const y = marginTop + i * (cellY / tickSubdivisions);
+          const isMajor = i % tickSubdivisions === 0;
+          const isHalf = !isMajor && i % (tickSubdivisions / 2) === 0;
+          const len = isMajor ? 9.5 : isHalf ? 6.5 : 3.5;
           return (
-            <g key={`y-${i}`} stroke="rgba(238,252,243,0.64)" strokeWidth={isMajor ? 1.05 : 0.65}>
-              <line x1={matX - len} y1={y} x2={matX} y2={y} />
-              <line x1={matX + fullW} y1={y} x2={matX + fullW + len} y2={y} />
+            <g
+              key={`y-${i}`}
+              stroke={isMajor ? 'rgba(248,255,250,0.84)' : 'rgba(244,255,248,0.58)'}
+              strokeWidth={isMajor ? 1.1 : isHalf ? 0.8 : 0.55}
+            >
+              <line x1={marginLeft - len} y1={y} x2={marginLeft} y2={y} />
+              <line x1={marginLeft + fullW} y1={y} x2={marginLeft + fullW + len} y2={y} />
             </g>
           );
         })}
 
-        {/* Column numbers 1..25 */}
-        {Array.from({ length: cols }, (_, idx) => (
-          <g key={`cn-${idx}`} fill="rgba(238,252,243,0.78)" fontSize="10.5" fontFamily="IBM Plex Mono, monospace" textAnchor="middle">
-            <text x={matX + cell * (idx + 0.5)} y={matY - 15}>{idx + 1}</text>
-            <text x={matX + cell * (idx + 0.5)} y={matY + fullH + 22}>{idx + 1}</text>
-          </g>
-        ))}
+        {/* Column numbers 1..cols on BOTH top & bottom */}
+        {Array.from({ length: cols }, (_, idx) => {
+          if ((idx + 1) % labelEveryCol !== 0 && idx !== 0 && idx !== cols - 1) return null;
+          const cx = marginLeft + cellX * (idx + 0.5);
+          return (
+            <g
+              key={`cn-${idx}`}
+              fill="rgba(238,252,243,0.82)"
+              fontSize={isNarrow ? '8.5' : '10'}
+              fontFamily="IBM Plex Mono, monospace"
+              textAnchor="middle"
+            >
+              <text x={cx} y={marginTop - 12}>{idx + 1}</text>
+              <text x={cx} y={marginTop + fullH + 19}>{idx + 1}</text>
+            </g>
+          );
+        })}
 
-        {/* Row numbers 1..10 */}
-        {Array.from({ length: rows }, (_, idx) => (
-          <g key={`rn-${idx}`} fill="rgba(238,252,243,0.78)" fontSize="10.5" fontFamily="IBM Plex Mono, monospace" textAnchor="middle" dominantBaseline="middle">
-            <text x={matX - 24} y={matY + cellY * (idx + 0.5)}>{idx + 1}</text>
-            <text x={matX + fullW + 24} y={matY + cellY * (idx + 0.5)}>{idx + 1}</text>
-          </g>
-        ))}
+        {/* Row numbers 1..rows on BOTH left & right */}
+        {Array.from({ length: rows }, (_, idx) => {
+          if ((idx + 1) % labelEveryRow !== 0 && idx !== 0 && idx !== rows - 1) return null;
+          const cy = marginTop + cellY * (idx + 0.5);
+          return (
+            <g
+              key={`rn-${idx}`}
+              fill="rgba(238,252,243,0.82)"
+              fontSize={isNarrow ? '8.5' : '10'}
+              fontFamily="IBM Plex Mono, monospace"
+              textAnchor="middle"
+              dominantBaseline="middle"
+            >
+              <text x={marginLeft - (isNarrow ? 14 : 22)} y={cy}>{idx + 1}</text>
+              <text x={marginLeft + fullW + (isNarrow ? 14 : 22)} y={cy}>{idx + 1}</text>
+            </g>
+          );
+        })}
 
-        {/* Quiet bottom-left cutting mat imprint (clear of SAMPLE pill) */}
-        <text
-          x={matX + 112}
-          y={matY + fullH + 40}
-          fill="rgba(236,252,242,0.42)"
-          fontSize="9.5"
-          fontFamily="IBM Plex Mono, monospace"
-          letterSpacing="0.14em"
-        >
-          SADHYA.APP
-        </text>
+        {/* Quiet cutting-mat corner imprint cleanly tucked inside lower-left frame */}
+        {!isNarrow && (
+          <text
+            x={marginLeft + 12}
+            y={marginTop + fullH - 12}
+            fill="rgba(236,252,242,0.44)"
+            fontSize="9"
+            fontFamily="IBM Plex Mono, monospace"
+            letterSpacing="0.16em"
+          >
+            SADHYA.APP · MM
+          </text>
+        )}
       </svg>
     </div>
   );
 }
 
-/* ── 1C. Sunlit Tree-Branch Canopy Shadow Overlay (sits ABOVE the passport & mat!) ── */
+/* ── 1C. Bright Midday Tree-Branch Canopy Shadow Overlay (neutral daylight, readable ink) ── */
 export function CanopyShadowOverlay() {
   return (
     <div className="fixed inset-0 overflow-hidden pointer-events-none select-none z-30">
       <svg
-        className="w-full h-full dappled-shadow-layer opacity-[0.44] mix-blend-multiply"
+        className="w-full h-full dappled-shadow-layer opacity-[0.34] mix-blend-multiply"
         viewBox="0 0 1440 810"
         preserveAspectRatio="xMidYMid slice"
         aria-hidden="true"
       >
         <defs>
           <filter id="branch-leaf-blur" x="-15%" y="-15%" width="130%" height="130%">
-            <feGaussianBlur stdDeviation="11" />
+            {/* Natural directional midday shadow softness */}
+            <feGaussianBlur stdDeviation="8" />
           </filter>
         </defs>
-        <g className="sp-canopy-sway-a" filter="url(#branch-leaf-blur)" fill="#0c1c11">
+        <g className="sp-canopy-sway-a" filter="url(#branch-leaf-blur)" fill="#0a2018">
           {/* Left overhanging branch + serrated leaf clusters */}
           <path d="M -30 340 Q 95 280 215 160" stroke="#0c1c11" strokeWidth="10" fill="none" />
           <ellipse cx="38" cy="140" rx="74" ry="38" transform="rotate(-38 38 140)" />
@@ -153,7 +235,7 @@ export function CanopyShadowOverlay() {
           <ellipse cx="430" cy="690" rx="54" ry="24" transform="rotate(-30 430 690)" />
         </g>
 
-        <g className="sp-canopy-sway-b" filter="url(#branch-leaf-blur)" fill="#0c1c11">
+        <g className="sp-canopy-sway-b" filter="url(#branch-leaf-blur)" fill="#0a2018">
           {/* Sweeping delicate leaf cluster brushing right across the upper-right of the passport */}
           <ellipse cx="792" cy="148" rx="68" ry="32" transform="rotate(-28 792 148)" />
           <ellipse cx="868" cy="222" rx="58" ry="26" transform="rotate(22 868 222)" />
@@ -178,12 +260,12 @@ export function CanopyShadowOverlay() {
         </g>
       </svg>
 
-      {/* Subtle warm golden sunbeam kiss on center-left */}
+      {/* Neutral crisp midday diagonal daylight coming from upper-left */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(ellipse 52% 48% at 48% 36%, rgba(255, 250, 224, 0.11) 0%, rgba(255, 250, 224, 0) 68%)',
+            'radial-gradient(ellipse 62% 56% at 30% 22%, rgba(250, 255, 252, 0.20) 0%, rgba(242, 252, 246, 0.06) 44%, rgba(242, 252, 246, 0) 74%)',
         }}
       />
     </div>
@@ -373,9 +455,14 @@ export function SadhyaDotMatrixEmblem({
               ? d.isGoal
                 ? 'url(#sadhya-lime-foil)'
                 : 'url(#sadhya-foil-grad)'
-              : '#19265a'
+              : '#131d47'
           }
-          opacity={variant === 'foil' ? d.opacity : d.isGoal ? 0.85 : d.opacity * 0.78}
+          opacity={variant === 'foil' ? d.opacity : d.isGoal ? 0.92 : d.opacity * 0.88}
+          style={
+            variant === 'debossed'
+              ? { filter: 'drop-shadow(0px 0.08px 0px rgba(210,224,255,0.42))' }
+              : undefined
+          }
         />
       ))}
     </svg>

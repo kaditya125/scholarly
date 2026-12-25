@@ -9,12 +9,24 @@ import { SadhyaDotMatrixEmblem } from '../../../components/passport/PassportAsse
 export const GateBackCover: React.FC<{ snapshot: StudentPassportSnapshot }> = ({ snapshot }) => {
   return (
     <div className="relative flex items-center justify-center">
-      {/* Peeking sticker backs on left/top edges */}
-      <div className="pointer-events-none absolute -top-5 left-[46%] h-12 w-24 rounded-t-lg bg-[#f3eee2] shadow-md" />
-      <div className="pointer-events-none absolute top-[32%] -left-3.5 h-24 w-7 rounded-l-md bg-[#f3eee2] shadow-md" />
-      <div className="pointer-events-none absolute bottom-[14%] -left-3.5 h-16 w-7 -rotate-3 rounded-l-md bg-[#dcd5c7] shadow-md" />
+      {/* Matching matte vinyl sticker backs (exact mirrored silhouettes of the 3 passport stickers) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-[34px] left-[22%] h-[68px] w-[142px] rotate-[2deg] rounded-t-[12px] border-[3.5px] border-[#fcfbf7] bg-gradient-to-b from-[#f3efe3] to-[#e4ddcc]"
+        style={{ boxShadow: '4px 8px 16px rgba(8,22,16,0.32)' }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-[36px] top-[27%] h-[138px] w-[54px] -rotate-[2.8deg] rounded-l-[18px] border-[3.5px] border-[#fcfbf7] bg-gradient-to-r from-[#f3efe3] to-[#e4ddcc]"
+        style={{ boxShadow: '4px 8px 16px rgba(8,22,16,0.32)' }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-[30px] bottom-[9%] h-[112px] w-[52px] -rotate-[5.5deg] rounded-l-[14px] border-[3.5px] border-[#fcfbf7] bg-gradient-to-r from-[#efe9da] to-[#dfd7c5]"
+        style={{ boxShadow: '4px 7px 14px rgba(8,22,16,0.30)' }}
+      />
 
-      <div className="sp-leather-cover relative flex h-[452px] w-[320px] flex-col items-center justify-between overflow-hidden rounded-l-[18px] rounded-r-[6px] px-7 py-8 text-white sm:h-[500px] sm:w-[366px]">
+      <div className="sp-leather-cover relative z-10 flex h-[452px] w-[320px] flex-col items-center justify-between overflow-hidden rounded-l-[18px] rounded-r-[6px] px-7 py-8 text-white sm:h-[500px] sm:w-[366px]">
         {/* Vertical dark spine groove on RIGHT edge */}
         <div
           className="pointer-events-none absolute inset-y-0 right-[9%] w-3"

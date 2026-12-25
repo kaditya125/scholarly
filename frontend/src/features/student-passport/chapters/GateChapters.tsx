@@ -3,7 +3,14 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, ArrowRight, Grid3X3 } from 'lucide-react';
 import { StudentPassportSnapshot } from '../types/studentPassport.types';
 import { SadhyaDotMatrixEmblem } from '../../../components/passport/PassportAssets';
-import { SpineStitching } from './Chapters03to07';
+import { GATEFOLD_PANEL_H, GATEFOLD_PANEL_W, HardcoverOpenShell } from './HardcoverShell';
+import {
+  BookTokenVinylSticker,
+  getBookStickerCopy,
+  HelloNameVinylSticker,
+  PersistentOpenStickers,
+  PostcardVinylSticker,
+} from '../components/PassportStickers';
 
 /**
  * Printed-photo student portrait box:
@@ -154,43 +161,38 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
       className="relative flex items-center justify-center"
       style={{ perspective: '1300px' }}
     >
-      {/* Physical printed & die-cut peeking inserts behind cover (react softly on cover hover) */}
+      {/* Real premium glossy die-cut vinyl stickers tucked cleanly behind the leather front cover */}
       <div
-        className="sp-sticker-peek pointer-events-none absolute -top-7 left-[22%] h-16 w-32 overflow-hidden rounded-t-xl border-[3px] border-white/95 shadow-lg transition-transform duration-500"
+        className="sp-sticker-peek pointer-events-none absolute -top-[34px] left-[20%] z-0 transition-transform duration-500"
         style={{
-          background: 'linear-gradient(180deg, #9fc7e8 0%, #d8eaf7 68%, #f4efe2 100%)',
-          transform: tilt.hovered ? 'translateY(-4px) rotate(-1.5deg)' : undefined,
+          transform: tilt.hovered ? 'translateY(-6px) rotate(-2.5deg)' : 'rotate(-2deg)',
         }}
       >
-        <div className="absolute right-4 top-2.5 h-3.5 w-3.5 rounded-full bg-[#f5d278]" />
-        <div className="absolute bottom-0 right-5 h-7 w-2 bg-[#fff9f0]" />
-        <div className="absolute bottom-5 right-5 h-2 w-2 bg-[#cf4d54]" />
-        <span className="sp-font-serif relative z-10 block px-2 pt-1.5 text-[12px] italic text-[#182b52]">
-          Greetings from
-        </span>
+        <PostcardVinylSticker
+          title={snapshot.rhythm.postcardTitle}
+          windowLabel={snapshot.rhythm.peakWindowLabel}
+        />
       </div>
 
-      {/* Die-cut illustrated academic sticker tab on mid-right */}
       <div
-        className="pointer-events-none absolute top-[28%] -right-5 h-32 w-12 overflow-hidden rounded-r-2xl border-[3px] border-[#fcfaf4] bg-[#ebcb62] shadow-lg transition-transform duration-500"
+        className="pointer-events-none absolute -right-[36px] top-[27%] z-0 transition-transform duration-500"
         style={{
-          transform: tilt.hovered ? 'translateX(4px) rotate(3.5deg)' : 'rotate(2deg)',
+          transform: tilt.hovered ? 'translateX(6px) rotate(4deg)' : 'rotate(2.8deg)',
         }}
       >
-        <div className="absolute inset-x-0 bottom-0 h-16 bg-[#1e356e]" />
-        <div className="absolute right-1.5 top-3 h-3 w-3 rounded-full bg-[#ed6b76]" />
-        <div className="absolute right-1.5 top-8 h-3 w-3 rounded-full bg-[#ed6b76]" />
-        <div className="absolute right-1 bottom-3 h-7 w-5 rounded bg-[#fcfaf4]" />
+        <BookTokenVinylSticker {...getBookStickerCopy(snapshot)} />
       </div>
 
-      {/* Die-cut red HELLO name-tag corner peek */}
       <div
-        className="pointer-events-none absolute bottom-[12%] -right-5 h-20 w-11 overflow-hidden rounded-r-xl border-[3px] border-[#fcfaf4] bg-[#df4856] shadow-lg transition-transform duration-500"
+        className="pointer-events-none absolute -right-[30px] bottom-[9%] z-0 transition-transform duration-500"
         style={{
-          transform: tilt.hovered ? 'translateX(5px) rotate(8.5deg)' : 'rotate(6deg)',
+          transform: tilt.hovered ? 'translateX(7px) rotate(7.5deg)' : 'rotate(5.5deg)',
         }}
       >
-        <div className="absolute inset-x-0 bottom-4 top-6 bg-[#fcfaf4]" />
+        <HelloNameVinylSticker
+          firstName={snapshot.identity.firstName}
+          subtitle={`${snapshot.identity.targetExam} · ${snapshot.year}`}
+        />
       </div>
 
       <motion.button
@@ -210,7 +212,7 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
             ? `${Math.round(-tilt.ry * 2.1)}px ${Math.round(30 + tilt.rx * 1.4)}px 68px rgba(6,20,14,0.6), ${Math.round(-tilt.ry)}px 12px 24px rgba(6,20,14,0.34), inset 0 1px 0 rgba(255,255,255,0.22)`
             : undefined,
         }}
-        className="sp-leather-cover group relative flex h-[452px] w-[332px] flex-col justify-between overflow-hidden rounded-r-[18px] rounded-l-[6px] px-6 py-6 text-left text-white focus:outline-none focus:ring-2 focus:ring-white/60 sm:h-[516px] sm:w-[400px] sm:px-7 sm:py-7"
+        className="sp-leather-cover group relative z-10 flex h-[452px] w-[332px] flex-col justify-between overflow-hidden rounded-r-[18px] rounded-l-[6px] px-6 py-6 text-left text-white focus:outline-none focus:ring-2 focus:ring-white/60 sm:h-[516px] sm:w-[400px] sm:px-7 sm:py-7"
         aria-label={`Open ${snapshot.identity.displayName}'s ${snapshot.year} Sadhya Student Passport`}
       >
         {/* Dynamic mouse-tracking leather specular light */}
@@ -221,12 +223,20 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
             background: `radial-gradient(circle at ${tilt.px}% ${tilt.py}%, rgba(255,255,255,0.18) 0%, rgba(160,185,255,0.06) 28%, rgba(0,0,0,0) 60%)`,
           }}
         />
-        {/* Stitched vertical spine groove */}
+        {/* Stitched bookbinder vertical hinge groove catching bright noon sunlight */}
         <div
-          className="pointer-events-none absolute inset-y-0 left-[9%] w-3"
+          className="pointer-events-none absolute inset-y-0 left-[9%] w-3.5"
           style={{
             background:
-              'linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(8,12,32,0.55) 50%, rgba(255,255,255,0.14) 65%, rgba(0,0,0,0) 100%)',
+              'linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(8,12,32,0.72) 48%, rgba(205,220,255,0.22) 66%, rgba(0,0,0,0) 100%)',
+          }}
+        />
+        {/* Subtle embossed top-edge noon sheen on leather cover */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(118deg, rgba(255,252,238,0.12) 0%, rgba(255,255,255,0) 36%, rgba(6,10,28,0.18) 100%)',
           }}
         />
         {/* Animated diagonal metallic foil sheen sweep */}
@@ -284,7 +294,7 @@ export const GateCh01Identity: React.FC<{ snapshot: StudentPassportSnapshot; com
   ];
 
   const leftPage = (
-    <div className={`sp-paper-cream relative flex flex-col justify-between p-6 text-[#181a20] sm:p-7 ${compact ? 'rounded-2xl border border-[#17264b]/10 sp-book-shadow' : 'sp-gutter-right h-[530px] w-[412px] rounded-l-[14px]'}`}>
+    <div className={`sp-paper-cream relative flex flex-col justify-between p-6 text-[#181a20] sm:p-7 ${compact ? 'rounded-2xl border border-[#17264b]/10 sp-book-shadow' : 'sp-gutter-right h-[530px] w-[412px] rounded-l-[10px]'}`}>
       <div>
         <div className="flex items-center gap-2.5">
           <span className="sp-font-mono rounded-full bg-[#1a1b20] px-2.5 py-0.5 text-[10px] font-bold text-[#fcfaf4]">
@@ -364,7 +374,7 @@ export const GateCh01Identity: React.FC<{ snapshot: StudentPassportSnapshot; com
   );
 
   const rightPage = (
-    <div className={`sp-paper-cream relative flex flex-col justify-between p-6 text-[#181a20] sm:p-7 ${compact ? 'rounded-2xl border border-[#17264b]/10 sp-book-shadow' : 'sp-gutter-left h-[530px] w-[412px] rounded-r-[14px]'}`}>
+    <div className={`sp-paper-cream relative flex flex-col justify-between p-6 text-[#181a20] sm:p-7 ${compact ? 'rounded-2xl border border-[#17264b]/10 sp-book-shadow' : 'sp-gutter-left h-[530px] w-[412px] rounded-r-[10px]'}`}>
       <div>
         <h3 className="sp-font-display text-[36px] uppercase leading-[0.95] text-[#181a20]">
           Learner
@@ -387,27 +397,19 @@ export const GateCh01Identity: React.FC<{ snapshot: StudentPassportSnapshot; com
         </dl>
       </div>
 
-      {/* Tilted HELLO sticker — pops out over the bottom-right edge of the diary on mobile */}
+      {/* Tilted glossy vinyl HELLO sticker — matches desktop quality on mobile */}
       {compact && (
         <div className="mt-4 flex justify-end">
           <motion.div
             initial={{ x: -34, y: -14, rotate: -1, scale: 0.9, opacity: 0 }}
             animate={{ x: 0, y: 0, rotate: -8, scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 175, damping: 17, delay: 0.34 }}
-            className="w-[174px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#e24c5b] p-1.5 shadow-xl"
           >
-            <div className="pb-1 text-center leading-none">
-              <div className="sp-font-display text-[17px] tracking-wide text-white">HELLO</div>
-              <div className="sp-font-serif text-[10.5px] italic text-white/95">my name is</div>
-            </div>
-            <div className="rounded bg-[#fcfaf4] px-2 py-1.5 text-center">
-              <span className="sp-font-script inline-block -rotate-2 text-[34px] font-bold leading-[0.95] text-[#14151c]">
-                {snapshot.identity.firstName}
-              </span>
-            </div>
-            <div className="sp-font-mono pt-1 text-center text-[7.5px] font-semibold uppercase tracking-[0.12em] text-white/90">
-              {snapshot.identity.targetExam} · {snapshot.year}
-            </div>
+            <HelloNameVinylSticker
+              firstName={snapshot.identity.firstName}
+              subtitle={`${snapshot.identity.targetExam} · ${snapshot.year}`}
+              className="w-[174px]"
+            />
           </motion.div>
         </div>
       )}
@@ -427,36 +429,10 @@ export const GateCh01Identity: React.FC<{ snapshot: StudentPassportSnapshot; com
   }
 
   return (
-    <div className="sp-book-shadow relative flex rounded-[14px] border-2 border-[#1f3278]">
-      {/* Subtle layered deckled paper stack edges */}
-      <div className="sp-paper-stack-edge-left pointer-events-none absolute inset-y-0 left-0 z-20 w-[4px] rounded-l-[12px]" />
-      <div className="sp-paper-stack-edge-right pointer-events-none absolute inset-y-0 right-0 z-20 w-[4px] rounded-r-[12px]" />
-      {/* Stitched linen binding thread loops along spine */}
-      <SpineStitching />
+    <HardcoverOpenShell stickers={<PersistentOpenStickers activeChapter="ch01" snapshot={snapshot} />}>
       {leftPage}
       {rightPage}
-
-      {/* Physical die-cut HELLO name-tag sticker sliding OUT past the diary corner onto the mat */}
-      <motion.div
-        initial={{ x: -86, y: -24, rotate: 2, scale: 0.88, opacity: 0 }}
-        animate={{ x: 0, y: 0, rotate: -10, scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 165, damping: 16, delay: 0.56 }}
-        className="sp-pop-sticker pointer-events-auto absolute -bottom-7 -right-14 z-30 w-[188px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#e24c5b] p-1.5 shadow-[0_18px_36px_rgba(8,18,14,0.45)]"
-      >
-        <div className="pb-1 text-center leading-none">
-          <div className="sp-font-display text-[19px] tracking-wide text-white">HELLO</div>
-          <div className="sp-font-serif text-[11px] italic text-white/95">my name is</div>
-        </div>
-        <div className="rounded bg-[#fcfaf4] px-2.5 py-2 text-center shadow-inner">
-          <span className="sp-font-script inline-block -rotate-2 text-[38px] font-bold leading-[0.9] text-[#12131a]">
-            {snapshot.identity.firstName}
-          </span>
-        </div>
-        <div className="sp-font-mono pt-1 text-center text-[7.5px] font-semibold uppercase tracking-[0.12em] text-white/90">
-          {snapshot.identity.targetExam} · {snapshot.year}
-        </div>
-      </motion.div>
-    </div>
+    </HardcoverOpenShell>
   );
 };
 
@@ -476,7 +452,7 @@ export const GateCh02YearStamped: React.FC<{
   }
 
   const leftPage = (
-    <div className={`sp-paper-cream relative flex flex-col justify-between p-6 text-[#181a20] sm:p-7 ${compact ? 'rounded-2xl border border-[#17264b]/10 sp-book-shadow' : 'sp-gutter-right h-[530px] w-[412px] rounded-l-[14px]'}`}>
+    <div className={`sp-paper-cream relative flex flex-col justify-between p-6 text-[#181a20] sm:p-7 ${compact ? 'rounded-2xl border border-[#17264b]/10 sp-book-shadow' : 'sp-gutter-right h-[530px] w-[412px] rounded-l-[10px]'}`}>
       <div>
         <div className="flex items-center gap-2.5">
           <span className="sp-font-mono rounded-full bg-[#1a1b20] px-2.5 py-0.5 text-[10px] font-bold text-[#fcfaf4]">
@@ -545,11 +521,11 @@ export const GateCh02YearStamped: React.FC<{
   );
 
   const rightPage = (
-    <div className={`sp-paper-coral relative flex flex-col justify-between p-6 text-[#1b1a18] sm:p-7 ${compact ? 'rounded-2xl sp-book-shadow' : 'sp-gutter-left h-[530px] w-[412px] rounded-r-[14px]'}`}>
+    <div className={`sp-paper-coral relative flex flex-col justify-between p-6 text-[#1b1a18] sm:p-7 ${compact ? 'rounded-2xl sp-book-shadow' : 'sp-gutter-left h-[530px] w-[412px] rounded-r-[10px]'}`}>
       {/* Subtle right-edge folded-leaf highlight hinting at the hidden gatefold wall */}
       {!compact && !wallOpen && (
         <div
-          className="pointer-events-none absolute inset-y-0 right-0 w-[10px] rounded-r-[14px]"
+          className="pointer-events-none absolute inset-y-0 right-0 w-[10px] rounded-r-[10px]"
           style={{
             background:
               'linear-gradient(90deg, rgba(27,26,24,0) 0%, rgba(27,26,24,0.10) 55%, rgba(255,250,242,0.45) 100%)',
@@ -637,22 +613,29 @@ export const GateCh02YearStamped: React.FC<{
   );
 
   const wallPanel = (
-    <div className={`sp-paper-cream relative flex flex-col justify-between p-5 text-[#181a20] sm:p-6 ${compact ? 'rounded-2xl border border-[#17264b]/10 sp-book-shadow' : 'h-[530px] w-[360px] rounded-r-[14px] border-l border-[#17264b]/15 shadow-2xl'}`}>
+    <div
+      className={`sp-paper-cream relative flex flex-col justify-between p-5 text-[#181a20] sm:p-5 ${
+        compact
+          ? 'rounded-2xl border border-[#17264b]/10 sp-book-shadow'
+          : 'rounded-r-[10px] border-y border-r border-[#d7cfc0]/90 border-l border-l-[#17264b]/18'
+      }`}
+      style={compact ? undefined : { width: GATEFOLD_PANEL_W, height: GATEFOLD_PANEL_H }}
+    >
       <div>
-        <h3 className="sp-font-display text-[26px] uppercase leading-none text-[#181a20]">
+        <h3 className="sp-font-display text-[25px] uppercase leading-none text-[#181a20]">
           {snapshot.year} Study Wall
         </h3>
         <p className="sp-font-mono mt-1 text-[8.5px] font-semibold tracking-[0.12em] text-[#181a20]/60">
           EVERY SQUARE IS ONE DAY · IST
         </p>
 
-        <div className="mt-3.5 space-y-2">
+        <div className="mt-3 space-y-[7px]">
           {byMonth.map((days, m) => (
             <div key={monthNames[m]} className="flex items-center gap-2">
               <span className="sp-font-mono w-7 shrink-0 text-[8.5px] font-bold text-[#181a20]/70">
                 {monthNames[m]}
               </span>
-              <div className="grid flex-1 grid-cols-[repeat(16,minmax(0,1fr))] gap-[2.5px] sm:grid-cols-[repeat(31,minmax(0,1fr))]">
+              <div className="grid flex-1 grid-cols-[repeat(16,minmax(0,1fr))] gap-[2.2px] sm:grid-cols-[repeat(31,minmax(0,1fr))]">
                 {days.map((d) => (
                   <div
                     key={d.date}
@@ -667,7 +650,7 @@ export const GateCh02YearStamped: React.FC<{
         </div>
       </div>
 
-      <div className="mt-3 flex items-center justify-between border-t border-[#17264b]/12 pt-2.5">
+      <div className="mt-2.5 flex items-center justify-between border-t border-[#17264b]/12 pt-2.5">
         <div className="flex items-center gap-1">
           <span className="sp-font-mono mr-1 text-[8px] font-semibold text-[#181a20]/60">LESS</span>
           {levelColors.map((col) => (
@@ -704,27 +687,37 @@ export const GateCh02YearStamped: React.FC<{
   }
 
   return (
-    <div className="sp-book-shadow sp-preserve-3d relative flex rounded-[14px] border-2 border-[#1f3278]">
-      {/* Subtle layered deckled paper stack edges */}
-      <div className="sp-paper-stack-edge-left pointer-events-none absolute inset-y-0 left-0 z-20 w-[4px] rounded-l-[12px]" />
-      {/* Stitched linen binding thread loops along spine */}
-      <SpineStitching leftStyle="412px" />
-      {leftPage}
-      {rightPage}
+    <div className="sp-preserve-3d relative flex items-center justify-center">
+      <HardcoverOpenShell
+        spineLeft="50%"
+        hideRightStackEdge={wallOpen}
+        stickers={<PersistentOpenStickers activeChapter="ch02" snapshot={snapshot} />}
+      >
+        {leftPage}
+        {rightPage}
+      </HardcoverOpenShell>
+
+      {/* Standalone short paper gatefold flap — unfolds DIRECTLY over the green cutting mat (no blue back cover behind it) */}
       <AnimatePresence initial={false}>
         {wallOpen && (
           <motion.div
             key="gatefold"
-            style={{ transformOrigin: 'left center' }}
-            initial={{ width: 0, opacity: 0, rotateY: -72 }}
-            animate={{ width: 360, opacity: 1, rotateY: 0 }}
-            exit={{ width: 0, opacity: 0, rotateY: -72 }}
-            transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
-            className="relative overflow-hidden rounded-r-[12px]"
+            style={{
+              transformOrigin: 'left center',
+              marginLeft: -11,
+              boxShadow: '12px 18px 34px rgba(8, 22, 16, 0.36), 3px 5px 10px rgba(8, 22, 16, 0.22)',
+            }}
+            initial={{ width: 0, opacity: 0, rotateY: -78 }}
+            animate={{ width: GATEFOLD_PANEL_W, opacity: 1, rotateY: 0 }}
+            exit={{ width: 0, opacity: 0, rotateY: -78 }}
+            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-20 shrink-0 rounded-r-[10px]"
           >
-            {/* Dynamic hinge crease shadow across newly unfolded daily wall */}
-            <div className="sp-gatefold-crease pointer-events-none absolute inset-y-0 left-0 z-10 w-10" />
-            {wallPanel}
+            <div className="relative overflow-hidden rounded-r-[10px]">
+              {/* Dynamic hinge crease shadow across the folded-out paper flap */}
+              <div className="sp-gatefold-crease pointer-events-none absolute inset-y-0 left-0 z-10 w-9" />
+              {wallPanel}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

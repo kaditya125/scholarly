@@ -17,6 +17,7 @@ import { StudentPassportSnapshot } from '../types/studentPassport.types';
 import { ChapterTag, SpreadFrame } from './Chapters03to07';
 import { FounderSeal } from '../components/FounderSeal';
 import { FounderSignature } from '../components/FounderSignature';
+import { PersistentOpenStickers, PostcardVinylSticker } from '../components/PassportStickers';
 import founderSignaturePng from '../assets/founder-signature.png';
 
 /* ── CHAPTER 08 — LEARNING BEYOND THE SCREEN (AUDIO & PODCASTS) ───────────── */
@@ -32,6 +33,7 @@ export const Ch08BeyondScreen: React.FC<{ snapshot: StudentPassportSnapshot; com
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch08" snapshot={snapshot} />}
       leftClass="bg-[#181a22] text-white"
       rightClass="sp-paper-cream text-[#181a20]"
       left={
@@ -159,28 +161,9 @@ export const Ch09LearningRhythm: React.FC<{ snapshot: StudentPassportSnapshot; c
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch09" snapshot={snapshot} />}
       leftClass="bg-[#3952d6] text-white"
       rightClass="sp-paper-cream text-[#181a20]"
-      overlay={
-        !compact ? (
-          <motion.div
-            initial={{ x: -50, y: 36, rotate: -3, scale: 0.9, opacity: 0 }}
-            animate={{ x: 0, y: 0, rotate: 7, scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 160, damping: 16, delay: 0.56 }}
-            className="sp-pop-sticker pointer-events-none absolute -right-12 -top-5 z-30 w-[132px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#9ec5e6] p-1.5 shadow-[0_18px_36px_rgba(8,18,14,0.42)]"
-          >
-            <div className="sp-font-serif text-[10px] italic text-[#17264b]">Greetings from</div>
-            <div className="mt-1 rounded-md bg-[#1d345e] px-1.5 py-2.5 text-center text-white">
-              <div className="sp-font-display text-[13.5px] leading-none text-[#ebcb62]">
-                {rhythm.peakWindowLabel}
-              </div>
-              <div className="sp-font-mono mt-1 text-[7px] uppercase tracking-wider text-white/85">
-                {rhythm.postcardTitle}
-              </div>
-            </div>
-          </motion.div>
-        ) : undefined
-      }
       left={
         <>
           <div>
@@ -240,23 +223,19 @@ export const Ch09LearningRhythm: React.FC<{ snapshot: StudentPassportSnapshot; c
       right={
         <>
           <div className="relative">
-            {/* Compact inline postcard fallback (desktop renders animated pop-out sticker via SpreadFrame overlay) */}
+            {/* Compact glossy postcard vinyl sticker */}
             {compact && (
               <motion.div
                 initial={{ x: -24, y: 12, rotate: -1, opacity: 0 }}
                 animate={{ x: 0, y: 0, rotate: 6, opacity: 1 }}
                 transition={{ type: 'spring', stiffness: 165, damping: 16, delay: 0.34 }}
-                className="absolute -right-2 -top-2 w-[108px] overflow-hidden rounded-lg border-2 border-white bg-[#9ec5e6] p-1 shadow-lg"
+                className="absolute -right-2 -top-2"
               >
-                <div className="sp-font-serif text-[8.5px] italic text-[#17264b]">Greetings from</div>
-                <div className="mt-1 rounded bg-[#1d345e] px-1 py-2 text-center text-white">
-                  <div className="sp-font-display text-[11px] leading-none text-[#ebcb62]">
-                    {rhythm.peakWindowLabel}
-                  </div>
-                  <div className="sp-font-mono mt-0.5 text-[6px] uppercase tracking-wider opacity-80">
-                    Peak Window
-                  </div>
-                </div>
+                <PostcardVinylSticker
+                  title={rhythm.postcardTitle}
+                  windowLabel={rhythm.peakWindowLabel}
+                  className="origin-top-right scale-[0.78]"
+                />
               </motion.div>
             )}
 
@@ -385,6 +364,7 @@ export const Ch10Achievements: React.FC<{ snapshot: StudentPassportSnapshot; com
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch10" snapshot={snapshot} />}
       leftClass="sp-paper-cream text-[#181a20]"
       rightClass="sp-paper-cream text-[#181a20]"
       left={
@@ -488,6 +468,7 @@ export const Ch11Progress: React.FC<{ snapshot: StudentPassportSnapshot; compact
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch11" snapshot={snapshot} />}
       leftClass="sp-paper-cream text-[#181a20]"
       rightClass="sp-paper-cream text-[#181a20]"
       left={
@@ -638,6 +619,7 @@ export const Ch12NextChapter: React.FC<{
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch12" snapshot={snapshot} />}
       leftClass="sp-paper-cream text-[#181a20]"
       rightClass="sp-paper-cream text-[#181a20]"
       left={
@@ -789,6 +771,7 @@ export const Ch13FounderNote: React.FC<{ snapshot: StudentPassportSnapshot; comp
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch13" snapshot={snapshot} />}
       leftClass="sp-paper-cream text-[#181a20]"
       rightClass="sp-paper-cream text-[#181a20]"
       left={

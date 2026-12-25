@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
+import { toCanvas } from 'html-to-image';
 import { GateCh01Identity, GateCh02YearStamped, GateFrontCover } from '../chapters/GateChapters';
 import {
   Ch03Syllabus,
@@ -17,8 +19,26 @@ import {
   Ch13FounderNote,
 } from '../chapters/Chapters08to13';
 import { ClosingNextStepCard, GateBackCover } from '../chapters/ClosingViews';
+import { BookCoverTransition } from '../components/BookCoverTransition';
+import {
+  GATEFOLD_PANEL_W,
+  HARDCOVER_OPEN_H,
+  HARDCOVER_OPEN_W,
+  HARDCOVER_PAD_X,
+  HARDCOVER_PAD_Y,
+  SPREAD_PAGE_H,
+  SPREAD_PAGE_W,
+} from '../chapters/HardcoverShell';
 import { GATE_PAGES, GatePageId, StudentPassportSnapshot } from '../types/studentPassport.types';
 import { CanopyShadowOverlay, StudyDeskBackground } from '../../../components/passport/PassportAssets';
+import { loadSelfHostedFontEmbedCSS } from '../utils/fontEmbed';
+import {
+  renderCurvedTurnFrame,
+  TURN_CANVAS_H,
+  TURN_CANVAS_W,
+  TURN_PAD_X,
+  TURN_PAD_Y,
+} from '../utils/curvedPageTurn';
 
 const INNER_SPREADS: ReadonlySet<GatePageId> = new Set([
   'ch01',
@@ -36,6 +56,58 @@ const INNER_SPREADS: ReadonlySet<GatePageId> = new Set([
   'ch13',
 ]);
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/**
+ * Computes a crisp responsive scale strictly for the physical book stage (never the whole app,
+ * toolbar, bottom navigation, or cutting mat). Guarantees the entire open hardcover diary stays
+ * centered inside the cutting mat and clear of all four measurement scales at every desktop size.
+ */
+function usePassportBookScale(page: GatePageId, wallOpen: boolean, isMobile: boolean): number {
+  const [vp, setVp] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1440, h: 900 },
+  );
+
+  useEffect(() => {
+    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  if (isMobile) return 1;
+
+  let bookW = HARDCOVER_OPEN_W;
+  let bookH = HARDCOVER_OPEN_H;
+  if (page === 'cover') {
+    bookW = 436;
+    bookH = 548;
+  } else if (page === 'back') {
+    bookW = 408;
+    bookH = 528;
+  } else if (page === 'end') {
+    bookW = 796;
+    bookH = 528;
+  } else if (page === 'ch02' && wallOpen) {
+    bookW = HARDCOVER_OPEN_W + GATEFOLD_PANEL_W - 11;
+    bookH = HARDCOVER_OPEN_H;
+  }
+
+  const availW = Math.max(360, vp.w - 236);
+  const availH = Math.max(320, vp.h - 196);
+  // Reserve horizontal clearance so popped right-edge vinyl stickers clear side chevrons even at 1024x768
+  const effectiveW = page === 'cover' || page === 'back' || page === 'end' ? bookW : Math.max(bookW, HARDCOVER_OPEN_W + 136);
+  const raw = Math.min(availW / effectiveW, availH / bookH);
+  return Number(Math.max(0.58, Math.min(1.18, raw)).toFixed(3));
+}
+
 export interface LightweightEditionProps {
   snapshot: StudentPassportSnapshot;
   page: GatePageId;
@@ -51,16 +123,24 @@ export interface LightweightEditionProps {
   onOpenPlan: () => void;
 }
 
+interface ActiveCurvedTurn {
+  from: GatePageId;
+  to: GatePageId;
+  dir: 'forward' | 'backward';
+  mode: 'animate' | 'drag';
+  key: number;
+}
+
 /**
- * Single unified Google AI Studio-style edition (lightweight DOM/CSS/SVG + GPU 3D page flips).
+ * Single unified Google AI Studio-style edition (lightweight DOM/CSS/Canvas — zero WebGL).
  *
- * Includes ALL 16 passport views and physical effects without WebGL overhead:
- *   - Cover (pebbled cobalt leather + dot-matrix foil sheen)
- *   - Chapters 01–13 (physical center-spine folding leaf + Ch.02 interactive gatefold)
- *   - Back Cover (minimalist pebbled leather)
- *   - Closing Next-Step Card (sharp-cornered cream dot-matrix gift card)
- *   - Unified drifting dappled tree-branch canopy shadows above mat and book
- *   - Crisp responsive mobile layout (< 900px) with touch-swipe navigation
+ * Physical realism upgrades:
+ *   - Neutral bright midday diagonal sunlight coming from upper-left
+ *   - Continuous cobalt-indigo real macro-photographed leather hardcover when open & closed
+ *   - 32-strip curved-paper mesh canvas page turn (corner lift -> C-arch bend -> spine roll -> settle)
+ *   - Interactive outer page corner peel + pointer drag scrubbing (forward & reverse)
+ *   - Physical hardcover opening (`cover -> ch01`) & closing (`ch13 -> back`) hinge sequences
+ *   - Preserves `Ch.02` Study Wall gatefold, `prefers-reduced-motion`, and mobile touch-swipes
  */
 export const LightweightEdition: React.FC<LightweightEditionProps> = ({
   snapshot,
@@ -77,33 +157,395 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
   onOpenPlan,
 }) => {
   const prevPageRef = useRef<GatePageId>(page);
-  const [flipState, setFlipState] = useState<{
+  const [curvedTurn, setCurvedTurn] = useState<ActiveCurvedTurn | null>(null);
+  const [cssFlipFallback, setCssFlipFallback] = useState<{
     from: GatePageId;
     to: GatePageId;
     dir: 'forward' | 'backward';
     key: number;
   } | null>(null);
+  const [coverAnim, setCoverAnim] = useState<{
+    mode: 'open' | 'close';
+    key: number;
+  } | null>(null);
   const [instantInkPage, setInstantInkPage] = useState<GatePageId | null>(null);
-  const flipKeyRef = useRef(0);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [hoverCorner, setHoverCorner] = useState<'left' | 'right' | null>(null);
 
+  // Offscreen high-res spread canvas cache for zero-latency 60fps curved-paper page turns
+  const spreadCanvasesRef = useRef<Map<GatePageId, HTMLCanvasElement>>(new Map());
+  const warmStageRef = useRef<HTMLDivElement | null>(null);
+  const [warmTarget, setWarmTarget] = useState<GatePageId | null>(null);
+  const warmBusyRef = useRef(false);
+
+  const turnCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const animKeyRef = useRef(0);
+  const dragRef = useRef<{
+    active: boolean;
+    dir: 'forward' | 'backward';
+    startX: number;
+    moved: boolean;
+    progress: number;
+    targetPage: GatePageId;
+  } | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const bookScale = usePassportBookScale(page, wallOpen, isMobile);
+
+  // Clear cached canvases whenever underlying snapshot identity/pledge changes
+  useEffect(() => {
+    spreadCanvasesRef.current.clear();
+  }, [snapshot.identity.userId, snapshot.year, pledgeStamped]);
+
+  const renderSpread = useCallback(
+    (id: GatePageId, allowWall = false) => {
+      switch (id) {
+        case 'cover':
+          return <GateFrontCover snapshot={snapshot} onOpen={onNext} />;
+        case 'ch01':
+          return <GateCh01Identity snapshot={snapshot} compact={isMobile} />;
+        case 'ch02':
+          return (
+            <GateCh02YearStamped
+              snapshot={snapshot}
+              wallOpen={allowWall ? wallOpen : false}
+              onToggleWall={onToggleWall}
+              compact={isMobile}
+            />
+          );
+        case 'ch03':
+          return <Ch03Syllabus snapshot={snapshot} compact={isMobile} />;
+        case 'ch04':
+          return <Ch04Mastery snapshot={snapshot} compact={isMobile} />;
+        case 'ch05':
+          return <Ch05AiJourney snapshot={snapshot} compact={isMobile} />;
+        case 'ch06':
+          return <Ch06PracticeGround snapshot={snapshot} compact={isMobile} />;
+        case 'ch07':
+          return <Ch07KnowledgeLibrary snapshot={snapshot} compact={isMobile} />;
+        case 'ch08':
+          return <Ch08BeyondScreen snapshot={snapshot} compact={isMobile} />;
+        case 'ch09':
+          return <Ch09LearningRhythm snapshot={snapshot} compact={isMobile} />;
+        case 'ch10':
+          return <Ch10Achievements snapshot={snapshot} compact={isMobile} />;
+        case 'ch11':
+          return <Ch11Progress snapshot={snapshot} compact={isMobile} />;
+        case 'ch12':
+          return (
+            <Ch12NextChapter
+              snapshot={snapshot}
+              pledgeStamped={pledgeStamped}
+              pledgeLoading={pledgeLoading}
+              onStampPledge={onStampPledge}
+              compact={isMobile}
+            />
+          );
+        case 'ch13':
+          return <Ch13FounderNote snapshot={snapshot} compact={isMobile} />;
+        case 'back':
+          return <GateBackCover snapshot={snapshot} />;
+        case 'end':
+          return (
+            <ClosingNextStepCard
+              snapshot={snapshot}
+              onShare={onShare}
+              onOpenPlan={onOpenPlan}
+              compact={isMobile}
+            />
+          );
+      }
+    },
+    [
+      isMobile,
+      onNext,
+      onOpenPlan,
+      onShare,
+      onStampPledge,
+      onToggleWall,
+      pledgeLoading,
+      pledgeStamped,
+      snapshot,
+      wallOpen,
+    ],
+  );
+
+  // Expose a clean canvas capture helper so QA or warmers can trigger deterministic capture
+  const capturePageToCache = useCallback(async (id: GatePageId): Promise<HTMLCanvasElement | null> => {
+    if (isMobile || !INNER_SPREADS.has(id)) return null;
+    const cached = spreadCanvasesRef.current.get(id);
+    if (cached) return cached;
+    if (warmBusyRef.current) return null;
+    warmBusyRef.current = true;
+    try {
+      setWarmTarget(id);
+      await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+      await new Promise((r) => window.setTimeout(r, 40));
+      const el = warmStageRef.current?.firstElementChild as HTMLElement | null;
+      if (!el) return null;
+      const fontEmbedCSS = await loadSelfHostedFontEmbedCSS();
+      const canvas = await toCanvas(el, {
+        fontEmbedCSS,
+        skipFonts: !fontEmbedCSS,
+        cacheBust: false,
+        pixelRatio: 1.5,
+      });
+      spreadCanvasesRef.current.set(id, canvas);
+      return canvas;
+    } catch {
+      return null;
+    } finally {
+      setWarmTarget(null);
+      warmBusyRef.current = false;
+    }
+  }, [isMobile]);
+
+  // Idle background warmer for current spread + immediate neighbors so clicks flip instantly at 60fps
+  useEffect(() => {
+    if (isMobile || prefersReducedMotion() || curvedTurn || cssFlipFallback || coverAnim) return;
+    const idx = GATE_PAGES.indexOf(page);
+    const candidates: GatePageId[] = [page];
+    if (idx + 1 < GATE_PAGES.length) candidates.push(GATE_PAGES[idx + 1]);
+    if (idx - 1 >= 0) candidates.push(GATE_PAGES[idx - 1]);
+    const nextToWarm = candidates.find((c) => INNER_SPREADS.has(c) && !spreadCanvasesRef.current.has(c));
+    if (!nextToWarm) return;
+
+    const timer = window.setTimeout(() => {
+      void capturePageToCache(nextToWarm);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [page, isMobile, curvedTurn, cssFlipFallback, coverAnim, capturePageToCache]);
+
+  const stopRaf = useCallback(() => {
+    if (rafRef.current != null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => stopRaf(), [stopRaf]);
+
+  const drawCanvasAt = useCallback((turn: ActiveCurvedTurn, p: number) => {
+    const canvas = turnCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const rightId = turn.dir === 'forward' ? turn.from : turn.to;
+    const leftId = turn.dir === 'forward' ? turn.to : turn.from;
+    const rightC = spreadCanvasesRef.current.get(rightId);
+    const leftC = spreadCanvasesRef.current.get(leftId);
+    if (!rightC || !leftC) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(TURN_CANVAS_W * dpr) || canvas.height !== Math.round(TURN_CANVAS_H * dpr)) {
+      canvas.width = Math.round(TURN_CANVAS_W * dpr);
+      canvas.height = Math.round(TURN_CANVAS_H * dpr);
+    }
+    renderCurvedTurnFrame({
+      ctx,
+      rightSpreadCanvas: rightC,
+      leftSpreadCanvas: leftC,
+      progress: p,
+      dpr,
+    });
+  }, []);
+
+  // Animate `curvedTurn` from `startP` -> `endP` via rAF (also used when releasing a pointer drag!)
+  const runCurvedAnimation = useCallback(
+    (turn: ActiveCurvedTurn, startP: number, endP: number, durationMs: number, onComplete: () => void) => {
+      stopRaf();
+      const startTime = performance.now();
+      const tick = (now: number) => {
+        const elapsed = now - startTime;
+        const frac = Math.min(1, elapsed / Math.max(1, durationMs));
+        const p = startP + (endP - startP) * frac;
+        drawCanvasAt(turn, p);
+        if (frac < 1) {
+          rafRef.current = requestAnimationFrame(tick);
+        } else {
+          rafRef.current = null;
+          onComplete();
+        }
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    },
+    [drawCanvasAt, stopRaf],
+  );
+
+  // Trigger page turn or physical hardcover open/close on `page` prop changes
   useEffect(() => {
     const prev = prevPageRef.current;
     prevPageRef.current = page;
-    if (prev === page || isMobile) return;
+    if (prev === page || isMobile || prefersReducedMotion()) return;
 
-    // Trigger physical 3D dual-sided REAL CONTENT page turn on any inner spread (Ch.01 <-> Ch.13)
+    stopRaf();
+    setHoverCorner(null);
+
+    // 1. Physical front hardcover opening sequence (`cover -> ch01`)
+    if (prev === 'cover' && page === 'ch01') {
+      animKeyRef.current += 1;
+      setCurvedTurn(null);
+      setCssFlipFallback(null);
+      setInstantInkPage('ch01');
+      setCoverAnim({ mode: 'open', key: animKeyRef.current });
+      const t = window.setTimeout(() => setCoverAnim(null), 940);
+      return () => window.clearTimeout(t);
+    }
+
+    // 2. Physical right hardcover closing sequence (`ch13 -> back`)
+    if (prev === 'ch13' && page === 'back') {
+      animKeyRef.current += 1;
+      setCurvedTurn(null);
+      setCssFlipFallback(null);
+      setCoverAnim({ mode: 'close', key: animKeyRef.current });
+      const t = window.setTimeout(() => setCoverAnim(null), 1000);
+      return () => window.clearTimeout(t);
+    }
+
+    // 3. Inner spread -> Inner spread: curved-paper 32-strip mesh when both canvases are cached!
     if (INNER_SPREADS.has(prev) && INNER_SPREADS.has(page)) {
       const dir = GATE_PAGES.indexOf(page) > GATE_PAGES.indexOf(prev) ? 'forward' : 'backward';
-      flipKeyRef.current += 1;
+      animKeyRef.current += 1;
+      setCoverAnim(null);
       setInstantInkPage(page);
-      setFlipState({ from: prev, to: page, dir, key: flipKeyRef.current });
-      const timer = window.setTimeout(() => setFlipState(null), 780);
+
+      const hasBoth = spreadCanvasesRef.current.has(prev) && spreadCanvasesRef.current.has(page);
+      if (hasBoth) {
+        const turn: ActiveCurvedTurn = { from: prev, to: page, dir, mode: 'animate', key: animKeyRef.current };
+        setCssFlipFallback(null);
+        setCurvedTurn(turn);
+        // Let the <canvas> mount on the next frame, then animate 0->1 (forward) or 1->0 (backward)
+        const kick = requestAnimationFrame(() => {
+          const startP = dir === 'forward' ? 0 : 1;
+          const endP = dir === 'forward' ? 1 : 0;
+          drawCanvasAt(turn, startP);
+          runCurvedAnimation(turn, startP, endP, 860, () => setCurvedTurn(null));
+        });
+        return () => cancelAnimationFrame(kick);
+      }
+
+      // Cold-cache graceful CSS dual-sided fallback
+      setCurvedTurn(null);
+      setCssFlipFallback({ from: prev, to: page, dir, key: animKeyRef.current });
+      const timer = window.setTimeout(() => setCssFlipFallback(null), 780);
       return () => window.clearTimeout(timer);
     }
+
+    setCoverAnim(null);
+    setCurvedTurn(null);
+    setCssFlipFallback(null);
     setInstantInkPage(null);
-    setFlipState(null);
-  }, [page, isMobile]);
+  }, [page, isMobile, drawCanvasAt, runCurvedAnimation, stopRaf]);
+
+  // Interactive corner drag scrubbing (desktop inner spreads)
+  const startCornerDrag = (dir: 'forward' | 'backward', e: React.PointerEvent<HTMLDivElement>) => {
+    if (isMobile || prefersReducedMotion() || curvedTurn || cssFlipFallback || coverAnim) return;
+    if (dir === 'forward' && !INNER_SPREADS.has(GATE_PAGES[GATE_PAGES.indexOf(page) + 1])) return;
+    if (dir === 'backward' && !INNER_SPREADS.has(GATE_PAGES[GATE_PAGES.indexOf(page) - 1])) return;
+
+    const targetPage = GATE_PAGES[GATE_PAGES.indexOf(page) + (dir === 'forward' ? 1 : -1)];
+    const hasBoth = spreadCanvasesRef.current.has(page) && spreadCanvasesRef.current.has(targetPage);
+    if (!hasBoth) return; // Plain click still fires normal navigation!
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    animKeyRef.current += 1;
+    const turn: ActiveCurvedTurn = { from: page, to: targetPage, dir, mode: 'drag', key: animKeyRef.current };
+    dragRef.current = {
+      active: true,
+      dir,
+      startX: e.clientX,
+      moved: false,
+      progress: dir === 'forward' ? 0.04 : 0.96,
+      targetPage,
+    };
+    setCurvedTurn(turn);
+    requestAnimationFrame(() => drawCanvasAt(turn, dragRef.current?.progress ?? 0));
+  };
+
+  const moveCornerDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d?.active || !curvedTurn) return;
+    const span = 340 * bookScale;
+    const dx = e.clientX - d.startX;
+    if (Math.abs(dx) > 5) d.moved = true;
+    const p =
+      d.dir === 'forward'
+        ? Math.max(0.01, Math.min(0.99, -dx / span))
+        : Math.max(0.01, Math.min(0.99, 1 - dx / span));
+    d.progress = p;
+    drawCanvasAt(curvedTurn, p);
+  };
+
+  const endCornerDrag = () => {
+    const d = dragRef.current;
+    if (!d?.active || !curvedTurn) return;
+    d.active = false;
+    if (d.moved) suppressClickUntilRef.current = performance.now() + 350;
+    const turn = curvedTurn;
+    const p = d.progress;
+    const commit = d.moved ? (d.dir === 'forward' ? p > 0.24 : p < 0.76) : true;
+
+    if (commit) {
+      const endP = d.dir === 'forward' ? 1 : 0;
+      const ms = Math.max(240, Math.round(Math.abs(endP - p) * 680));
+      runCurvedAnimation(turn, p, endP, ms, () => {
+        prevPageRef.current = d.targetPage;
+        setInstantInkPage(d.targetPage);
+        setCurvedTurn(null);
+        if (d.dir === 'forward') onNext();
+        else onPrev();
+      });
+    } else {
+      const endP = d.dir === 'forward' ? 0 : 1;
+      const ms = Math.max(180, Math.round(Math.abs(endP - p) * 420));
+      runCurvedAnimation(turn, p, endP, ms, () => setCurvedTurn(null));
+    }
+    dragRef.current = null;
+  };
+
+  // Expose debug helper on window exclusively for headless QA curve-stage capture (non-intrusive!)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const win = window as any;
+    win.__sadhyaPassportQA = {
+      async showCurvedStage(from: GatePageId, to: GatePageId, progress: number) {
+        const dir = GATE_PAGES.indexOf(to) >= GATE_PAGES.indexOf(from) ? 'forward' : 'backward';
+        await capturePageToCache(from);
+        await capturePageToCache(to);
+        stopRaf();
+        animKeyRef.current += 1;
+        const turn: ActiveCurvedTurn = { from, to, dir, mode: 'drag', key: animKeyRef.current };
+        setCoverAnim(null);
+        setCssFlipFallback(null);
+        setCurvedTurn(turn);
+        await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+        drawCanvasAt(turn, progress);
+      },
+      async showCoverStage(mode: 'open' | 'close', timeMs: number) {
+        stopRaf();
+        animKeyRef.current += 1;
+        setCurvedTurn(null);
+        setCssFlipFallback(null);
+        setCoverAnim({ mode, key: animKeyRef.current });
+        await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+        const root = document.querySelector(`[data-cover-anim="${mode}"]`);
+        if (root) {
+          for (const a of root.getAnimations({ subtree: true })) {
+            a.pause();
+            a.currentTime = timeMs;
+          }
+        }
+      },
+      clearQA() {
+        stopRaf();
+        setCurvedTurn(null);
+        setCoverAnim(null);
+      },
+    };
+    return () => {
+      delete win.__sadhyaPassportQA;
+    };
+  }, [capturePageToCache, drawCanvasAt, stopRaf]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -128,180 +570,236 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
     }
   };
 
-  const renderSpread = (id: GatePageId, allowWall = false) => {
-    switch (id) {
-      case 'cover':
-        return <GateFrontCover snapshot={snapshot} onOpen={onNext} />;
-      case 'ch01':
-        return <GateCh01Identity snapshot={snapshot} compact={isMobile} />;
-      case 'ch02':
-        return (
-          <GateCh02YearStamped
-            snapshot={snapshot}
-            wallOpen={allowWall ? wallOpen : false}
-            onToggleWall={onToggleWall}
-            compact={isMobile}
-          />
-        );
-      case 'ch03':
-        return <Ch03Syllabus snapshot={snapshot} compact={isMobile} />;
-      case 'ch04':
-        return <Ch04Mastery snapshot={snapshot} compact={isMobile} />;
-      case 'ch05':
-        return <Ch05AiJourney snapshot={snapshot} compact={isMobile} />;
-      case 'ch06':
-        return <Ch06PracticeGround snapshot={snapshot} compact={isMobile} />;
-      case 'ch07':
-        return <Ch07KnowledgeLibrary snapshot={snapshot} compact={isMobile} />;
-      case 'ch08':
-        return <Ch08BeyondScreen snapshot={snapshot} compact={isMobile} />;
-      case 'ch09':
-        return <Ch09LearningRhythm snapshot={snapshot} compact={isMobile} />;
-      case 'ch10':
-        return <Ch10Achievements snapshot={snapshot} compact={isMobile} />;
-      case 'ch11':
-        return <Ch11Progress snapshot={snapshot} compact={isMobile} />;
-      case 'ch12':
-        return (
-          <Ch12NextChapter
-            snapshot={snapshot}
-            pledgeStamped={pledgeStamped}
-            pledgeLoading={pledgeLoading}
-            onStampPledge={onStampPledge}
-            compact={isMobile}
-          />
-        );
-      case 'ch13':
-        return <Ch13FounderNote snapshot={snapshot} compact={isMobile} />;
-      case 'back':
-        return <GateBackCover snapshot={snapshot} />;
-      case 'end':
-        return (
-          <ClosingNextStepCard
-            snapshot={snapshot}
-            onShare={onShare}
-            onOpenPlan={onOpenPlan}
-            compact={isMobile}
-          />
-        );
-    }
-  };
+  const pageIdx = GATE_PAGES.indexOf(page);
+  const canPeelRight =
+    !isMobile &&
+    INNER_SPREADS.has(page) &&
+    !(page === 'ch02' && wallOpen) &&
+    pageIdx < GATE_PAGES.length - 1 &&
+    !curvedTurn &&
+    !cssFlipFallback &&
+    !coverAnim;
+  const canPeelLeft =
+    !isMobile &&
+    INNER_SPREADS.has(page) &&
+    pageIdx > 0 &&
+    !curvedTurn &&
+    !cssFlipFallback &&
+    !coverAnim;
 
   return (
     <div
       ref={scrollRef}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className={`sp-stage-3d relative flex min-h-full w-full justify-center overflow-x-hidden overflow-y-auto px-4 ${
-        isMobile ? 'items-start pb-24 pt-20' : 'items-center py-16'
+      className={`sp-stage-3d relative flex h-full w-full justify-center overflow-x-hidden px-4 ${
+        isMobile ? 'items-start overflow-y-auto pb-24 pt-20' : 'items-center overflow-hidden pb-[66px] pt-[70px]'
       }`}
     >
       <StudyDeskBackground />
 
-      <div className="sp-preserve-3d relative z-10 flex w-full items-center justify-center">
-        {/* Dual-sided real-content 3D page turn (desktop Ch.01 <-> Ch.13) */}
-        {!isMobile && flipState ? (
+      {/* Book-only responsive scaler (toolbar, cutting mat & bottom nav remain 1:1 native px) */}
+      <div
+        className="sp-preserve-3d relative z-10 flex items-center justify-center transition-transform duration-300 ease-out"
+        style={isMobile ? undefined : { transform: `scale(${bookScale})`, transformOrigin: 'center center' }}
+        data-book-scale={bookScale}
+      >
+        {/* 1. Physical hardcover opening / closing hinge sequences */}
+        {!isMobile && coverAnim ? (
+          <BookCoverTransition
+            key={coverAnim.key}
+            mode={coverAnim.mode}
+            snapshot={snapshot}
+            innerSpread={renderSpread(coverAnim.mode === 'open' ? 'ch01' : 'ch13', false)}
+          />
+        ) : !isMobile && curvedTurn ? (
+          /* 2. Physically articulated 32-strip curved-paper turn over stationary cobalt hardcover */
           <div
-            key={flipState.key}
             data-flipping="true"
-            className="sp-preserve-3d relative flex h-[534px] w-[828px] items-center justify-center"
+            data-curved-turn="true"
+            className="sp-preserve-3d relative flex items-center justify-center"
+            style={{ width: HARDCOVER_OPEN_W, height: HARDCOVER_OPEN_H }}
             aria-hidden="true"
           >
-            {/* Stationary LEFT half underneath: outgoing left (forward) OR incoming left (backward) */}
+            {/* Stationary LEFT half underneath */}
             <div
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
               style={{ clipPath: 'inset(0 50% 0 0)' }}
             >
-              {renderSpread(flipState.dir === 'forward' ? flipState.from : flipState.to, false)}
+              {renderSpread(curvedTurn.dir === 'forward' ? curvedTurn.from : curvedTurn.to, false)}
             </div>
-
-            {/* Stationary RIGHT half underneath: incoming right (forward) OR outgoing right (backward) */}
+            {/* Stationary RIGHT half underneath */}
             <div
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
               style={{ clipPath: 'inset(0 0 0 50%)' }}
             >
-              {renderSpread(flipState.dir === 'forward' ? flipState.to : flipState.from, false)}
+              {renderSpread(curvedTurn.dir === 'forward' ? curvedTurn.to : curvedTurn.from, false)}
             </div>
-
-            {/* Soft moving cast shadow sweeping cleanly across the open book */}
-            <div
-              className="sp-leaf-cast-shadow pointer-events-none absolute h-[534px] w-[828px] rounded-[14px]"
+            {/* Curved-paper mesh canvas extending cleanly above/below book well so arches never clip */}
+            <canvas
+              ref={turnCanvasRef}
+              className="pointer-events-none absolute"
               style={{
-                zIndex: 35,
-                background:
-                  flipState.dir === 'forward'
-                    ? 'linear-gradient(90deg, rgba(10,14,28,0) 36%, rgba(10,14,28,0.42) 50%, rgba(10,14,28,0) 76%)'
-                    : 'linear-gradient(270deg, rgba(10,14,28,0) 36%, rgba(10,14,28,0.42) 50%, rgba(10,14,28,0) 76%)',
+                left: HARDCOVER_PAD_X - TURN_PAD_X,
+                top: HARDCOVER_PAD_Y - TURN_PAD_Y,
+                width: TURN_CANVAS_W,
+                height: TURN_CANVAS_H,
+                zIndex: 45,
               }}
             />
-
-            {/* Hinged 3D turning leaf carrying ACTUAL rendered right/left pages on front & back */}
+          </div>
+        ) : !isMobile && cssFlipFallback ? (
+          /* 3. Cold-cache graceful CSS dual-sided fallback */
+          <div
+            key={cssFlipFallback.key}
+            data-flipping="true"
+            className="sp-preserve-3d relative flex items-center justify-center"
+            style={{ width: HARDCOVER_OPEN_W, height: HARDCOVER_OPEN_H }}
+            aria-hidden="true"
+          >
             <div
-              className={`sp-preserve-3d absolute h-[534px] w-[414px] ${
-                flipState.dir === 'forward' ? 'sp-leaf-forward' : 'sp-leaf-backward'
-              }`}
-              style={{ left: '50%', zIndex: 40 }}
+              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              style={{ clipPath: 'inset(0 50% 0 0)' }}
             >
-              {/* Front face (visible when leaf sits on RIGHT side: 0deg → -90deg) */}
+              {renderSpread(cssFlipFallback.dir === 'forward' ? cssFlipFallback.from : cssFlipFallback.to, false)}
+            </div>
+            <div
+              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              style={{ clipPath: 'inset(0 0 0 50%)' }}
+            >
+              {renderSpread(cssFlipFallback.dir === 'forward' ? cssFlipFallback.to : cssFlipFallback.from, false)}
+            </div>
+            <div
+              className="sp-leaf-cast-shadow pointer-events-none absolute rounded-[10px]"
+              style={{
+                left: HARDCOVER_PAD_X,
+                top: HARDCOVER_PAD_Y,
+                width: SPREAD_PAGE_W * 2,
+                height: SPREAD_PAGE_H,
+                zIndex: 35,
+                background:
+                  cssFlipFallback.dir === 'forward'
+                    ? 'linear-gradient(90deg, rgba(10,14,28,0) 36%, rgba(10,14,28,0.44) 50%, rgba(10,14,28,0) 76%)'
+                    : 'linear-gradient(270deg, rgba(10,14,28,0) 36%, rgba(10,14,28,0.44) 50%, rgba(10,14,28,0) 76%)',
+              }}
+            />
+            <div
+              className={`sp-preserve-3d absolute ${
+                cssFlipFallback.dir === 'forward' ? 'sp-leaf-forward' : 'sp-leaf-backward'
+              }`}
+              style={{
+                left: HARDCOVER_PAD_X + SPREAD_PAGE_W,
+                top: HARDCOVER_PAD_Y,
+                width: SPREAD_PAGE_W,
+                height: SPREAD_PAGE_H,
+                zIndex: 40,
+              }}
+            >
               <div
-                className="absolute inset-0 overflow-hidden rounded-r-[14px]"
+                className="absolute inset-0 overflow-hidden rounded-r-[10px] border-r-[2px] border-[#dfd6c2]"
                 style={{ backfaceVisibility: 'hidden' }}
               >
-                <div className="pointer-events-none absolute left-[-414px] top-0 h-[534px] w-[828px]">
-                  {renderSpread(flipState.dir === 'forward' ? flipState.from : flipState.to, false)}
-                </div>
-                {/* Curved paper lighting sheen across turning page */}
                 <div
-                  className="pointer-events-none absolute inset-0"
+                  className="pointer-events-none absolute"
                   style={{
-                    background:
-                      'linear-gradient(90deg, rgba(12,18,34,0.22) 0%, rgba(255,255,255,0.12) 26%, rgba(12,18,34,0.08) 100%)',
+                    left: -(HARDCOVER_PAD_X + SPREAD_PAGE_W),
+                    top: -HARDCOVER_PAD_Y,
+                    width: HARDCOVER_OPEN_W,
+                    height: HARDCOVER_OPEN_H,
                   }}
-                />
+                >
+                  {renderSpread(cssFlipFallback.dir === 'forward' ? cssFlipFallback.from : cssFlipFallback.to, false)}
+                </div>
               </div>
-
-              {/* Back face (visible once rotated past -90deg toward LEFT side) */}
               <div
-                className="absolute inset-0 overflow-hidden rounded-l-[14px]"
-                style={{
-                  transform: 'rotateY(180deg)',
-                  backfaceVisibility: 'hidden',
-                }}
+                className="absolute inset-0 overflow-hidden rounded-l-[10px] border-l-[2px] border-[#dfd6c2]"
+                style={{ transform: 'rotateY(180deg)', backfaceVisibility: 'hidden' }}
               >
-                <div className="pointer-events-none absolute left-0 top-0 h-[534px] w-[828px]">
-                  {renderSpread(flipState.dir === 'forward' ? flipState.to : flipState.from, false)}
-                </div>
-                {/* Curved paper lighting sheen across landed page */}
                 <div
-                  className="pointer-events-none absolute inset-0"
+                  className="pointer-events-none absolute"
                   style={{
-                    background:
-                      'linear-gradient(270deg, rgba(12,18,34,0.22) 0%, rgba(255,255,255,0.12) 26%, rgba(12,18,34,0.08) 100%)',
+                    left: -HARDCOVER_PAD_X,
+                    top: -HARDCOVER_PAD_Y,
+                    width: HARDCOVER_OPEN_W,
+                    height: HARDCOVER_OPEN_H,
                   }}
-                />
+                >
+                  {renderSpread(cssFlipFallback.dir === 'forward' ? cssFlipFallback.to : cssFlipFallback.from, false)}
+                </div>
               </div>
             </div>
           </div>
         ) : (
+          /* 4. Resting interactive spread + clickable/draggable bottom outer corners */
           <motion.div
             key={`${page}-${isMobile ? 'm' : 'd'}`}
             data-instant-ink={instantInkPage === page ? 'true' : undefined}
             initial={
               isMobile
                 ? { opacity: 0, y: 14, scale: 0.985 }
-                : page === 'cover'
-                  ? { opacity: 0.9, rotateY: -14, scale: 0.96 }
-                  : page === 'back'
-                    ? { opacity: 0.92, rotateY: 12, scale: 0.96 }
-                    : page === 'end'
-                      ? { opacity: 0.92, y: 10, scale: 0.975 }
-                      : { opacity: 1, scale: 1 }
+                : page === 'end'
+                  ? { opacity: 0.94, y: 10, scale: 0.98 }
+                  : { opacity: 1, scale: 1 }
             }
-            animate={{ opacity: 1, y: 0, rotateY: 0, scale: 1 }}
-            transition={{ duration: page === 'cover' || page === 'back' || isMobile ? 0.56 : 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="sp-preserve-3d relative flex w-full items-center justify-center"
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: isMobile ? 0.5 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="sp-preserve-3d relative flex items-center justify-center"
           >
             {renderSpread(page, true)}
+
+            {/* Right outer page-corner click/drag zone (forward turn) */}
+            {canPeelRight && (
+              <div
+                role="button"
+                tabIndex={-1}
+                aria-label="Turn to next page"
+                title="Click or drag corner to turn page"
+                onMouseEnter={() => setHoverCorner('right')}
+                onMouseLeave={() => setHoverCorner(null)}
+                onPointerDown={(e) => startCornerDrag('forward', e)}
+                onPointerMove={moveCornerDrag}
+                onPointerUp={endCornerDrag}
+                onClick={() => {
+                  if (!dragRef.current && performance.now() > suppressClickUntilRef.current) onNext();
+                }}
+                className="absolute bottom-[9px] right-[11px] z-30 h-[72px] w-[72px] cursor-grab rounded-br-[10px] active:cursor-grabbing"
+              >
+                <span
+                  className="sp-corner-peel-right pointer-events-none block h-full w-full rounded-br-[10px]"
+                  style={{
+                    opacity: hoverCorner === 'right' ? 0.9 : 0,
+                    transform: hoverCorner === 'right' ? 'scale(0.64)' : 'scale(0.28)',
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Left outer page-corner click/drag zone (backward turn) */}
+            {canPeelLeft && (
+              <div
+                role="button"
+                tabIndex={-1}
+                aria-label="Turn to previous page"
+                title="Click or drag corner to turn back"
+                onMouseEnter={() => setHoverCorner('left')}
+                onMouseLeave={() => setHoverCorner(null)}
+                onPointerDown={(e) => startCornerDrag('backward', e)}
+                onPointerMove={moveCornerDrag}
+                onPointerUp={endCornerDrag}
+                onClick={() => {
+                  if (!dragRef.current && performance.now() > suppressClickUntilRef.current) onPrev();
+                }}
+                className="absolute bottom-[9px] left-[11px] z-30 h-[72px] w-[72px] cursor-grab rounded-bl-[10px] active:cursor-grabbing"
+              >
+                <span
+                  className="sp-corner-peel-left pointer-events-none block h-full w-full rounded-bl-[10px]"
+                  style={{
+                    opacity: hoverCorner === 'left' ? 0.9 : 0,
+                    transform: hoverCorner === 'left' ? 'scale(0.64)' : 'scale(0.28)',
+                  }}
+                />
+              </div>
+            )}
           </motion.div>
         )}
       </div>
@@ -310,6 +808,28 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
       <div className="pointer-events-none fixed inset-0 z-20">
         <CanopyShadowOverlay />
       </div>
+
+      {/* Offscreen canvas cache warmer (captures resting spreads with zero flicker) */}
+      {warmTarget &&
+        createPortal(
+          <div
+            ref={warmStageRef}
+            data-flipping="true"
+            aria-hidden="true"
+            style={{
+              position: 'fixed',
+              left: '-14000px',
+              top: 0,
+              pointerEvents: 'none',
+              width: HARDCOVER_OPEN_W,
+              height: HARDCOVER_OPEN_H,
+              zIndex: -1,
+            }}
+          >
+            {renderSpread(warmTarget, false)}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 };

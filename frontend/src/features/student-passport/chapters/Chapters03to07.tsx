@@ -2,44 +2,33 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { BookOpen, CheckCircle2, Compass, Flag, Layers, MessageSquare, Mic, Sparkles } from 'lucide-react';
 import { StudentPassportSnapshot } from '../types/studentPassport.types';
+import { HardcoverOpenShell, SpineStitching } from './HardcoverShell';
+import {
+  BookTokenVinylSticker,
+  getBookStickerCopy,
+  PersistentOpenStickers,
+} from '../components/PassportStickers';
 
-/** Realistic hand-sewn waxed linen saddle-stitch binding down the center fold of every spread. */
-export const SpineStitching: React.FC<{ leftStyle?: string }> = ({ leftStyle = '50%' }) => (
-  <div
-    className="pointer-events-none absolute inset-y-0 z-30 flex -translate-x-1/2 flex-col items-center justify-between py-10"
-    style={{ left: leftStyle }}
-    aria-hidden="true"
-  >
-    {/* Deep fold shadow crease running continuously down the spine */}
-    <span className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-[#0f162c]/32" />
-    {[0, 1, 2, 3, 4].map((i) => (
-      <div key={i} className="relative z-10 flex flex-col items-center">
-        {/* Top punched eyelet hole */}
-        <span className="h-[4px] w-[4px] rounded-full bg-[#131a30]/80 shadow-[inset_0_1px_1px_rgba(0,0,0,0.75)]" />
-        {/* Raised ivory waxed-linen stitch thread */}
-        <span
-          className="-my-[1px] h-[34px] w-[3.5px] rounded-full border-x border-[#7d735f]/65 shadow-[0_1px_2.5px_rgba(8,12,24,0.58),1px_0_0_rgba(255,255,255,0.28)]"
-          style={{
-            background:
-              'linear-gradient(90deg, #b9ae97 0%, #fffdf6 38%, #efe7d5 70%, #9b917c 100%)',
-          }}
-        />
-        {/* Bottom punched eyelet hole */}
-        <span className="h-[4px] w-[4px] rounded-full bg-[#131a30]/80 shadow-[inset_0_1px_1px_rgba(0,0,0,0.75)]" />
-      </div>
-    ))}
-  </div>
-);
+export { SpineStitching };
 
-/** Shared editorial spread frame keeping all 13 chapters physically unified. */
+/** Shared editorial spread frame keeping all 13 chapters physically unified inside an open hardcover diary. */
 export const SpreadFrame: React.FC<{
   left: React.ReactNode;
   right: React.ReactNode;
   overlay?: React.ReactNode;
+  stickers?: React.ReactNode;
   leftClass?: string;
   rightClass?: string;
   compact?: boolean;
-}> = ({ left, right, overlay, leftClass = 'sp-paper-cream', rightClass = 'sp-paper-cream', compact = false }) => {
+}> = ({
+  left,
+  right,
+  overlay,
+  stickers,
+  leftClass = 'sp-paper-cream',
+  rightClass = 'sp-paper-cream',
+  compact = false,
+}) => {
   if (compact) {
     return (
       <div className="flex w-full max-w-[440px] flex-col gap-4">
@@ -54,18 +43,14 @@ export const SpreadFrame: React.FC<{
   }
 
   return (
-    <div className="sp-book-shadow relative flex rounded-[14px] border-2 border-[#1f3278]">
-      <div className="sp-paper-stack-edge-left pointer-events-none absolute inset-y-0 left-0 z-20 w-[4px] rounded-l-[12px]" />
-      <div className="sp-paper-stack-edge-right pointer-events-none absolute inset-y-0 right-0 z-20 w-[4px] rounded-r-[12px]" />
-      <SpineStitching />
-      <div className={`${leftClass} sp-gutter-right relative flex h-[530px] w-[412px] flex-col justify-between rounded-l-[14px] p-7`}>
+    <HardcoverOpenShell overlay={overlay} stickers={stickers}>
+      <div className={`${leftClass} sp-gutter-right relative flex h-[530px] w-[412px] flex-col justify-between rounded-l-[10px] p-7`}>
         {left}
       </div>
-      <div className={`${rightClass} sp-gutter-left relative flex h-[530px] w-[412px] flex-col justify-between rounded-r-[14px] p-7`}>
+      <div className={`${rightClass} sp-gutter-left relative flex h-[530px] w-[412px] flex-col justify-between rounded-r-[10px] p-7`}>
         {right}
       </div>
-      {overlay}
-    </div>
+    </HardcoverOpenShell>
   );
 };
 
@@ -115,6 +100,7 @@ export const Ch03Syllabus: React.FC<{ snapshot: StudentPassportSnapshot; compact
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch03" snapshot={snapshot} />}
       leftClass="sp-paper-cream text-[#181a20]"
       rightClass="sp-paper-cream text-[#181a20]"
       left={
@@ -245,6 +231,7 @@ export const Ch04Mastery: React.FC<{ snapshot: StudentPassportSnapshot; compact?
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch04" snapshot={snapshot} />}
       leftClass="bg-[#2c43a8] text-white"
       rightClass="sp-paper-cream text-[#181a20]"
       left={
@@ -381,6 +368,7 @@ export const Ch05AiJourney: React.FC<{ snapshot: StudentPassportSnapshot; compac
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch05" snapshot={snapshot} />}
       leftClass="sp-paper-cream text-[#181a20]"
       rightClass="sp-paper-cream text-[#181a20]"
       left={
@@ -504,6 +492,7 @@ export const Ch06PracticeGround: React.FC<{ snapshot: StudentPassportSnapshot; c
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch06" snapshot={snapshot} />}
       leftClass="sp-paper-cream text-[#181a20]"
       rightClass="sp-paper-cream text-[#181a20]"
       left={
@@ -634,40 +623,14 @@ export const Ch07KnowledgeLibrary: React.FC<{ snapshot: StudentPassportSnapshot;
   };
   const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
+  const { badgeTop, bottomValue } = getBookStickerCopy(snapshot);
+
   return (
     <SpreadFrame
       compact={compact}
+      stickers={<PersistentOpenStickers activeChapter="ch07" snapshot={snapshot} />}
       leftClass="bg-[#ebcb62] text-[#1b1a18]"
       rightClass="sp-paper-cream text-[#181a20]"
-      overlay={
-        !compact ? (
-          <motion.div
-            initial={{ x: -72, y: 12, rotate: -4, scale: 0.88, opacity: 0 }}
-            animate={{ x: 0, y: 0, rotate: 7, scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 165, damping: 16, delay: 0.56 }}
-            className="sp-pop-sticker pointer-events-none absolute -right-14 bottom-20 z-30 w-[134px] overflow-hidden rounded-xl border-[3px] border-[#fcfaf4] bg-[#1e356e] text-white shadow-[0_18px_36px_rgba(8,18,14,0.42)]"
-          >
-            <div className="bg-[#ebcb62] px-2 py-1 text-center sp-font-mono text-[7.5px] font-bold uppercase tracking-[0.08em] text-[#1b1a18]">
-              {knowledge.totalTokens > 0 ? knowledge.bookEquivalent.badgeLabel : `${creations.notebooksCount} NOTEBOOKS`}
-            </div>
-            <div className="flex flex-col items-center justify-center px-2 py-3 text-center">
-              <div className="flex items-end gap-1 pb-1">
-                <span className="h-5 w-2 rounded-t-[1px] bg-[#ed6b76]" />
-                <span className="h-6 w-2 rounded-t-[1px] bg-[#ebcb62]" />
-                <span className="h-4 w-2 rounded-t-[1px] bg-[#65b99b]" />
-                <span className="h-5 w-2 rounded-t-[1px] bg-[#fcfaf4]" />
-              </div>
-              <div className="sp-font-display text-[17px] leading-none text-[#fcfaf4]">
-                {knowledge.totalTokens > 0
-                  ? knowledge.totalTokens >= 1_000_000
-                    ? `${(knowledge.totalTokens / 1_000_000).toFixed(1)}M TOKENS`
-                    : `${Math.round(knowledge.totalTokens / 1000)}K TOKENS`
-                  : `${creations.sourcesCount} SOURCES`}
-              </div>
-            </div>
-          </motion.div>
-        ) : undefined
-      }
       left={
         <>
           <div>
@@ -767,6 +730,18 @@ export const Ch07KnowledgeLibrary: React.FC<{ snapshot: StudentPassportSnapshot;
               )}
             </div>
           </div>
+
+          {compact && (
+            <div className="mt-4 flex justify-end">
+              <motion.div
+                initial={{ x: -24, y: 6, rotate: -2, scale: 0.9, opacity: 0 }}
+                animate={{ x: 0, y: 0, rotate: 6, scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 170, damping: 17, delay: 0.34 }}
+              >
+                <BookTokenVinylSticker badgeTop={badgeTop} bottomValue={bottomValue} className="w-[126px]" />
+              </motion.div>
+            </div>
+          )}
 
           <p className="sp-font-mono mt-4 text-[8.5px] uppercase tracking-[0.06em] text-[#17264b]/66">
             AI Tokens: {knowledge.tokenSource === 'none' ? 'UNAVAILABLE' : knowledge.tokenSource.toUpperCase()}

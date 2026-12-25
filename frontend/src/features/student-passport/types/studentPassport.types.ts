@@ -136,6 +136,7 @@ export interface StudentPassportSnapshot {
   year: number;
   schemaVersion?: number;
   isDemo: boolean;
+  isPublicShare?: boolean;
   timezone: string;
   identity: {
     userId: string;

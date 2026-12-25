@@ -170,6 +170,7 @@ function AppRoutes() {
         <Route path="/social" element={<SocialHub />} />
         <Route path="/community/social" element={<SocialHub />} />
         <Route path="/passport/preview" element={<PassportExperience forceDemo />} />
+        <Route path="/passport/shared/:token" element={<PassportExperience />} />
         <Route path="/passport/legacy" element={<StudyPassport forceDemo />} />
         <Route path="/passport" element={<ProtectedRoute><PassportExperience /></ProtectedRoute>} />
         <Route path="/wrapped" element={<ProtectedRoute><PassportExperience /></ProtectedRoute>} />

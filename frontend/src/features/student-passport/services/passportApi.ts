@@ -7,6 +7,19 @@ import {
   StudentPassportSnapshot,
 } from '../types/studentPassport.types';
 
+export interface PassportShareStatusResponse {
+  active: boolean;
+  createdAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface PassportShareCreatedResponse {
+  token: string;
+  sharePath: string;
+  shareUrl: string;
+  createdAt: string;
+}
+
 export const studentPassportApi = {
   async get(year = 2026, refresh = false): Promise<StudentPassportSnapshot> {
     const qs = refresh ? '?refresh=1' : '';
@@ -17,6 +30,26 @@ export const studentPassportApi = {
   async stampPledge(year = 2026): Promise<PassportPledgeState> {
     const { data } = await api.post<{ pledge: PassportPledgeState }>(`/passport/${year}/pledge`);
     return data.pledge;
+  },
+
+  async getShareStatus(year = 2026): Promise<PassportShareStatusResponse> {
+    const { data } = await api.get<PassportShareStatusResponse>(`/passport/${year}/share`);
+    return data;
+  },
+
+  async createShare(year = 2026): Promise<PassportShareCreatedResponse> {
+    const { data } = await api.post<PassportShareCreatedResponse>(`/passport/${year}/share`);
+    return data;
+  },
+
+  async revokeShare(year = 2026): Promise<PassportShareStatusResponse> {
+    const { data } = await api.delete<PassportShareStatusResponse>(`/passport/${year}/share`);
+    return data;
+  },
+
+  async getPublicShared(token: string): Promise<StudentPassportSnapshot> {
+    const { data } = await api.get<StudentPassportSnapshot>(`/passport/public/${encodeURIComponent(token)}`);
+    return data;
   },
 };
 
