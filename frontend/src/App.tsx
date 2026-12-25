@@ -108,6 +108,8 @@ const Privacy = lazy(() => import("./pages/legal/Privacy"));
 const Refunds = lazy(() => import("./pages/legal/Refunds"));
 const Security = lazy(() => import("./pages/legal/Security"));
 const SocialHub = lazy(() => import("./pages/SocialHub"));
+const StudyPassport = lazy(() => import("./pages/StudyPassport"));
+const PassportExperience = lazy(() => import("./features/student-passport/PassportExperience"));
 /* Admin control centre. One lazy boundary for the whole area, so the guard, shell and
    pages stay out of the bundle every student downloads. */
 const AdminRoutes = lazy(() => import("./pages/admin/AdminRoutes"));
@@ -167,6 +169,10 @@ function AppRoutes() {
         <Route path="/contact" element={<Contact />} />
         <Route path="/social" element={<SocialHub />} />
         <Route path="/community/social" element={<SocialHub />} />
+        <Route path="/passport/preview" element={<PassportExperience forceDemo />} />
+        <Route path="/passport/legacy" element={<StudyPassport forceDemo />} />
+        <Route path="/passport" element={<ProtectedRoute><PassportExperience /></ProtectedRoute>} />
+        <Route path="/wrapped" element={<ProtectedRoute><PassportExperience /></ProtectedRoute>} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/refunds" element={<Refunds />} />
@@ -337,11 +343,13 @@ function GlobalHelpdeskWidget() {
   // Hide chatbot completely when user is logged in or before idle ready
   if (!ready || user) return null;
 
-  // Hide on full-screen timed exam engines to avoid blocking student answers
+  // Hide on full-screen timed exam engines and immersive passport viewer
   const isExamEngine =
     location.pathname.startsWith('/test-engine') ||
     location.pathname.startsWith('/baseline-assessment') ||
-    location.pathname.startsWith('/quiz-attempt');
+    location.pathname.startsWith('/quiz-attempt') ||
+    location.pathname.startsWith('/passport') ||
+    location.pathname.startsWith('/wrapped');
 
   if (isExamEngine) return null;
   return (

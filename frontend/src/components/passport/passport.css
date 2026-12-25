@@ -1,0 +1,491 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   Sadhya Study Passport 2026 — Physical Texture & Print Craft Stylesheet
+   ─────────────────────────────────────────────────────────────────────────── */
+
+.passport-font-display {
+  font-family: "Anton", "Oswald", "Arial Narrow", "Roboto Condensed", ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.01em;
+}
+
+.passport-font-serif {
+  font-family: "Instrument Serif", "Playfair Display", Georgia, serif;
+}
+
+.passport-font-mono {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.passport-font-script {
+  font-family: "Caveat", "Segoe Script", cursive;
+}
+
+/* ── Warm Sunlit Wooden Study Table Surface ── */
+.study-desk-wood {
+  background-color: #7c5838;
+  background-image:
+    /* Warm afternoon window sunlight sweeping from top-left */
+    radial-gradient(ellipse 85% 75% at 24% 18%, rgba(255, 226, 172, 0.28) 0%, rgba(255, 226, 172, 0) 60%),
+    radial-gradient(ellipse 95% 85% at 88% 85%, rgba(28, 17, 9, 0.42) 0%, rgba(28, 17, 9, 0) 65%),
+    /* Subtle horizontal oak plank joints */
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.015) 142px,
+      rgba(36, 20, 10, 0.24) 143px,
+      rgba(255, 232, 200, 0.06) 144px
+    ),
+    /* Warm multi-plank wood tone variation */
+    linear-gradient(180deg, #8b6341 0%, #7d5839 20%, #865f3e 42%, #745033 65%, #7c5737 82%, #68462c 100%),
+    /* Organic wood-grain fiber streaks */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='140'%3E%3Cfilter id='wood'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.22' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0.35'/%3E%3C/filter%3E%3Crect width='420' height='140' filter='url(%23wood)' opacity='0.26'/%3E%3C/svg%3E");
+  background-blend-mode: screen, multiply, normal, normal, multiply;
+}
+
+/* Soft rising chai/coffee steam wisps */
+@keyframes steam-rise {
+  0%   { transform: translateY(4px) scaleX(0.95); opacity: 0; }
+  25%  { opacity: 0.45; }
+  70%  { opacity: 0.24; }
+  100% { transform: translateY(-22px) scaleX(1.22); opacity: 0; }
+}
+.desk-steam-1 { animation: steam-rise 4.6s ease-in-out infinite; }
+.desk-steam-2 { animation: steam-rise 5.4s ease-in-out 1.4s infinite; }
+.desk-steam-3 { animation: steam-rise 4.9s ease-in-out 2.8s infinite; }
+
+/* ── Realistic 3D Folding Paper Leaf Flip ── */
+@keyframes leaf-flip-forward {
+  0%   { transform: rotateY(0deg); box-shadow: -8px 0 18px rgba(15, 10, 5, 0.14); }
+  45%  { transform: rotateY(-88deg); box-shadow: -18px 0 38px rgba(15, 10, 5, 0.34); }
+  100% { transform: rotateY(-180deg); box-shadow: 0 0 0 rgba(15, 10, 5, 0); }
+}
+
+@keyframes leaf-flip-back {
+  0%   { transform: rotateY(-180deg); box-shadow: 8px 0 18px rgba(15, 10, 5, 0.14); }
+  45%  { transform: rotateY(-92deg); box-shadow: 18px 0 38px rgba(15, 10, 5, 0.34); }
+  100% { transform: rotateY(0deg); box-shadow: 0 0 0 rgba(15, 10, 5, 0); }
+}
+
+@keyframes leaf-shadow-sweep {
+  0%   { opacity: 0; }
+  42%  { opacity: 0.48; }
+  100% { opacity: 0; }
+}
+
+.page-flip-leaf-forward {
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  animation: leaf-flip-forward 0.56s cubic-bezier(0.32, 0.02, 0.24, 1) forwards;
+}
+
+.page-flip-leaf-back {
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  animation: leaf-flip-back 0.56s cubic-bezier(0.32, 0.02, 0.24, 1) forwards;
+}
+
+.page-flip-shadow-sweep {
+  animation: leaf-shadow-sweep 0.56s ease-in-out forwards;
+}
+
+/* Soft sage-tinted archival paper for Courses / Learning spread */
+.passport-paper-sage {
+  background-color: #e9eee4;
+  background-image:
+    radial-gradient(ellipse 90% 80% at 30% 25%, rgba(255, 255, 255, 0.42) 0%, rgba(233, 238, 228, 0) 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23p)' opacity='0.05'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-steam-1, .desk-steam-2, .desk-steam-3 { animation: none; opacity: 0; }
+  .page-flip-leaf-forward, .page-flip-leaf-back, .page-flip-shadow-sweep { animation: none; display: none; }
+}
+
+/* ── Emerald Self-Healing Cutting Mat Desk Surface (legacy alias) ── */
+.cutting-mat-surface {
+  background-color: #2f7253;
+  background-image:
+    radial-gradient(ellipse 110% 90% at 48% 36%, rgba(122, 206, 159, 0.24) 0%, rgba(47, 114, 83, 0) 58%),
+    radial-gradient(ellipse 80% 70% at 15% 80%, rgba(16, 52, 36, 0.34) 0%, rgba(16, 52, 36, 0) 65%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)' opacity='0.09'/%3E%3C/svg%3E");
+}
+
+/* Gentle swaying dappled tree-leaf sunlight overlay */
+@keyframes leaf-drift {
+  0%   { transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1); }
+  50%  { transform: translate3d(14px, -9px, 0) rotate(1.1deg) scale(1.02); }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1); }
+}
+
+.dappled-shadow-layer {
+  animation: leaf-drift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dappled-shadow-layer { animation: none; }
+}
+
+/* ── Authentic Sage-Emerald Self-Healing Cutting Mat (matches AI Studio reference!) ── */
+.exact-cutting-mat {
+  background-color: #467857;
+  background-image:
+    radial-gradient(ellipse 74% 68% at 50% 42%, rgba(118, 178, 134, 0.34) 0%, rgba(70, 120, 87, 0) 62%),
+    radial-gradient(ellipse 60% 55% at 8% 85%, rgba(22, 48, 30, 0.28) 0%, rgba(22, 48, 30, 0) 65%),
+    radial-gradient(ellipse 60% 55% at 92% 15%, rgba(22, 48, 30, 0.22) 0%, rgba(22, 48, 30, 0) 65%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='mg'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23mg)' opacity='0.11'/%3E%3C/svg%3E");
+}
+
+/* ── Realistic Pebbled Cobalt Leather Book Cover (exact tactile grain) ── */
+.leather-cover-cobalt {
+  background-color: #36478c;
+  background-image:
+    radial-gradient(circle at 26% 22%, rgba(145, 168, 255, 0.34) 0%, rgba(54, 71, 140, 0) 52%),
+    radial-gradient(circle at 82% 84%, rgba(16, 22, 56, 0.42) 0%, rgba(54, 71, 140, 0) 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='pebble'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.48 0.44' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeDiffuseLighting in='noise' lighting-color='%23c4d2ff' surfaceScale='3.4'%3E%3CfeDistantLight azimuth='220' elevation='52'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23pebble)' opacity='0.58'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='turbulence' baseFrequency='0.72' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='80' height='80' filter='url(%23grain)' opacity='0.2'/%3E%3C/svg%3E");
+  background-blend-mode: screen, multiply, overlay, multiply;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.2),
+    inset -2px -2px 5px rgba(10, 15, 42, 0.48),
+    18px 26px 46px -14px rgba(10, 26, 15, 0.62),
+    6px 10px 18px -6px rgba(10, 26, 15, 0.42),
+    -3px 0 0 #26346d;
+}
+
+/* Embossed spine hinge groove */
+.leather-spine-left {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.04) 28%,
+    rgba(10, 14, 42, 0.45) 50%,
+    rgba(255, 255, 255, 0.18) 68%,
+    rgba(10, 14, 42, 0.08) 100%
+  );
+}
+
+.leather-spine-right {
+  background: linear-gradient(
+    90deg,
+    rgba(10, 14, 42, 0.08) 0%,
+    rgba(255, 255, 255, 0.18) 32%,
+    rgba(10, 14, 42, 0.45) 50%,
+    rgba(255, 255, 255, 0.04) 72%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+}
+
+/* Metallic silver foil stamp text */
+.foil-text {
+  background: linear-gradient(
+    130deg,
+    #d2dbf0 0%,
+    #f9fbff 32%,
+    #a5b1cf 56%,
+    #e8eefc 78%,
+    #a7b3d1 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  display: inline-block;
+  text-shadow: none;
+}
+
+/* ── Open Booklet Shell & Cotton Rag Archival Paper ── */
+.passport-book-shell {
+  background-color: #213684;
+  box-shadow:
+    0 32px 72px -18px rgba(4, 24, 15, 0.72),
+    0 14px 28px -10px rgba(4, 24, 15, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.passport-paper-cream {
+  background-color: #f3efe6;
+  background-image:
+    radial-gradient(ellipse 90% 80% at 30% 25%, rgba(255, 255, 255, 0.46) 0%, rgba(243, 239, 230, 0) 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23paper)' opacity='0.055'/%3E%3C/svg%3E");
+}
+
+.passport-paper-coral {
+  background-color: #f26c69;
+  background-image:
+    radial-gradient(ellipse 80% 70% at 25% 20%, rgba(255, 178, 170, 0.35) 0%, rgba(242, 108, 105, 0) 65%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23p)' opacity='0.045'/%3E%3C/svg%3E");
+}
+
+.passport-paper-mustard {
+  background-color: #f1cb4d;
+  background-image:
+    radial-gradient(ellipse 85% 70% at 30% 18%, rgba(255, 240, 170, 0.38) 0%, rgba(241, 203, 77, 0) 62%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23p)' opacity='0.048'/%3E%3C/svg%3E");
+}
+
+.passport-paper-cobalt {
+  background-color: #3a57db;
+  background-image:
+    radial-gradient(ellipse 90% 80% at 24% 20%, rgba(128, 152, 255, 0.35) 0%, rgba(58, 87, 219, 0) 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23p)' opacity='0.055'/%3E%3C/svg%3E");
+}
+
+/* Realistic center binding crease & stitched thread shadows (::after so paper bg stays intact!) */
+.passport-gutter-left::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0) 86%,
+    rgba(24, 22, 18, 0.05) 94%,
+    rgba(24, 22, 18, 0.14) 98.5%,
+    rgba(12, 10, 8, 0.24) 100%
+  );
+}
+
+.passport-gutter-right::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  background: linear-gradient(
+    90deg,
+    rgba(12, 10, 8, 0.2) 0%,
+    rgba(24, 22, 18, 0.09) 2%,
+    rgba(255, 255, 255, 0.22) 6%,
+    rgba(0, 0, 0, 0) 14%
+  );
+}
+
+/* Perforated serrated postage stamp border */
+.postage-stamp-edge {
+  --r: 3px;
+  background-clip: padding-box;
+  padding: 5px;
+  background-image:
+    radial-gradient(circle at 0 0, transparent var(--r), currentColor var(--r));
+  -webkit-mask:
+    radial-gradient(var(--r) at 50% 0, #0000 92%, #000) 0 0 / 10px 51% repeat-x,
+    radial-gradient(var(--r) at 50% 100%, #0000 92%, #000) 0 100% / 10px 51% repeat-x,
+    radial-gradient(var(--r) at 0 50%, #0000 92%, #000) 0 0 / 51% 10px repeat-y,
+    radial-gradient(var(--r) at 100% 50%, #0000 92%, #000) 100% 0 / 51% 10px repeat-y;
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(var(--r) at 50% 0, #0000 92%, #000) 0 0 / 10px 51% repeat-x,
+    radial-gradient(var(--r) at 50% 100%, #0000 92%, #000) 0 100% / 10px 51% repeat-x,
+    radial-gradient(var(--r) at 0 50%, #0000 92%, #000) 0 0 / 51% 10px repeat-y,
+    radial-gradient(var(--r) at 100% 50%, #0000 92%, #000) 100% 0 / 51% 10px repeat-y;
+  mask-composite: intersect;
+}
+
+/* Realistic glossy gold embossed scalloped foil seal */
+.gold-foil-seal {
+  background:
+    conic-gradient(
+      from 15deg,
+      #8b6818 0deg,
+      #f6e18b 42deg,
+      #b98e27 88deg,
+      #fff0b5 132deg,
+      #9a741b 185deg,
+      #f2d672 230deg,
+      #7c5b10 278deg,
+      #f9e7a2 325deg,
+      #8b6818 360deg
+    );
+  box-shadow:
+    inset 0 2px 3px rgba(255, 250, 224, 0.72),
+    inset 0 -3px 5px rgba(84, 56, 4, 0.55),
+    0 6px 14px -4px rgba(52, 34, 4, 0.42);
+}
+
+/* Distressed ink stamp look */
+.ink-stamp-text {
+  mix-blend-mode: multiply;
+  opacity: 0.88;
+}
+
+/* Vertical perforated dot-matrix SADHYA watermark */
+.passport-watermark-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  letter-spacing: 0.12em;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+/* Frosted racing bib card */
+.marathon-bib {
+  background: linear-gradient(168deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 246, 248, 0.91) 100%);
+  box-shadow:
+    0 18px 34px -14px rgba(15, 23, 42, 0.24),
+    0 2px 6px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* ── Heirloom Gold Foil, Leather Stitching, Brass Corners & Ribbon ── */
+.gold-foil-text {
+  background: linear-gradient(
+    125deg,
+    #cfa944 0%,
+    #fff0b5 28%,
+    #a87e1b 52%,
+    #f6de86 76%,
+    #a97d1e 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  display: inline-block;
+}
+
+.brass-corner-cap {
+  background: linear-gradient(
+    135deg,
+    #f8e8a8 0%,
+    #c89c32 34%,
+    #886214 68%,
+    #edd27b 100%
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 250, 224, 0.8),
+    inset 0 -1px 2px rgba(62, 42, 4, 0.55),
+    0 2px 5px rgba(10, 14, 38, 0.45);
+}
+
+@keyframes foil-sheen-sweep {
+  0%, 18% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+  30%     { opacity: 0.48; }
+  52%     { transform: translateX(220%) skewX(-22deg); opacity: 0; }
+  100%    { transform: translateX(220%) skewX(-22deg); opacity: 0; }
+}
+
+.leather-foil-sheen {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 245, 200, 0.24) 45%,
+    rgba(255, 255, 255, 0.44) 50%,
+    rgba(255, 245, 200, 0.14) 56%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: foil-sheen-sweep 7.5s ease-in-out infinite;
+}
+
+@keyframes ribbon-sway {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50%      { transform: rotate(2.1deg); }
+}
+
+.ribbon-bookmark-sway {
+  transform-origin: top center;
+  animation: ribbon-sway 5.2s ease-in-out infinite;
+}
+
+@keyframes seal-glint {
+  0%, 70%, 100% { filter: brightness(1); transform: rotate(0deg); }
+  85%           { filter: brightness(1.16); transform: rotate(4deg); }
+}
+
+.gold-seal-glint {
+  animation: seal-glint 6s ease-in-out infinite;
+}
+
+/* ── Staggered Editorial Spread Entrance Choreography ── */
+@keyframes spread-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spread-stamp-in {
+  0%   { opacity: 0; transform: scale(1.26) rotate(var(--stamp-rot, 0deg)); }
+  65%  { opacity: 1; transform: scale(0.96) rotate(var(--stamp-rot, 0deg)); }
+  100% { opacity: 1; transform: scale(1) rotate(var(--stamp-rot, 0deg)); }
+}
+
+@keyframes spread-slide-right {
+  from { opacity: 0; transform: translateX(-34px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes spread-bar-grow {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+@keyframes spread-col-rise {
+  from { transform: scaleY(0); }
+  to   { transform: scaleY(1); }
+}
+
+@keyframes spread-draw-circle {
+  from { stroke-dashoffset: 250; }
+  to   { stroke-dashoffset: 0; }
+}
+
+@keyframes desk-mote-drift {
+  0%   { transform: translate3d(0, 0, 0); opacity: 0.15; }
+  50%  { transform: translate3d(18px, -22px, 0); opacity: 0.55; }
+  100% { transform: translate3d(-6px, -40px, 0); opacity: 0.1; }
+}
+
+.anim-rise {
+  animation: spread-rise 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-stamp {
+  animation: spread-stamp-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-slide-slip {
+  animation: spread-slide-right 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.anim-bar-x {
+  transform-origin: left center;
+  animation: spread-bar-grow 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-col-y {
+  transform-origin: bottom center;
+  animation: spread-col-rise 0.66s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-draw-circle {
+  stroke-dasharray: 250;
+  stroke-dashoffset: 250;
+  animation: spread-draw-circle 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.58s forwards;
+}
+
+.desk-mote {
+  animation: desk-mote-drift 11s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leather-foil-sheen,
+  .ribbon-bookmark-sway,
+  .gold-seal-glint,
+  .anim-rise,
+  .anim-stamp,
+  .anim-slide-slip,
+  .anim-bar-x,
+  .anim-col-y,
+  .anim-draw-circle,
+  .desk-mote {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}
+
+/* Print support */
+@media print {
+  .passport-no-print { display: none !important; }
+  .cutting-mat-surface { background: #ffffff !important; }
+  .dappled-shadow-layer { display: none !important; }
+}

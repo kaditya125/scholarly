@@ -246,6 +246,19 @@ export default function StudentDashboard() {
                 <span className="w-1.5 h-1.5 rounded-full bg-[#6ca855] dark:bg-[#c8e558] animate-pulse" />
                 <span>Preparing for <strong className="font-semibold text-slate-900 dark:text-white">{targetExam} 2026</strong></span>
               </div>
+              <Link
+                to="/passport"
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold border transition-all",
+                  isDarkMode
+                    ? "bg-[#2f4389]/35 border-[#7391e0]/35 text-[#dce4ff] hover:bg-[#2f4389]/55 hover:border-[#c8e558]/50"
+                    : "bg-[#2f4389]/10 border-[#2f4389]/25 text-[#223578] hover:bg-[#2f4389]/15"
+                )}
+              >
+                <Sparkles className="w-3 h-3 text-[#6ca855] dark:text-[#c8e558]" />
+                <span>2026 Study Passport</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
             </div>
 
             <h1 className="text-[24px] sm:text-[34px] font-semibold tracking-[-0.035em] leading-[1.1] text-slate-900 dark:text-white">

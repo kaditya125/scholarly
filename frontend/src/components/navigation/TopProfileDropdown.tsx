@@ -13,6 +13,7 @@ import {
   Sparkles,
   Flame,
   Award,
+  BookMarked,
 } from 'lucide-react';
 import { useAuth } from '../../lib/AuthContext';
 import { useProfile } from '../../hooks/api/useProfile';
@@ -159,6 +160,19 @@ export function TopProfileDropdown() {
 
             {/* 4. Quick Nav Menu Items */}
             <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-white/[0.06] space-y-0.5 text-[12.5px]">
+              <button
+                onClick={() => handleNavigate('/passport')}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <BookMarked className="w-4 h-4 text-[#8ba32b] dark:text-[#c8e558]" />
+                  <span className="font-semibold">2026 Study Passport</span>
+                </span>
+                <span className="px-1.5 py-0.5 rounded-full bg-[#c8e558] text-slate-950 text-[9px] font-black tracking-wider">
+                  NEW
+                </span>
+              </button>
+
               <button
                 onClick={() => handleNavigate('/profile')}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"

@@ -379,6 +379,20 @@ service cloud.firestore {
     match /book_questions/{doc}      { allow read, write: if false; }
     match /book_chapters/{doc}       { allow read, write: if false; }
 
+    // ---- Student Passport snapshots, shares & generation jobs ----
+    // Compact annual snapshots are readable by the owning student only; writes are Admin SDK only.
+    match /studentPassports/{docId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+    // Public share projections and job locks are served/managed exclusively through the backend API.
+    match /passportShares/{tokenHash} {
+      allow read, write: if false;
+    }
+    match /passportGenerationJobs/{jobId} {
+      allow read, write: if false;
+    }
+
     // ---- Default deny for anything not explicitly matched above ----
     match /{document=**} {
       allow read, write: if false;

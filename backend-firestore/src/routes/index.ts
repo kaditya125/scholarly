@@ -55,10 +55,12 @@ import automationRoutes from './automation.routes';
 import contactRoutes from './contact.routes';
 import savedMessageRoutes from './savedMessage.routes';
 import policiesRoutes from './policies.routes';
+import passportRoutes from './passport.routes';
 
 const router = Router();
 
 router.use('/policies', policiesRoutes);
+router.use('/passport', passportRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/coverage', coverageRoutes);
 // Gate 8 — the measured learning state. Read-only; see learningState.routes.
