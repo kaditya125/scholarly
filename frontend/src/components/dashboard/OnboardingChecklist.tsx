@@ -10,6 +10,7 @@ import { useProfile } from '../../hooks/api/useProfile';
 import { useUserStats } from '../../hooks/api/useUserStats';
 import { profileCompletion, goalHeadline } from '../../lib/onboardingOptions';
 import { cn } from '../../lib/utils';
+import { PassportPromoCard } from '../passport/PassportPromoCard';
 
 // ─── Checklist step definitions ────────────────────────────────────────────────
 
@@ -107,7 +108,15 @@ export function OnboardingChecklist() {
   const navigate = useNavigate();
   const { completedSteps, completedCount, allDone, isLoading } = useChecklistCompletion();
 
-  if (isLoading || allDone) return null;
+  if (isLoading) return null;
+
+  if (allDone) {
+    return (
+      <div className="font-sans">
+        <PassportPromoCard variant="compact" to="/passport" />
+      </div>
+    );
+  }
 
   const profilePct = profileCompletion(profile);
   const isProfileIncomplete = !profile?.isComplete;
@@ -155,8 +164,8 @@ export function OnboardingChecklist() {
           </span>
         </div>
 
-        {/* Phones get compact single-column rows; the two-column card grid left each card ~150px wide. */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
+        {/* 5 step cards + 6th animated Student Passport 2026 card side-by-side on desktop */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_minmax(214px,1.28fr)] gap-2.5 sm:gap-3">
           {STEPS.map((step, i) => {
             const done = completedSteps[step.id];
             const Icon = step.icon;
@@ -220,6 +229,16 @@ export function OnboardingChecklist() {
               </motion.div>
             );
           })}
+
+          {/* Animated Sadhya Student Passport 2026 promo card alongside the 5 step cards */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.22, duration: 0.28 }}
+            className="sm:col-span-2 md:col-span-1"
+          >
+            <PassportPromoCard variant="card" to="/passport" />
+          </motion.div>
         </div>
       </div>
     </div>

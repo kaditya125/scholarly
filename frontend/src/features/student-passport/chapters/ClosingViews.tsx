@@ -5,45 +5,29 @@ import { SadhyaDotMatrixEmblem } from '../../../components/passport/PassportAsse
 
 /**
  * Minimalist Pebbled Cobalt Leather Back Cover matching the AI Studio reference.
+ * Clean rear board — stickers remain tucked strictly between the inner pages.
  */
 export const GateBackCover: React.FC<{ snapshot: StudentPassportSnapshot }> = ({ snapshot }) => {
   return (
     <div className="relative flex items-center justify-center">
-      {/* Matching matte vinyl sticker backs (exact mirrored silhouettes of the 3 passport stickers) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-[34px] left-[22%] h-[68px] w-[142px] rotate-[2deg] rounded-t-[12px] border-[3.5px] border-[#fcfbf7] bg-gradient-to-b from-[#f3efe3] to-[#e4ddcc]"
-        style={{ boxShadow: '4px 8px 16px rgba(8,22,16,0.32)' }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-[36px] top-[27%] h-[138px] w-[54px] -rotate-[2.8deg] rounded-l-[18px] border-[3.5px] border-[#fcfbf7] bg-gradient-to-r from-[#f3efe3] to-[#e4ddcc]"
-        style={{ boxShadow: '4px 8px 16px rgba(8,22,16,0.32)' }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-[30px] bottom-[9%] h-[112px] w-[52px] -rotate-[5.5deg] rounded-l-[14px] border-[3.5px] border-[#fcfbf7] bg-gradient-to-r from-[#efe9da] to-[#dfd7c5]"
-        style={{ boxShadow: '4px 7px 14px rgba(8,22,16,0.30)' }}
-      />
-
-      <div className="sp-leather-cover relative z-10 flex h-[452px] w-[320px] flex-col items-center justify-between overflow-hidden rounded-l-[18px] rounded-r-[6px] px-7 py-8 text-white sm:h-[500px] sm:w-[366px]">
+      <div className="sp-leather-cover relative z-10 flex h-[452px] w-[320px] flex-col items-center justify-between overflow-hidden rounded-l-[18px] rounded-r-[6px] px-7 py-8 text-white sm:h-[548px] sm:w-[423px]">
         {/* Vertical dark spine groove on RIGHT edge */}
         <div
-          className="pointer-events-none absolute inset-y-0 right-[9%] w-3"
+          className="pointer-events-none absolute inset-y-0 right-[9%] w-3.5"
           style={{
             background:
-              'linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(8,12,32,0.58) 50%, rgba(255,255,255,0.12) 65%, rgba(0,0,0,0) 100%)',
+              'linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(8,12,32,0.62) 50%, rgba(205,220,255,0.18) 65%, rgba(0,0,0,0) 100%)',
           }}
         />
         <div className="h-4" />
         <div className="my-auto pr-5">
-          <SadhyaDotMatrixEmblem variant="debossed" className="w-[140px] h-auto opacity-85" />
+          <SadhyaDotMatrixEmblem variant="debossed" className="w-[154px] h-auto opacity-85" />
         </div>
         <div className="pr-5 text-center">
-          <p className="sp-font-serif text-[21px] italic text-[#e8eeff]/90">
+          <p className="sp-font-serif text-[22px] italic text-[#e8eeff]/92">
             Best wishes for {snapshot.year + 1}, {snapshot.identity.firstName}.
           </p>
-          <p className="sp-font-mono mt-1.5 text-[8.5px] font-semibold tracking-[0.2em] text-[#dde5ff]/60">
+          <p className="sp-font-mono mt-1.5 text-[8.5px] font-semibold tracking-[0.2em] text-[#dde5ff]/62">
             SADHYA STUDENT PASSPORT
           </p>
         </div>
@@ -75,7 +59,7 @@ export const ClosingNextStepCard: React.FC<{
   };
 
   const card = (
-    <div className="flex w-full max-w-[388px] flex-col justify-between bg-[#eee3ce] p-7 text-[#181715] shadow-2xl sm:h-[500px] sm:w-[392px]">
+    <div className="flex w-full max-w-[388px] flex-col justify-between bg-[#eee3ce] p-7 text-[#181715] shadow-2xl sm:h-[548px] sm:w-[404px]">
       {/* Two-column header */}
       <div className="flex items-start justify-between gap-4">
         <h2 className="sp-font-sans text-[22px] font-semibold leading-[1.12] tracking-tight text-[#181715]">

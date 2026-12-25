@@ -212,7 +212,7 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
             ? `${Math.round(-tilt.ry * 2.1)}px ${Math.round(30 + tilt.rx * 1.4)}px 68px rgba(6,20,14,0.6), ${Math.round(-tilt.ry)}px 12px 24px rgba(6,20,14,0.34), inset 0 1px 0 rgba(255,255,255,0.22)`
             : undefined,
         }}
-        className="sp-leather-cover group relative z-10 flex h-[452px] w-[332px] flex-col justify-between overflow-hidden rounded-r-[18px] rounded-l-[6px] px-6 py-6 text-left text-white focus:outline-none focus:ring-2 focus:ring-white/60 sm:h-[516px] sm:w-[400px] sm:px-7 sm:py-7"
+        className="sp-leather-cover group relative z-10 flex h-[452px] w-[332px] flex-col justify-between overflow-hidden rounded-r-[18px] rounded-l-[6px] px-6 py-6 text-left text-white focus:outline-none focus:ring-2 focus:ring-white/60 sm:h-[548px] sm:w-[423px] sm:px-7 sm:py-7"
         aria-label={`Open ${snapshot.identity.displayName}'s ${snapshot.year} Sadhya Student Passport`}
       >
         {/* Dynamic mouse-tracking leather specular light */}
@@ -687,7 +687,7 @@ export const GateCh02YearStamped: React.FC<{
   }
 
   return (
-    <div className="sp-preserve-3d relative flex items-center justify-center">
+    <div className="relative flex items-center justify-center">
       <HardcoverOpenShell
         spineLeft="50%"
         hideRightStackEdge={wallOpen}
@@ -705,13 +705,14 @@ export const GateCh02YearStamped: React.FC<{
             style={{
               transformOrigin: 'left center',
               marginLeft: -11,
+              zIndex: 25,
               boxShadow: '12px 18px 34px rgba(8, 22, 16, 0.36), 3px 5px 10px rgba(8, 22, 16, 0.22)',
             }}
             initial={{ width: 0, opacity: 0, rotateY: -78 }}
             animate={{ width: GATEFOLD_PANEL_W, opacity: 1, rotateY: 0 }}
             exit={{ width: 0, opacity: 0, rotateY: -78 }}
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-20 shrink-0 rounded-r-[10px]"
+            className="relative shrink-0 rounded-r-[10px]"
           >
             <div className="relative overflow-hidden rounded-r-[10px]">
               {/* Dynamic hinge crease shadow across the folded-out paper flap */}

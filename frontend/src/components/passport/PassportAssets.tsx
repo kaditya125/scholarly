@@ -82,11 +82,20 @@ export function StudyDeskBackground({
             x={marginLeft}
             y={marginTop}
           >
+            {/* Primary unit grid lines */}
             <path
               d={`M ${cellX} 0 L 0 0 0 ${cellY}`}
               fill="none"
-              stroke="rgba(244,255,248,0.28)"
+              stroke="rgba(248,255,246,0.32)"
               strokeWidth="0.95"
+            />
+            {/* Signature delicate center crosshair (+) registration mark matching reference mat */}
+            <path
+              d={`M ${cellX / 2 - 3.5} ${cellY / 2} H ${cellX / 2 + 3.5} M ${cellX / 2} ${cellY / 2 - 3.5} V ${cellY / 2 + 3.5}`}
+              fill="none"
+              stroke="rgba(248,255,246,0.28)"
+              strokeWidth="0.75"
+              strokeLinecap="round"
             />
           </pattern>
         </defs>

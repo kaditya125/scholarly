@@ -75,45 +75,45 @@ class PassportAudioEngine {
     }
   }
 
-  /** Silky, smooth cotton-paper page turn */
+  /** Soft, silky pocket-passport page turn (light, smooth, and quiet) */
   public playPageFlip(direction: 1 | -1 = 1): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
-    const dur = 0.54;
+    const dur = 0.28;
 
-    // 1. Warm velvety air-whoosh sweep matching the curved 3D paper arc
+    // 1. Light, silky air-brush sweep tuned to a small pocket-sized sheet (no heavy boom)
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
-    src.playbackRate.setValueAtTime(direction > 0 ? 0.96 : 0.89, now);
+    src.playbackRate.setValueAtTime(direction > 0 ? 1.18 : 1.08, now);
 
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.setValueAtTime(210, now);
+    hp.frequency.setValueAtTime(720, now);
 
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.Q.setValueAtTime(0.85, now);
+    bp.Q.setValueAtTime(1.15, now);
     if (direction > 0) {
-      bp.frequency.setValueAtTime(420, now);
-      bp.frequency.exponentialRampToValueAtTime(1120, now + 0.21);
-      bp.frequency.exponentialRampToValueAtTime(460, now + dur);
+      bp.frequency.setValueAtTime(1150, now);
+      bp.frequency.exponentialRampToValueAtTime(2350, now + 0.11);
+      bp.frequency.exponentialRampToValueAtTime(1300, now + dur);
     } else {
-      bp.frequency.setValueAtTime(520, now);
-      bp.frequency.exponentialRampToValueAtTime(980, now + 0.19);
-      bp.frequency.exponentialRampToValueAtTime(400, now + dur);
+      bp.frequency.setValueAtTime(1320, now);
+      bp.frequency.exponentialRampToValueAtTime(2050, now + 0.10);
+      bp.frequency.exponentialRampToValueAtTime(1120, now + dur);
     }
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1750, now);
+    lp.frequency.setValueAtTime(3100, now);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.085, now + 0.11);
-    gain.gain.exponentialRampToValueAtTime(0.115, now + 0.22);
-    gain.gain.exponentialRampToValueAtTime(0.032, now + 0.4);
+    gain.gain.linearRampToValueAtTime(0.030, now + 0.055);
+    gain.gain.exponentialRampToValueAtTime(0.042, now + 0.11);
+    gain.gain.exponentialRampToValueAtTime(0.012, now + 0.20);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     src.connect(hp);
@@ -121,40 +121,40 @@ class PassportAudioEngine {
     bp.connect(lp);
     lp.connect(gain);
     gain.connect(ctx.destination);
-    src.start(now, Math.random() * 0.45, dur + 0.08);
+    src.start(now, Math.random() * 0.45, dur + 0.05);
 
-    // 2. Delicate soft-vellum finger brush (no harsh high-frequency scratch)
+    // 2. Feather-light fingertip edge brush
     const lift = ctx.createBufferSource();
     lift.buffer = this.noiseBuffer;
     const liftBp = ctx.createBiquadFilter();
     liftBp.type = 'bandpass';
-    liftBp.frequency.setValueAtTime(1420, now);
-    liftBp.Q.setValueAtTime(0.95, now);
+    liftBp.frequency.setValueAtTime(2600, now);
+    liftBp.Q.setValueAtTime(1.2, now);
     const liftGain = ctx.createGain();
     liftGain.gain.setValueAtTime(0.0001, now);
-    liftGain.gain.linearRampToValueAtTime(0.032, now + 0.035);
-    liftGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    liftGain.gain.linearRampToValueAtTime(0.015, now + 0.02);
+    liftGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
     lift.connect(liftBp);
     liftBp.connect(liftGain);
     liftGain.connect(ctx.destination);
-    lift.start(now, Math.random() * 0.5, 0.14);
+    lift.start(now, Math.random() * 0.5, 0.09);
 
-    // 3. Soft cushioned sine settle as the leaf rests flat on the stack
+    // 3. Barely-audible gentle settle whisper (no heavy bass thud)
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(98, now + 0.4);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.54);
+    osc.frequency.setValueAtTime(220, now + 0.21);
+    osc.frequency.exponentialRampToValueAtTime(130, now + 0.28);
     const thudGain = ctx.createGain();
-    thudGain.gain.setValueAtTime(0.0001, now + 0.39);
-    thudGain.gain.linearRampToValueAtTime(0.022, now + 0.42);
-    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
+    thudGain.gain.setValueAtTime(0.0001, now + 0.20);
+    thudGain.gain.linearRampToValueAtTime(0.008, now + 0.225);
+    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.295);
     osc.connect(thudGain);
     thudGain.connect(ctx.destination);
-    osc.start(now + 0.39);
-    osc.stop(now + 0.58);
+    osc.start(now + 0.20);
+    osc.stop(now + 0.31);
   }
 
-  /** Plush leather cover open / close foley */
+  /** Soft pocket-sized leather cover open / close foley */
   public playCoverThud(opening = true): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer) return;
@@ -165,31 +165,31 @@ class PassportAudioEngine {
     src.buffer = this.noiseBuffer;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(opening ? 980 : 760, now);
-    lp.frequency.exponentialRampToValueAtTime(300, now + 0.48);
+    lp.frequency.setValueAtTime(opening ? 1150 : 920, now);
+    lp.frequency.exponentialRampToValueAtTime(480, now + 0.32);
 
     const nGain = ctx.createGain();
     nGain.gain.setValueAtTime(0.0001, now);
-    nGain.gain.linearRampToValueAtTime(0.11, now + 0.1);
-    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
+    nGain.gain.linearRampToValueAtTime(0.048, now + 0.07);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
     src.connect(lp);
     lp.connect(nGain);
     nGain.connect(ctx.destination);
-    src.start(now, 0.1, 0.56);
+    src.start(now, 0.1, 0.38);
 
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(opening ? 112 : 94, now + (opening ? 0.22 : 0.1));
-    osc.frequency.exponentialRampToValueAtTime(46, now + (opening ? 0.42 : 0.32));
+    osc.frequency.setValueAtTime(opening ? 148 : 132, now + (opening ? 0.14 : 0.08));
+    osc.frequency.exponentialRampToValueAtTime(78, now + (opening ? 0.28 : 0.22));
     const gain = ctx.createGain();
-    const t0 = now + (opening ? 0.22 : 0.1);
+    const t0 = now + (opening ? 0.14 : 0.08);
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(0.085, t0 + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+    gain.gain.linearRampToValueAtTime(0.032, t0 + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(t0);
-    osc.stop(t0 + 0.26);
+    osc.stop(t0 + 0.17);
   }
 
   /** Realistic wooden-handle rubber ink-stamp THUD */

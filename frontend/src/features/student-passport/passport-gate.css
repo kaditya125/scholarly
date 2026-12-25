@@ -101,14 +101,16 @@
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
-/* Bright neutral midday sunlit sage-emerald PVC cutting mat (upper-left diagonal daylight) */
+/* Authentic matte self-healing sage-emerald PVC cutting mat (tiled macro texture + neutral midday sunlight) */
 .sp-cutting-mat {
-  background-color: #4f8b65;
+  background-color: #65966c;
   background-image:
-    radial-gradient(ellipse 74% 68% at 28% 22%, rgba(248, 255, 250, 0.25) 0%, rgba(226, 248, 232, 0.08) 44%, rgba(0, 0, 0, 0) 74%),
-    linear-gradient(132deg, #6fae86 0%, #4e8a64 52%, #336245 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' seed='7'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)' opacity='0.13'/%3E%3C/svg%3E");
-  background-size: auto, auto, 180px 180px;
+    radial-gradient(ellipse 74% 68% at 30% 24%, rgba(250, 255, 242, 0.24) 0%, rgba(226, 248, 224, 0.08) 46%, rgba(0, 0, 0, 0) 76%),
+    linear-gradient(134deg, rgba(248, 255, 240, 0.10) 0%, rgba(0, 0, 0, 0) 44%, rgba(14, 42, 22, 0.30) 100%),
+    url('./assets/green-cutting-mat-tile.jpg');
+  background-blend-mode: screen, normal, normal;
+  background-size: auto, auto, 384px 384px;
+  background-repeat: no-repeat, no-repeat, repeat;
 }
 
 /* Real macro-photographed tumbled cobalt-indigo goat-skin leather cover (bright neutral noon light) */
@@ -465,79 +467,85 @@
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
 }
 
-/* Physical hardcover opening & closing hinge sequences around actual center spine */
-@keyframes sp-book-open-shift {
-  0% { transform: translateX(-206px); }
+/* Silky bidirectional hardcover opening & closing hinge sequences (exact 423x548 <-> 846x548) */
+@keyframes sp-front-open-shift {
+  0% { transform: translateX(-211.5px); }
   100% { transform: translateX(0px); }
 }
 
-@keyframes sp-cover-open-hinge {
-  0% { transform: rotateY(0deg); }
-  18% { transform: rotateY(-18deg); }
-  58% { transform: rotateY(-116deg); }
-  100% { transform: rotateY(-180deg); }
-}
-
-@keyframes sp-book-close-shift {
+@keyframes sp-front-close-shift {
   0% { transform: translateX(0px); }
-  18% { transform: translateX(12px); }
-  100% { transform: translateX(212px); }
+  100% { transform: translateX(-211.5px); }
 }
 
-@keyframes sp-cover-close-hinge {
+@keyframes sp-back-close-shift {
+  0% { transform: translateX(0px); }
+  100% { transform: translateX(211.5px); }
+}
+
+@keyframes sp-back-open-shift {
+  0% { transform: translateX(211.5px); }
+  100% { transform: translateX(0px); }
+}
+
+@keyframes sp-hinge-0-to-180 {
   0% { transform: rotateY(0deg); }
-  14% { transform: rotateY(-14deg); }
-  52% { transform: rotateY(-96deg); }
-  84% { transform: rotateY(-168deg); }
   100% { transform: rotateY(-180deg); }
 }
 
-@keyframes sp-pages-close-compress {
-  0% { transform: scaleX(1); filter: brightness(1); }
-  62% { transform: scaleX(0.985); filter: brightness(0.92); }
-  100% { transform: scaleX(0.94); filter: brightness(0.76); }
+@keyframes sp-hinge-180-to-0 {
+  0% { transform: rotateY(-180deg); }
+  100% { transform: rotateY(0deg); }
 }
 
-@keyframes sp-cover-cast-shadow {
-  0% { opacity: 0; }
-  45% { opacity: 0.42; }
+@keyframes sp-cover-shadow-open {
+  0% { opacity: 0.72; }
+  38% { opacity: 0.44; }
   100% { opacity: 0; }
 }
 
-@keyframes sp-book-close-left-fade {
-  0%, 42% { opacity: 1; }
-  90%, 100% { opacity: 0; }
+@keyframes sp-cover-shadow-close {
+  0% { opacity: 0; }
+  58% { opacity: 0.48; }
+  100% { opacity: 0.74; }
 }
 
-.sp-book-open-shift {
-  animation: sp-book-open-shift 0.92s cubic-bezier(0.28, 0.08, 0.22, 1) forwards;
+.sp-front-open-shift {
+  animation: sp-front-open-shift 0.94s cubic-bezier(0.24, 0.08, 0.22, 1) forwards;
 }
 
-.sp-cover-open-hinge {
+.sp-front-close-shift {
+  animation: sp-front-close-shift 0.94s cubic-bezier(0.24, 0.08, 0.22, 1) forwards;
+}
+
+.sp-back-close-shift {
+  animation: sp-back-close-shift 0.94s cubic-bezier(0.24, 0.08, 0.22, 1) forwards;
+}
+
+.sp-back-open-shift {
+  animation: sp-back-open-shift 0.94s cubic-bezier(0.24, 0.08, 0.22, 1) forwards;
+}
+
+.sp-front-open-hinge,
+.sp-back-close-hinge {
   transform-origin: left center;
-  animation: sp-cover-open-hinge 0.92s cubic-bezier(0.28, 0.08, 0.22, 1) forwards;
+  animation: sp-hinge-0-to-180 0.94s cubic-bezier(0.24, 0.08, 0.22, 1) forwards;
+  will-change: transform;
 }
 
-.sp-book-close-shift {
-  animation: sp-book-close-shift 0.98s cubic-bezier(0.30, 0.06, 0.22, 1) forwards;
-}
-
-.sp-cover-close-hinge {
+.sp-front-close-hinge,
+.sp-back-open-hinge {
   transform-origin: left center;
-  animation: sp-cover-close-hinge 0.98s cubic-bezier(0.30, 0.06, 0.22, 1) forwards;
+  animation: sp-hinge-180-to-0 0.94s cubic-bezier(0.24, 0.08, 0.22, 1) forwards;
+  will-change: transform;
 }
 
-.sp-pages-close-compress {
-  transform-origin: left center;
-  animation: sp-pages-close-compress 0.98s cubic-bezier(0.30, 0.06, 0.22, 1) forwards;
+.sp-cover-shadow-open {
+  animation: sp-cover-shadow-open 0.94s cubic-bezier(0.24, 0.08, 0.22, 1) forwards;
 }
 
-.sp-cover-cast-shadow {
-  animation: sp-cover-cast-shadow 0.96s ease-in-out forwards;
-}
-
-.sp-book-close-left-fade {
-  animation: sp-book-close-left-fade 0.98s ease-out forwards;
+.sp-cover-shadow-close {
+  animation: sp-cover-shadow-close 0.94s cubic-bezier(0.24, 0.08, 0.22, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -550,13 +558,16 @@
   .sp-leaf-cast-shadow,
   .sp-stamp-pop,
   .sp-ink-rise,
-  .sp-book-open-shift,
-  .sp-cover-open-hinge,
-  .sp-book-close-shift,
-  .sp-cover-close-hinge,
-  .sp-pages-close-compress,
-  .sp-cover-cast-shadow,
-  .sp-book-close-left-fade {
+  .sp-front-open-shift,
+  .sp-front-close-shift,
+  .sp-back-close-shift,
+  .sp-back-open-shift,
+  .sp-front-open-hinge,
+  .sp-front-close-hinge,
+  .sp-back-close-hinge,
+  .sp-back-open-hinge,
+  .sp-cover-shadow-open,
+  .sp-cover-shadow-close {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;

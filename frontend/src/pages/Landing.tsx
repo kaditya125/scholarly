@@ -27,6 +27,7 @@ const PricingSection = lazy(() => import('../components/landing/PricingSection')
 const ProcessChain = lazy(() => import('../components/landing/ProcessChain'));
 const VoiceOrbDemo = lazy(() => import('../components/landing/VoiceOrbDemo'));
 const BuiltWith = lazy(() => import('../components/landing/BuiltWith'));
+const PassportLandingShowcase = lazy(() => import('../components/landing/PassportLandingShowcase'));
 
 /**
  * The public landing page.
@@ -539,6 +540,11 @@ export default function LandingPage() {
             </Reveal>
           </div>
         </section>
+
+        {/* ══ Student Passport 2026 Promo Showcase ══════════════════════════ */}
+        <Suspense fallback={<div className="min-h-[220px]" />}>
+          <PassportLandingShowcase />
+        </Suspense>
 
         {/* ══ How it works ═══════════════════════════════════════════════════ */}
         <section id="how" className="scroll-mt-16 max-w-[1160px] mx-auto px-5 sm:px-8 py-20 sm:py-28">

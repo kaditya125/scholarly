@@ -19,7 +19,7 @@ import {
   Ch13FounderNote,
 } from '../chapters/Chapters08to13';
 import { ClosingNextStepCard, GateBackCover } from '../chapters/ClosingViews';
-import { BookCoverTransition } from '../components/BookCoverTransition';
+import { BookCoverTransition, CoverTransitionMode } from '../components/BookCoverTransition';
 import {
   GATEFOLD_PANEL_W,
   HARDCOVER_OPEN_H,
@@ -87,14 +87,14 @@ function usePassportBookScale(page: GatePageId, wallOpen: boolean, isMobile: boo
   let bookW = HARDCOVER_OPEN_W;
   let bookH = HARDCOVER_OPEN_H;
   if (page === 'cover') {
-    bookW = 436;
+    bookW = 423;
     bookH = 548;
   } else if (page === 'back') {
-    bookW = 408;
-    bookH = 528;
+    bookW = 423;
+    bookH = 548;
   } else if (page === 'end') {
-    bookW = 796;
-    bookH = 528;
+    bookW = 860;
+    bookH = 548;
   } else if (page === 'ch02' && wallOpen) {
     bookW = HARDCOVER_OPEN_W + GATEFOLD_PANEL_W - 11;
     bookH = HARDCOVER_OPEN_H;
@@ -165,7 +165,7 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
     key: number;
   } | null>(null);
   const [coverAnim, setCoverAnim] = useState<{
-    mode: 'open' | 'close';
+    mode: CoverTransitionMode;
     key: number;
   } | null>(null);
   const [instantInkPage, setInstantInkPage] = useState<GatePageId | null>(null);
@@ -381,24 +381,21 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
     stopRaf();
     setHoverCorner(null);
 
-    // 1. Physical front hardcover opening sequence (`cover -> ch01`)
-    if (prev === 'cover' && page === 'ch01') {
-      animKeyRef.current += 1;
-      setCurvedTurn(null);
-      setCssFlipFallback(null);
-      setInstantInkPage('ch01');
-      setCoverAnim({ mode: 'open', key: animKeyRef.current });
-      const t = window.setTimeout(() => setCoverAnim(null), 940);
-      return () => window.clearTimeout(t);
-    }
+    // 1. Bidirectional physical front & back hardcover hinge transitions (423x548 <-> 846x548)
+    let coverMode: CoverTransitionMode | null = null;
+    if (prev === 'cover' && page === 'ch01') coverMode = 'open-front';
+    else if (prev === 'ch01' && page === 'cover') coverMode = 'close-front';
+    else if (prev === 'ch13' && page === 'back') coverMode = 'close-back';
+    else if (prev === 'back' && page === 'ch13') coverMode = 'open-back';
 
-    // 2. Physical right hardcover closing sequence (`ch13 -> back`)
-    if (prev === 'ch13' && page === 'back') {
+    if (coverMode) {
       animKeyRef.current += 1;
       setCurvedTurn(null);
       setCssFlipFallback(null);
-      setCoverAnim({ mode: 'close', key: animKeyRef.current });
-      const t = window.setTimeout(() => setCoverAnim(null), 1000);
+      if (coverMode === 'open-front') setInstantInkPage('ch01');
+      else if (coverMode === 'open-back') setInstantInkPage('ch13');
+      setCoverAnim({ mode: coverMode, key: animKeyRef.current });
+      const t = window.setTimeout(() => setCoverAnim(null), 960);
       return () => window.clearTimeout(t);
     }
 
@@ -521,7 +518,7 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
         await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
         drawCanvasAt(turn, progress);
       },
-      async showCoverStage(mode: 'open' | 'close', timeMs: number) {
+      async showCoverStage(mode: CoverTransitionMode, timeMs: number) {
         stopRaf();
         animKeyRef.current += 1;
         setCurvedTurn(null);
@@ -604,13 +601,16 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
         style={isMobile ? undefined : { transform: `scale(${bookScale})`, transformOrigin: 'center center' }}
         data-book-scale={bookScale}
       >
-        {/* 1. Physical hardcover opening / closing hinge sequences */}
+        {/* 1. Bidirectional physical hardcover opening / closing hinge sequences */}
         {!isMobile && coverAnim ? (
           <BookCoverTransition
             key={coverAnim.key}
             mode={coverAnim.mode}
             snapshot={snapshot}
-            innerSpread={renderSpread(coverAnim.mode === 'open' ? 'ch01' : 'ch13', false)}
+            innerSpread={renderSpread(
+              coverAnim.mode === 'open-front' || coverAnim.mode === 'close-front' ? 'ch01' : 'ch13',
+              false,
+            )}
           />
         ) : !isMobile && curvedTurn ? (
           /* 2. Physically articulated 32-strip curved-paper turn over stationary cobalt hardcover */

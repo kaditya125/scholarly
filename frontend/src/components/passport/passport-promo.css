@@ -1,0 +1,132 @@
+/* Lightweight self-contained animations for Sadhya Student Passport promo surfaces
+ * (Dashboard card, AI Chat banner, and Landing showcase). Kept independent from
+ * passport-gate.css so entry pages never pull in the full 16-view Passport bundle.
+ */
+
+@keyframes sp-promo-foil {
+  0%, 60% {
+    transform: translateX(-160%) skewX(-22deg);
+    opacity: 0;
+  }
+  72% {
+    opacity: 0.72;
+  }
+  90%, 100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes sp-promo-sway-a {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(-0.6deg);
+  }
+  50% {
+    transform: translate3d(9px, 5px, 0) rotate(1deg);
+  }
+}
+
+@keyframes sp-promo-sway-b {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0.5deg);
+  }
+  50% {
+    transform: translate3d(-10px, 6px, 0) rotate(-1deg);
+  }
+}
+
+@keyframes sp-promo-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.sp-promo-foil-sweep {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: sp-promo-foil 5.8s ease-in-out infinite;
+}
+
+.sp-promo-sway-a {
+  transform-box: fill-box;
+  transform-origin: 0% 30%;
+  animation: sp-promo-sway-a 9s ease-in-out infinite;
+}
+
+.sp-promo-sway-b {
+  transform-box: fill-box;
+  transform-origin: 100% 25%;
+  animation: sp-promo-sway-b 7.2s ease-in-out infinite;
+}
+
+.sp-promo-float {
+  animation: sp-promo-float 5.2s ease-in-out infinite;
+}
+
+@keyframes sp-mascot-idle {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.6deg);
+  }
+  28% {
+    transform: translateY(-5px) rotate(1.8deg);
+  }
+  56% {
+    transform: translateY(-1.5px) rotate(-0.8deg);
+  }
+  80% {
+    transform: translateY(-4px) rotate(1.2deg);
+  }
+}
+
+@keyframes sp-mascot-shadow {
+  0%, 100% {
+    transform: scaleX(1);
+    opacity: 0.28;
+  }
+  28%, 80% {
+    transform: scaleX(0.84);
+    opacity: 0.16;
+  }
+}
+
+@keyframes sp-bubble-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.sp-mascot-idle {
+  transform-origin: 50% 94%;
+  animation: sp-mascot-idle 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sp-mascot-shadow {
+  animation: sp-mascot-shadow 4.2s ease-in-out infinite;
+}
+
+.sp-bubble-bob {
+  animation: sp-bubble-bob 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-promo-foil-sweep,
+  .sp-promo-sway-a,
+  .sp-promo-sway-b,
+  .sp-promo-float,
+  .sp-mascot-idle,
+  .sp-mascot-shadow,
+  .sp-bubble-bob {
+    animation: none !important;
+  }
+}

@@ -209,7 +209,7 @@ export default function StudentDashboard() {
       "w-full h-full overflow-y-auto custom-scrollbar font-sans transition-colors duration-300",
       isDarkMode ? "bg-[#131315] text-slate-100" : "bg-[#fafbfc] text-slate-900"
     )}>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
 
         {/* 1. Header & Welcome Section */}
         <motion.div 

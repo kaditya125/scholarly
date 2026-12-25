@@ -66,6 +66,7 @@ import AgentWorkspacePanel from '../components/chat/AgentWorkspacePanel';
 import { agentApi } from '../lib/api/agent';
 import { ShareModal } from '../components/ShareModal';
 import { VoiceMode } from "../components/chat/VoiceMode";
+import { PassportPromoCard } from "../components/passport/PassportPromoCard";
 import { api } from '../lib/api/client';
 import { useAuth } from '../lib/AuthContext';
 import { useTheme } from '../lib/ThemeContext';
@@ -1358,6 +1359,14 @@ export default function Chat() {
                 <RefreshCw className="w-3 h-3 group-hover:rotate-180 transition-transform duration-500 text-[#8ba32b] dark:text-[#c8e558]" strokeWidth={2} />
                 Refresh Prompts
               </button>
+
+              {typeParam === 'chat' && (
+                <PassportPromoCard
+                  variant="compact"
+                  to="/passport"
+                  className="mt-6 w-full"
+                />
+              )}
             </motion.div>
           </div>
         ) : (

@@ -79,18 +79,15 @@ export const HardcoverOpenShell: React.FC<{
   const showOuterRightEdge = !hideRightStackEdge;
 
   return (
-    <div className="relative flex items-center justify-center">
-      {/* Persistent die-cut vinyl stickers positioned behind/over the exact outer hardcover edges */}
-      {stickers}
-      <div
-        className={`sp-hardcover-open relative z-10 flex items-center justify-center rounded-[17px] ${className}`}
-        style={{
-          padding: `${HARDCOVER_PAD_Y}px ${HARDCOVER_PAD_X}px`,
-          width: extraWidth > 0 ? HARDCOVER_OPEN_W + extraWidth : HARDCOVER_OPEN_W,
-          height: HARDCOVER_OPEN_H,
-          transition: 'width 0.62s cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
-      >
+    <div
+      className={`sp-hardcover-open relative flex items-center justify-center rounded-[17px] ${className}`}
+      style={{
+        padding: `${HARDCOVER_PAD_Y}px ${HARDCOVER_PAD_X}px`,
+        width: extraWidth > 0 ? HARDCOVER_OPEN_W + extraWidth : HARDCOVER_OPEN_W,
+        height: HARDCOVER_OPEN_H,
+        transition: 'width 0.62s cubic-bezier(0.22, 1, 0.36, 1)',
+      }}
+    >
       {/* Subtle cobalt outer spine cap & twin binding hinge grooves visible at top/bottom */}
       <div
         className="pointer-events-none absolute inset-y-0 w-[34px] -translate-x-1/2"
@@ -107,9 +104,12 @@ export const HardcoverOpenShell: React.FC<{
         aria-hidden="true"
       />
 
-      {/* Recessed page-block container resting slightly inside the hardcover boards */}
+      {/* Stickers tucked BETWEEN the inner cream pages and the cobalt hardcover board (never behind the back cover!) */}
+      {stickers}
+
+      {/* Recessed page-block container resting cleanly on top of the tucked sticker bodies */}
       <div
-        className="sp-preserve-3d relative flex h-[530px] rounded-[10px]"
+        className="sp-preserve-3d relative z-10 flex h-[530px] rounded-[10px]"
         style={{
           boxShadow:
             '0 2px 5px rgba(6,10,28,0.52), 0 0 0 1px rgba(10,16,42,0.55)',
@@ -152,7 +152,6 @@ export const HardcoverOpenShell: React.FC<{
       </div>
 
       {overlay}
-      </div>
     </div>
   );
 };
