@@ -45,7 +45,7 @@ import { OnboardingChecklist } from "../components/dashboard/OnboardingChecklist
 import QuickLaunchCards from "../components/dashboard/QuickLaunchCards";
 import { LearningVelocityWidget } from "../components/dashboard/LearningVelocityWidget";
 import { FocusAreasWidget } from "../components/dashboard/FocusAreasWidget";
-import { GreetingRobot } from "../components/dashboard/GreetingRobot";
+import { StudentMascot3D, type StudentMascotHandle } from "../components/dashboard/StudentMascot3D";
 import { getExamAvatar } from "../lib/examAvatars";
 import { getExamDoubts } from "../lib/examDoubts";
 import { AvatarThoughtBubble } from "../components/dashboard/AvatarThoughtBubble";
@@ -109,6 +109,15 @@ export default function StudentDashboard() {
   const { profile, updateProfile } = useProfile();
   const { stats } = useUserStats();
   const launch = useLaunchTest();
+  const mascotRef = useRef<StudentMascotHandle | null>(null);
+  const lastThinkRef = useRef(0);
+
+  // React to genuine task completion events emitted elsewhere in the app
+  useEffect(() => {
+    const onTaskDone = () => mascotRef.current?.playCelebrate();
+    window.addEventListener('sadhya:task-completed', onTaskDone);
+    return () => window.removeEventListener('sadhya:task-completed', onTaskDone);
+  }, []);
 
 
   // First-time onboarding celebration state
@@ -138,6 +147,7 @@ export default function StudentDashboard() {
 
   const handleCelebrationClose = () => {
     setShowCelebration(false);
+    mascotRef.current?.playCelebrate();
     if (!user?.uid) return;
     // Persist so the welcome shows once per student, across devices (profile) and reloads (local).
     localStorage.setItem(`sadhya_celebrated_${user.uid}`, 'true');
@@ -216,7 +226,7 @@ export default function StudentDashboard() {
           // Top padding reserves room for the avatar's thought bubble so it never overlaps the header.
           className="flex items-center gap-0 sm:gap-1 relative pt-[78px] sm:pt-[84px]"
         >
-          {/* Exam-specific avatar on the left (was a generic robot mascot) */}
+          {/* Animated 3D student companion (preserves exact hero slot & static fallback) */}
           <div className="shrink-0 relative z-10 mr-1 sm:mr-2 self-start sm:self-center">
             <AvatarThoughtBubble
               doubts={examDoubts}
@@ -224,10 +234,12 @@ export default function StudentDashboard() {
               onAsk={(q) => navigate(`/chat?prompt=${encodeURIComponent(q)}&model=${selectedModel.id}`)}
               className="absolute bottom-full left-[38%] mb-3 z-20"
             />
-            <GreetingRobot
-              avatarSrc={examAvatar.src}
-              avatarAlt={examAvatar.alt}
-              avatarRatio={examAvatar.ratio}
+            <StudentMascot3D
+              ref={mascotRef}
+              isDarkMode={isDarkMode}
+              fallbackSrc={examAvatar.src}
+              fallbackAlt={examAvatar.alt}
+              className="w-[100px] h-[112px] sm:w-[148px] sm:h-[160px] md:w-[162px] md:h-[172px]"
             />
           </div>
 
@@ -245,6 +257,8 @@ export default function StudentDashboard() {
               </div>
               <Link
                 to="/passport"
+                onMouseEnter={() => mascotRef.current?.playPoint('right')}
+                onFocus={() => mascotRef.current?.playPoint('right')}
                 className={cn(
                   "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold border transition-all",
                   isDarkMode
@@ -346,6 +360,13 @@ export default function StudentDashboard() {
               type="text" 
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
+              onFocus={() => {
+                const now = Date.now();
+                if (now - lastThinkRef.current > 6000) {
+                  lastThinkRef.current = now;
+                  mascotRef.current?.playThinking();
+                }
+              }}
               onKeyDown={handleGlobalChatKeyDown}
               placeholder="Ask Sadhya AI: Solve homework, generate notes, explain concepts, build practice tests..." 
               className={cn(
