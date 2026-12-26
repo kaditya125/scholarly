@@ -239,7 +239,7 @@ export default function StudentDashboard() {
               isDarkMode={isDarkMode}
               fallbackSrc={examAvatar.src}
               fallbackAlt={examAvatar.alt}
-              className="w-[100px] h-[112px] sm:w-[148px] sm:h-[160px] md:w-[162px] md:h-[172px]"
+              className="w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]"
             />
           </div>
 

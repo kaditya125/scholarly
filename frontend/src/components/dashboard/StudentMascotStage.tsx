@@ -254,8 +254,9 @@ function StudentRigActor({
   });
 
   // Both companions exported Z-up -> Y-up, facing +Z toward camera at +Z, feet flat at Y=0.
+  const isFemale = /female/i.test(modelUrl);
   return (
-    <group ref={groupRef} position={[0, -0.78, 0]}>
+    <group ref={groupRef} position={[0, -0.78, 0]} scale={isFemale ? 1.07 : 1.0}>
       <primitive object={clonedScene} />
     </group>
   );
@@ -302,7 +303,7 @@ export interface StudentMascotStageProps extends Omit<SceneProps, 'companion'> {
 function ExposureSync({ isDarkMode }: { isDarkMode: boolean }) {
   const { gl } = useThree();
   useEffect(() => {
-    gl.toneMappingExposure = isDarkMode ? 1.02 : 0.94;
+    gl.toneMappingExposure = isDarkMode ? 1.24 : 1.18;
   }, [gl, isDarkMode]);
   return null;
 }
@@ -321,21 +322,22 @@ export default function StudentMascotStage({
   return (
     <Canvas
       dpr={isCompact ? [1, 1.5] : [1, 2]}
-      camera={{ position: [0, 0.02, 2.74], fov: 35, near: 0.1, far: 20 }}
+      camera={{ position: [0, 0.02, 2.58], fov: 35, near: 0.1, far: 20 }}
       gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}
       style={{ background: 'transparent', width: '100%', height: '100%' }}
       onCreated={({ gl }) => {
         gl.setClearColor(0x000000, 0);
         gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = isDarkMode ? 1.02 : 0.94;
+        gl.toneMappingExposure = isDarkMode ? 1.24 : 1.18;
       }}
     >
       <ExposureSync isDarkMode={isDarkMode} />
-      {/* Balanced editorial studio lighting — matches Cycles approval look in light & dark themes */}
-      <hemisphereLight args={['#fff9f2', isDarkMode ? '#334155' : '#cbd5e1', isDarkMode ? 0.96 : 0.92]} />
-      <directionalLight position={[-2.1, 2.9, 3.5]} intensity={isDarkMode ? 1.48 : 1.36} color="#fff6ec" />
-      <directionalLight position={[2.5, 1.7, 2.2]} intensity={isDarkMode ? 0.58 : 0.50} color="#dbeafe" />
-      <directionalLight position={[0.4, 2.3, -3.0]} intensity={isDarkMode ? 1.05 : 0.72} color="#ffffff" />
+      {/* Bright studio portrait rig — front beauty fill illuminates face & eyes cleanly behind glasses */}
+      <hemisphereLight args={['#ffffff', isDarkMode ? '#475569' : '#e2e8f0', isDarkMode ? 1.28 : 1.22]} />
+      <directionalLight position={[0.0, 0.9, 4.2]} intensity={isDarkMode ? 1.15 : 1.05} color="#fff9f2" />
+      <directionalLight position={[-2.0, 2.8, 3.6]} intensity={isDarkMode ? 1.72 : 1.62} color="#fff7ed" />
+      <directionalLight position={[2.5, 1.7, 2.2]} intensity={isDarkMode ? 0.82 : 0.75} color="#e0ecff" />
+      <directionalLight position={[0.4, 2.3, -3.0]} intensity={isDarkMode ? 1.15 : 0.82} color="#ffffff" />
 
       <GroundContactShadow isDarkMode={isDarkMode} />
       <StudentRigActor
