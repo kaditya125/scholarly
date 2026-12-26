@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Brain, Zap, Clock, HelpCircle, ChevronRight, RotateCw, BookOpen } from 'lucide-react';
+import { ArrowRight, ChevronRight, RotateCw, BookOpen } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { useProfile } from '../../hooks/api/useProfile';
@@ -10,6 +10,43 @@ import { useAdaptiveAssessment } from '../../hooks/api/useAdaptiveAssessment';
 import { useLaunchTest } from '../../hooks/ai/useLaunchTest';
 import { useTheme } from '../../lib/ThemeContext';
 import { quizApi, DrillTopicsResponse } from '../../lib/api/quiz';
+
+function resolveDrillImage(subject: string, topic: string): { src: string; alt: string; bg: string } {
+  const s = `${subject} ${topic}`.toLowerCase();
+  if (/algebra|equat|poly|quadrat|linear/.test(s)) {
+    return {
+      src: '/images/dashboard/drill-algebra.webp',
+      alt: 'Studio photograph of a transparent purple glass cube, brushed-brass compass, frosted cylinder, chrome spheres, and blue pencil on graph paper',
+      bg: '#d6d3cc',
+    };
+  }
+  if (/quant|math|arith|geom|trig|mensur|percent|ratio|profit|interest|number|calcul|stat|data interp|di\b|speed|work/.test(s)) {
+    return {
+      src: '/images/dashboard/drill-quant.webp',
+      alt: 'Studio photograph of a precision steel compass, stainless ruler, acrylic geometric solids, protractor, and pencil on graph paper',
+      bg: '#d6d3cc',
+    };
+  }
+  if (/english|vocab|grammar|word|idiom|synonym|antonym|comprehension|reading|cloze|spelling|hindi|language|verbal/.test(s)) {
+    return {
+      src: '/images/dashboard/drill-english.webp',
+      alt: 'Studio photograph of a leather hardcover dictionary, navy notebook, gold bookmark ring, silk ribbon, and fountain pen on walnut',
+      bg: '#d6d3cc',
+    };
+  }
+  if (/intellig|reason|series|alpha|numeric|coding|decoding|puzzle|blood|direction|syllog|analog|mirror|matrix|logic|non.?verbal/.test(s)) {
+    return {
+      src: '/images/dashboard/drill-reasoning.webp',
+      alt: 'Studio photograph of stepped ceramic, walnut, slate, and steel blocks with brass-inlaid sequence tiles, glass spheres, and interlocking chrome rings',
+      bg: '#d6d3cc',
+    };
+  }
+  return {
+    src: '/images/dashboard/drill-gk.webp',
+    alt: '3D emerald-teal desk globe with brass meridian gimbal and optical crystal prism',
+    bg: '#c5e6d9',
+  };
+}
 
 /**
  * Dashboard drill cards, built ONLY from real data:
@@ -34,6 +71,8 @@ interface DrillCard {
   /** Subject-level drill (the weak area is a whole subject, not one topic). */
   subjectLevel?: boolean;
   accuracyNote?: string;
+  accuracyPct?: number;
+  pyqCount?: number;
   syllabusNodeId?: string;
   examId?: string;
 }
@@ -120,9 +159,9 @@ export function AiRecommendedDrills() {
       const acc = Math.round(w.accuracy);
       push({
         id: `weak-${subject}-${topic}`, subject, topic, badge: 'Weak Area Fix',
-        description: `You scored ${acc}% on ${topic} across ${w.total} attempted question${w.total === 1 ? '' : 's'}. This drill targets it with real previous-year questions.`,
+        description: `You scored ${acc}% on ${topic} across ${w.total} attempted question${w.total === 1 ? '' : 's'}. Targets real previous-year questions.`,
         durationMins: 15, questionCount: 10, isWeakArea: true, subjectLevel: grounded?.kind === 'subject',
-        accuracyNote: `${acc}% accuracy`, syllabusNodeId: w.syllabusNodeId, examId: w.examId || examId,
+        accuracyNote: `${acc}% accuracy`, accuracyPct: acc, syllabusNodeId: w.syllabusNodeId, examId: w.examId || examId,
       });
     }
 
@@ -144,10 +183,10 @@ export function AiRecommendedDrills() {
       push({
         id: `weak-${g.subject}-${topic}`, subject: g.subject, topic, badge: 'Weak Area Fix',
         description: g.kind === 'subject'
-          ? `Your diagnostics flagged ${g.subject} as weak. A mixed drill across its most-asked topics, from real previous-year questions.`
-          : `Flagged in your diagnostics${acc != null ? ` at ${acc}% mastery` : ''}. Practise ${topic} with real previous-year questions.`,
+          ? `Diagnostics flagged ${g.subject} as weak. Mixed drill across its most-asked previous-year questions.`
+          : `Flagged in your diagnostics${acc != null ? ` at ${acc}% mastery` : ''}. Real previous-year practice.`,
         durationMins: 15, questionCount: 10, isWeakArea: true, subjectLevel: g.kind === 'subject',
-        accuracyNote: acc != null ? `${acc}% mastery` : undefined, examId,
+        accuracyNote: acc != null ? `${acc}% mastery` : undefined, accuracyPct: acc ?? undefined, examId,
       });
     }
     return cards;
@@ -184,7 +223,7 @@ export function AiRecommendedDrills() {
             + (item.t.referenceCount > 0
               ? 'This drill mixes real PYQs with reference-book practice.'
               : 'This drill mixes real PYQs with questions in the same pattern.'),
-          durationMins: 15, questionCount: 10, isWeakArea: false, examId,
+          durationMins: 15, questionCount: 10, isWeakArea: false, pyqCount: item.t.pyqCount, examId,
         });
       }
     }
@@ -211,81 +250,105 @@ export function AiRecommendedDrills() {
   const getBadgeStyle = (badge: DrillCard['badge']) => {
     switch (badge) {
       case 'Weak Area Fix':
-        return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
+        return {
+          cls: isDarkMode
+            ? 'bg-white text-slate-950 border-transparent'
+            : 'bg-slate-900 text-white border-transparent',
+          bar: isDarkMode ? 'rgba(255,255,255,0.88)' : '#0f172a',
+        };
       case 'High Yield':
-        return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
+        return {
+          cls: isDarkMode
+            ? 'bg-white/[0.09] text-slate-200 border-white/[0.12]'
+            : 'bg-slate-100 text-slate-700 border-slate-200/80',
+          bar: isDarkMode ? 'rgba(255,255,255,0.68)' : '#334155',
+        };
       case 'PYQ Focus':
       default:
-        return 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20';
+        return {
+          cls: isDarkMode
+            ? 'bg-transparent text-slate-300 border-white/[0.14]'
+            : 'bg-transparent text-slate-600 border-slate-200',
+          bar: isDarkMode ? 'rgba(255,255,255,0.58)' : '#475569',
+        };
     }
   };
+
+  const maxPyqCount = useMemo(
+    () => Math.max(1, ...drills.map((d) => d.pyqCount || 0)),
+    [drills]
+  );
 
   const showEmpty = !isLoading && drills.length === 0;
 
   return (
     <div className="space-y-3.5">
-      {/* Header bar */}
+      {/* Header matching StudentDashboard modern visual system */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div>
-          <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white tracking-tight flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Brain className="w-4 h-4 text-[#6ca855] dark:text-[#c8e558]" />
-            <span>AI-Recommended Weak Area Drills</span>
-            {examLabel && (
-              <span className="whitespace-nowrap text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full bg-[#6ca855]/10 dark:bg-[#c8e558]/10 text-[#6ca855] dark:text-[#c8e558] border border-[#6ca855]/20 dark:border-[#c8e558]/20">
-                Personalized for {examLabel}
-              </span>
-            )}
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-[14px] sm:text-[15px] font-semibold tracking-[-0.02em] text-slate-900 dark:text-white">
+            Recommended Practice Drills
           </h2>
+          {examLabel && (
+            <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.07] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/[0.1]">
+              {examLabel}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShuffleIndex((prev) => prev + 1)}
             title="Show the next most-asked topics"
-            className="text-[12px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            className="text-[12px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Refresh Drills</span>
+            <span>Refresh</span>
           </button>
 
           <button
             onClick={() => navigate('/tests')}
-            className="text-[12px] font-semibold text-[#6ca855] dark:text-[#c8e558] hover:underline cursor-pointer flex items-center gap-0.5"
+            className="text-[12px] font-medium text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white cursor-pointer flex items-center gap-0.5 transition-colors"
           >
-            All Tests <ChevronRight className="w-3.5 h-3.5" />
+            <span>All Tests</span>
+            <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Subject filter pills — the exam's real subjects from its PYQ corpus. */}
+      {/* Subject filter pills */}
       {subjectNames.length > 1 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          {['All', ...subjectNames].map((subj) => (
-            <button
-              key={subj}
-              onClick={() => setSelectedSubject(subj)}
-              className={cn(
-                "text-[11px] px-3 py-1 rounded-full border transition-all cursor-pointer whitespace-nowrap",
-                selectedSubject === subj
-                  ? "bg-slate-900 text-white dark:bg-[#c8e558] dark:text-slate-950 border-transparent shadow-2xs font-bold"
-                  : isDarkMode
-                  ? "font-medium bg-[#1a1a1e] text-slate-400 border-white/[0.08] hover:text-slate-200 hover:bg-[#222228]"
-                  : "font-medium bg-white text-slate-600 border-slate-200/80 hover:text-slate-900 hover:bg-slate-50"
-              )}
-            >
-              {subj === 'All' ? `All Subjects (${subjectNames.length})` : subj}
-            </button>
-          ))}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          {['All', ...subjectNames].map((subj) => {
+            const active = selectedSubject === subj;
+            return (
+              <button
+                key={subj}
+                onClick={() => setSelectedSubject(subj)}
+                className={cn(
+                  'text-[11.5px] px-3 py-1 rounded-full border transition-all cursor-pointer whitespace-nowrap',
+                  active
+                    ? isDarkMode
+                      ? 'bg-white text-slate-950 border-transparent font-semibold'
+                      : 'bg-slate-900 text-white border-transparent font-semibold'
+                    : isDarkMode
+                    ? 'font-medium bg-[#161619] text-slate-400 border-white/[0.08] hover:text-white hover:border-white/20'
+                    : 'font-medium bg-white text-slate-600 border-slate-200/90 hover:text-slate-900 hover:border-slate-300'
+                )}
+              >
+                {subj === 'All' ? `All Subjects (${subjectNames.length})` : subj}
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* Empty state: no exam set, or an exam with no previous-year corpus yet — say so instead of
-          inventing topics. */}
+      {/* Empty state */}
       {showEmpty && (
         <div
           className={cn(
-            "rounded-2xl border p-6 text-center",
-            isDarkMode ? "bg-[#1a1a1e] border-white/[0.08]" : "bg-white border-slate-200/90"
+            'rounded-2xl border p-6 text-center',
+            isDarkMode ? 'bg-[#161619] border-white/[0.08]' : 'bg-white border-slate-200/90'
           )}
         >
           <BookOpen className="w-5 h-5 mx-auto mb-2 text-slate-400" />
@@ -297,77 +360,133 @@ export function AiRecommendedDrills() {
         </div>
       )}
 
-      {/* Drills Grid */}
+      {/* Modern Studio Photo Drill Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <AnimatePresence mode="popLayout">
-          {drills.map((drill, idx) => (
-            <motion.div
-              key={drill.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ delay: idx * 0.05, duration: 0.2 }}
-              className={cn(
-                "p-4 rounded-2xl border transition-all flex flex-col justify-between shadow-2xs group hover:shadow-md",
-                isDarkMode
-                  ? "bg-[#1a1a1e] border-white/[0.08] hover:border-white/20"
-                  : "bg-white border-slate-200/90 hover:border-slate-300"
-              )}
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-1.5">
-                  <div>
-                    <span className="text-[10.5px] font-bold text-[#8ba32b] dark:text-[#c8e558] uppercase tracking-wider block">
-                      {drill.subject}
-                    </span>
-                    <h3 className="text-[13.5px] font-bold text-slate-900 dark:text-white leading-tight">
-                      {drill.topic}
-                    </h3>
-                  </div>
-                  <span
-                    className={cn(
-                      "text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0",
-                      getBadgeStyle(drill.badge)
-                    )}
-                  >
-                    {drill.badge}
-                  </span>
-                </div>
+          {drills.map((drill, idx) => {
+            const st = getBadgeStyle(drill.badge);
+            const img = resolveDrillImage(drill.subject, drill.topic);
+            const accVal = typeof drill.accuracyPct === 'number' ? Math.max(0, Math.min(100, drill.accuracyPct)) : null;
+            const pyqRatio = drill.pyqCount ? Math.max(10, Math.round((drill.pyqCount / maxPyqCount) * 100)) : 0;
 
-                <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mb-3 leading-relaxed">
-                  {drill.description}
-                </p>
-
-                <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 mb-4">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-amber-500" />
-                    {drill.durationMins} Mins
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <HelpCircle className="w-3 h-3 text-emerald-500" />
-                    {drill.questionCount} Questions
-                  </span>
-                  {drill.accuracyNote && (
-                    <span className="text-rose-500 font-semibold">
-                      · {drill.accuracyNote}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <button
+            return (
+              <motion.div
+                key={drill.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ delay: idx * 0.04, duration: 0.22 }}
                 onClick={() => handleStartDrill(drill)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleStartDrill(drill);
+                  }
+                }}
                 className={cn(
-                  "w-full py-2 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-98",
+                  'group relative rounded-2xl border overflow-hidden flex flex-col sm:flex-row items-stretch cursor-pointer transition-all duration-200 shadow-2xs hover:shadow-md hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/25 dark:focus-visible:ring-white/30',
                   isDarkMode
-                    ? "bg-[#c8e558] hover:bg-[#bcd94c] text-slate-900 font-bold"
-                    : "bg-slate-900 hover:bg-slate-800 text-white font-bold"
+                    ? 'bg-[#161619] border-white/[0.08] hover:border-white/20'
+                    : 'bg-white border-slate-200/90 hover:border-slate-300'
                 )}
               >
-                <Zap className="w-3.5 h-3.5 fill-current" /> Start Practice Drill
-              </button>
-            </motion.div>
-          ))}
+                {/* Edge-to-edge Blender Cycles studio macro render */}
+                <div
+                  className="relative shrink-0 w-full h-[152px] sm:w-[164px] sm:h-auto overflow-hidden border-b sm:border-b-0 sm:border-r border-black/[0.05] dark:border-white/[0.06]"
+                  style={{ backgroundColor: img.bg }}
+                >
+                  <img
+                    src={img.src}
+                    alt={img.alt}
+                    width={1200}
+                    height={900}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover object-center select-none transition-transform duration-500 ease-out group-hover:scale-[1.06] motion-reduce:transition-none"
+                  />
+                </div>
+
+                {/* Right crisp modern content */}
+                <div className="flex-1 min-w-0 p-3.5 sm:p-4 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-1">
+                      <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                        {drill.subject}
+                      </span>
+                      <span
+                        className={cn(
+                          'shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full border',
+                          st.cls
+                        )}
+                      >
+                        {drill.badge}
+                      </span>
+                    </div>
+
+                    <h3 className="text-[15px] font-semibold tracking-[-0.02em] text-slate-900 dark:text-white leading-snug mb-1 truncate">
+                      {drill.topic}
+                    </h3>
+
+                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2 mb-3">
+                      {drill.description}
+                    </p>
+
+                    {/* Clean real-data micro bar */}
+                    {drill.isWeakArea && accVal != null ? (
+                      <div className="flex items-center gap-2.5 mb-3">
+                        <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{ width: `${Math.max(accVal, 3)}%`, backgroundColor: st.bar }}
+                          />
+                        </div>
+                        <span className="text-[10.5px] font-semibold tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+                          {accVal}% acc
+                        </span>
+                      </div>
+                    ) : drill.pyqCount ? (
+                      <div className="flex items-center gap-2.5 mb-3">
+                        <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{ width: `${pyqRatio}%`, backgroundColor: st.bar }}
+                          />
+                        </div>
+                        <span className="text-[10.5px] font-semibold tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
+                          {drill.pyqCount.toLocaleString()} PYQs
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Clean footer row */}
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-white/[0.07]">
+                    <span className="text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
+                      {drill.durationMins} min · {drill.questionCount} Qs
+                    </span>
+
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1 px-3 py-1 rounded-xl text-[11.5px] font-semibold transition-all',
+                        drill.isWeakArea
+                          ? isDarkMode
+                            ? 'bg-white text-slate-950 group-hover:bg-slate-200'
+                            : 'bg-slate-900 text-white group-hover:bg-slate-800'
+                          : isDarkMode
+                          ? 'bg-white/[0.08] text-slate-100 group-hover:bg-white group-hover:text-slate-950'
+                          : 'bg-slate-100 text-slate-900 group-hover:bg-slate-900 group-hover:text-white'
+                      )}
+                    >
+                      <span>Start</span>
+                      <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
         </AnimatePresence>
       </div>
     </div>
