@@ -35,7 +35,7 @@ function resolveDrillTheme(subject: string, topic: string): DrillTheme {
   const s = `${subject} ${topic}`.toLowerCase();
   if (/algebra|equat|poly|quadrat|linear/.test(s)) {
     return {
-      src: '/images/dashboard/drill-algebra.webp',
+      src: '/images/dashboard/drill-algebra.webp?v=pastel2',
       alt: 'Pastel royal-violet 3D scene with optical purple glass cube, brushed brass compass, frosted cylinder, and drafting pencil',
       backdrop: '#e6d8fb',
       accentLight: '#6d28d9',
@@ -47,7 +47,7 @@ function resolveDrillTheme(subject: string, topic: string): DrillTheme {
   }
   if (/quant|math|arith|geom|trig|mensur|percent|ratio|profit|interest|number|calcul|stat|data interp|di\b|speed|work/.test(s)) {
     return {
-      src: '/images/dashboard/drill-quant.webp',
+      src: '/images/dashboard/drill-quant.webp?v=pastel2',
       alt: 'Pastel sky-blue 3D scene with stainless precision compass, cerulean prism, protractor, and chrome sphere',
       backdrop: '#cfe8fc',
       accentLight: '#0369a1',
@@ -59,7 +59,7 @@ function resolveDrillTheme(subject: string, topic: string): DrillTheme {
   }
   if (/english|vocab|grammar|word|idiom|synonym|antonym|comprehension|reading|cloze|spelling|hindi|language|verbal/.test(s)) {
     return {
-      src: '/images/dashboard/drill-english.webp',
+      src: '/images/dashboard/drill-english.webp?v=pastel2',
       alt: 'Pastel peach-coral 3D scene with coral hardcover dictionary, rose-gold fountain pen, silk ribbon, and gold ring',
       backdrop: '#fce0da',
       accentLight: '#c2410c',
@@ -71,7 +71,7 @@ function resolveDrillTheme(subject: string, topic: string): DrillTheme {
   }
   if (/intellig|reason|series|alpha|numeric|coding|decoding|puzzle|blood|direction|syllog|analog|mirror|matrix|logic|non.?verbal/.test(s)) {
     return {
-      src: '/images/dashboard/drill-reasoning.webp',
+      src: '/images/dashboard/drill-reasoning.webp?v=pastel2',
       alt: 'Pastel butter-amber 3D scene with stepped geometric sequence blocks, optical cube, glossy spheres, and chrome rings',
       backdrop: '#fcecc3',
       accentLight: '#b45309',
@@ -82,7 +82,7 @@ function resolveDrillTheme(subject: string, topic: string): DrillTheme {
     };
   }
   return {
-    src: '/images/dashboard/drill-gk.webp',
+    src: '/images/dashboard/drill-gk.webp?v=pastel2',
     alt: 'Pastel mint-emerald 3D desk globe with brushed-gold gimbal ring and aqua optical prism',
     backdrop: '#c9f0e2',
     accentLight: '#047857',
