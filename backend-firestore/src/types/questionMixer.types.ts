@@ -140,6 +140,9 @@ export interface MixerTrace {
   scope?: { subject: string; topic: string; topicResolved: boolean; subjectOnly: boolean };
   rejectedCount: number;
   rejectionReasons: Record<string, number>;
+  /** Corpus questions the shared past-paper screen refused as CANONICAL_PYQ (and so as pattern
+   *  exemplars), by reason, over all sections — why a drill got fewer real PYQs than it asked for. */
+  pyqExcluded: Record<string, number>;
   retrievalMs: number;
   rankingMs: number;
   generationMs: number;

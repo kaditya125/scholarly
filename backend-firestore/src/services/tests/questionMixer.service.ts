@@ -9,6 +9,9 @@
  *   drillTopicsService                      — the exam's real topic vocabulary; CANONICAL_PYQ /
  *                                             PYQ_PATTERN retrieval by stored topic spellings, and
  *                                             indexed REFERENCE_BOOK questions by topic
+ *   screenPastQuestions (pastPapers.ts)     — what may be served as a CANONICAL_PYQ, or copied as a
+ *                                             PYQ exemplar: the same past-paper screen Agent Mode's
+ *                                             PYQ practice uses, so the two never disagree
  *   pyqAnalyticsService                     — pattern grounding text for PYQ_PATTERN generation
  *   referenceBooksService                   — reference passages for REFERENCE_BOOK generation
  *   GeminiProvider                          — the one LLM call site, for gap-filling only
@@ -24,6 +27,7 @@ import { blueprintResolverService } from './testBlueprint.service';
 import { pyqAnalyticsService } from '../pyq/pyqAnalytics.service';
 import { referenceBooksService } from '../rag/referenceBooks.service';
 import { drillTopicsService, topicTokens, tokensOverlap, displayTopic } from './drillTopics.service';
+import { answerIndex, screenPastQuestions } from '../../agents/tools/adapters/pastPapers';
 import { RetrievalResult } from '../rag/retrieval.service';
 import { GeminiProvider } from '../ai/gemini.provider';
 import { logger } from '../../utils/logger';
@@ -142,7 +146,7 @@ export class QuestionMixerService {
     const trace: MixerTrace = {
       examId: '', examResolved: false, mode: request.mode, requestedCount: request.questionCount || 0,
       finalCount: 0, bySource: { CANONICAL_PYQ: 0, PYQ_PATTERN: 0, REFERENCE_BOOK: 0, GENERATED: 0 },
-      rejectedCount: 0, rejectionReasons: {}, retrievalMs: 0, rankingMs: 0, generationMs: 0, validationMs: 0, totalMs: 0,
+      rejectedCount: 0, rejectionReasons: {}, pyqExcluded: {}, retrievalMs: 0, rankingMs: 0, generationMs: 0, validationMs: 0, totalMs: 0,
     };
 
     // ── 1. resolveExamContext ────────────────────────────────────────────────────────────────
@@ -210,8 +214,9 @@ export class QuestionMixerService {
       const sectionAccepted: QuestionCandidate[] = [];
 
       // CANONICAL_PYQ — real retrieval, never generated. One pool serves both the real PYQs and the
-      // pattern exemplars, so the exemplars are the same topic and the query runs once.
-      const pyqPool = await this.retrieveCanonicalCandidates(examId, scope, Math.max(wantCanonical * 3, 12));
+      // pattern exemplars, so the exemplars are the same topic and the query runs once — and both
+      // come through the past-paper screen, so a question refused as a PYQ never grounds one either.
+      const pyqPool = await this.retrieveCanonicalCandidates(examId, scope, Math.max(wantCanonical * 3, 12), trace.pyqExcluded);
       const pickedCanonical = this.pickAndDedupe(pyqPool, wantCanonical, excludeIds, seenDedupeKeys);
       sectionAccepted.push(...pickedCanonical);
 
@@ -311,7 +316,7 @@ export class QuestionMixerService {
 
     logger.info('[QuestionMixer] built', {
       examId, mode: request.mode, requested: trace.requestedCount, final: trace.finalCount,
-      bySource: trace.bySource, rejected: trace.rejectedCount, totalMs: Math.round(trace.totalMs),
+      bySource: trace.bySource, rejected: trace.rejectedCount, pyqExcluded: trace.pyqExcluded, totalMs: Math.round(trace.totalMs),
     });
 
     return { blueprint, questions: validated, trace };
@@ -321,7 +326,14 @@ export class QuestionMixerService {
 
   // ── Retrieval ────────────────────────────────────────────────────────────────────────────
 
-  private async retrieveCanonicalCandidates(examId: string, scope: DrillScope, limit: number): Promise<QuestionCandidate[]> {
+  /**
+   * Real past-year questions on the scope: served as CANONICAL_PYQ, and copied as exemplars by
+   * PYQ_PATTERN and REFERENCE_BOOK generation. A record's labels don't make it one — 2,815
+   * machine-written JEE Main records carry TIER_A_OFFICIAL, and SSC CGL's import is a transcription
+   * whose answers were never checked against an SSC key — so every row goes through the shared
+   * past-paper screen. Why the others were refused is added to `excluded`, by reason.
+   */
+  private async retrieveCanonicalCandidates(examId: string, scope: DrillScope, limit: number, excluded: Record<string, number> = {}): Promise<QuestionCandidate[]> {
     if (limit <= 0) return [];
     // Match the corpus's own stored values: every spelling of the resolved topic ("Percentage",
     // "Percentage — RS Aggarwal / Lucent Maths"), or every spelling of the subject for a
@@ -344,16 +356,21 @@ export class QuestionMixerService {
       snap?.docs.forEach((d) => rows.push({ questionId: d.id, ...(d.data() as any) }));
       if (rows.length >= fetchN) break;
     }
-    return shuffle(rows)
-      // Template rows are unverified "Practice Set" items with no source — never a PYQ.
-      .filter(q => (q as any).origin !== 'template')
-      .filter(q => Array.isArray(q.options) && q.options.length >= 2 && q.questionText)
-      .filter(q => !isUnrenderablePyq(q.questionText))
+    // Labels (no templates, answers confirmed against the official key, four options), an official
+    // answer, no missing figure, a source whose own answer key is plausibly a real paper's, no repeats.
+    const screened = await screenPastQuestions(shuffle(rows));
+    for (const [reason, n] of Object.entries(screened.excluded)) excluded[reason] = (excluded[reason] || 0) + n;
+    const renderable = (screened.usable as CanonicalPYQQuestion[]).filter(q => !isUnrenderablePyq(q.questionText));
+    if (renderable.length < screened.usable.length) {
+      excluded.unrenderable = (excluded.unrenderable || 0) + screened.usable.length - renderable.length;
+    }
+    return renderable
       .map(q => ({
         id: `pyq_${q.questionId}`,
         text: q.questionText,
         options: q.options as string[],
-        correctAnswerIndex: resolveCorrectIndex(q.correctAnswer, q.options as string[]),
+        // The official answer as the screen read it; it refused every question without one.
+        correctAnswerIndex: answerIndex(q),
         explanation: q.explanation || q.solution || '',
         // "Percentage — RS Aggarwal / Lucent Maths" → "Percentage": the importer's note isn't the topic.
         topic: displayTopic(q.topic || q.chapter) || scope.topic,
