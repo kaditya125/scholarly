@@ -21,7 +21,8 @@ export interface UserResponse {
   knowledgeGraphTag: string;
 }
 
-export function useAdaptiveAssessment() {
+export function useAdaptiveAssessment(options: { autoStart?: boolean } = {}) {
+  const { autoStart = false } = options;
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const userId = user?.uid;
@@ -49,23 +50,32 @@ export function useAdaptiveAssessment() {
     enabled: !!userId,
   });
 
-  // Auto-start or resume assessment on mount as soon as userId is available
+  // Start or resume assessment ONLY when explicitly enabled (BaselineAssessmentEngine).
+  // Calling startOrResume on Dashboard / Analytics / Report overwrote completed sessions.
   const sessionQuery = useQuery({
     queryKey: ['baselineAssessmentSession', userId],
     queryFn: async () => {
       if (!userId) return null;
       const data = await baselineAssessmentApi.startOrResume(userId);
-      if (data && data.currentBatch && data.currentBatch.length > 0) {
-        setQuestions(data.currentBatch);
+      if (data?.alreadySubmitted || data?.sessionState?.isSubmitted || data?.sessionState?.submissionState === 'COMPLETED') {
+        setIsAssessmentFinished(true);
+        return data;
+      }
+      const restoredQuestions =
+        Array.isArray(data?.sessionState?.questions) && data.sessionState.questions.length > 0
+          ? data.sessionState.questions
+          : (data?.currentBatch || []);
+      if (restoredQuestions.length > 0) {
+        setQuestions(restoredQuestions);
         setBatchIndex(data.sessionState?.batchIndex || 0);
-        if (data.sessionState?.responses) {
+        if (Array.isArray(data.sessionState?.responses)) {
           setUserResponses(data.sessionState.responses);
-          setCurrentQIndex(data.sessionState.responses.length);
+          setCurrentQIndex(Math.min(data.sessionState.responses.length, Math.max(0, restoredQuestions.length - 1)));
         }
       }
       return data;
     },
-    enabled: !!userId,
+    enabled: !!userId && autoStart,
     staleTime: 1000 * 30,
   });
 

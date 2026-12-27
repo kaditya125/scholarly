@@ -23,7 +23,7 @@ export default function Refunds() {
                   'Cancel whenever you like — you retain complete Pro access until the end of the billing cycle you already paid for.',
                   '7-Day 100% Refund Policy: If you are new to Pro and decide it isn’t right for you, request a 100% full refund within 7 days of your purchase.',
                   'Self-Service 1-Click Refund: Trigger instant automated refunds directly from Settings → Plan & Billing without waiting for email support.',
-                  'Fast UPI & Card Refund Timelines: UPI refunds typically credit within 1–3 business days; Cards and Netbanking within 5–7 working days.',
+                  'Fast UPI & Card Refund Timelines: UPI refunds typically credit within 1–3 business days; Netbanking in 3–5 working days; Cards within 5–7 working days.',
                   '100% Study Data Preserved: Refunding or cancelling never deletes your notebooks, study circles, community posts, or chat history. You simply revert to the generous Free tier.',
                   'Charged twice, or charged after cancelling? We refund that in full, always.',
                 ]}
@@ -103,7 +103,7 @@ export default function Refunds() {
               <UL
                 items={[
                   'Refund requests submitted after the 7-day guarantee window from the transaction timestamp.',
-                  'Subsequent renewal cycles after the initial 7-day trial period.',
+                  'Subsequent renewal cycles after the initial 7-day refund window from your first purchase.',
                   'Accounts terminated due to severe violations of our Terms of Service (e.g., unauthorized scraping, commercial credential sharing, or abusive conduct).',
                   'Dissatisfaction with an official competitive exam result, cutoff, or ranking. Sadhya is an AI-powered preparation companion and makes no guarantee of examination results.',
                 ]}
@@ -174,8 +174,8 @@ export default function Refunds() {
           body: (
             <P>
               Sadhya Pro is offered at <strong className="font-semibold">₹{PRO_MONTHLY_INR} per month</strong> (Launch Special rate)
-              or <strong className="font-semibold">₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')} per year</strong> (equivalent to ₹149/month, saving ₹600/year).
-              All prices are in Indian Rupees (INR) and processed securely through Razorpay. Complete plan details and allowances are always accessible on the{' '}
+              or <strong className="font-semibold">₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')} per year</strong> (equivalent to ₹{Math.round(PRO_YEARLY_TOTAL_INR / 12)}/month, saving ₹{(PRO_MONTHLY_INR * 12 - PRO_YEARLY_TOTAL_INR).toLocaleString('en-IN')}/year).
+              All prices are in Indian Rupees (INR), processed securely through Razorpay. {SITE.legalEntity} is currently not GST-registered, so the amount shown at checkout is the final amount payable and payment receipts are issued instead of GST tax invoices. Complete plan details and allowances are always accessible on the{' '}
               <Link to="/pricing" className="underline underline-offset-2 font-semibold">pricing page</Link>.
             </P>
           ),

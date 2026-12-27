@@ -984,10 +984,10 @@ export class PassportService {
     }
 
     // ── Identity ─────────────────────────────────────────────────────────────
+    // Never derive public displayName from email local-part (prevents indirect email leakage).
     const displayName = String(
       canonicalUser?.displayName ||
         authUser?.displayName ||
-        (authUser?.email ? authUser.email.split('@')[0] : '') ||
         'Sadhya Scholar',
     ).trim();
     const firstName = displayName.split(/\s+/)[0] || 'Scholar';

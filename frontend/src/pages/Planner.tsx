@@ -8,28 +8,64 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { usePlanner } from "../hooks/api/usePlanner";
+import { useProfile } from "../hooks/api/useProfile";
 import { useLaunchTest } from "../hooks/ai/useLaunchTest";
 import { useAuth } from "../lib/AuthContext";
 import { sendRealNotification } from "../lib/api/realtimeNotifications";
 import { useTheme } from "../lib/ThemeContext";
 import { cn } from "../lib/utils";
 
+function defaultSubjectsForExam(exam: string): string[] {
+  const low = exam.toLowerCase();
+  if (low.includes('neet')) return ['Biology', 'Physics', 'Chemistry'];
+  if (low.includes('jee')) return ['Physics', 'Chemistry', 'Mathematics'];
+  if (low.includes('ssc') || low.includes('rail') || low.includes('rrb')) {
+    return ['Quantitative Aptitude', 'Reasoning', 'English', 'General Awareness'];
+  }
+  if (low.includes('bank') || low.includes('ibps') || low.includes('sbi')) {
+    return ['Quantitative Aptitude', 'Reasoning', 'English', 'Banking Awareness'];
+  }
+  return ['Core Syllabus'];
+}
+
 export default function Planner() {
   const { theme } = useTheme();
   const isDarkMode = theme === 'dark';
   const { user } = useAuth();
+  const { profile } = useProfile();
   const navigate = useNavigate();
   const launch = useLaunchTest();
 
   const { timetable, isLoading, generateTimetable, isGenerating, markCompleted, adaptTimetable, isAdapting } = usePlanner();
   const [showWizard, setShowWizard] = useState(false);
 
-  // Wizard state
-  const [targetExam, setTargetExam] = useState("UPSC CSE 2026");
-  const [weeklyHours, setWeeklyHours] = useState(15);
+  const canonicalExamLabel = useMemo(() => {
+    const base = (profile?.targetExam || profile?.goal || '').trim();
+    if (!base) return '';
+    const yr = (profile?.targetYear || '').trim();
+    return yr && !base.includes(yr) ? `${base} ${yr}` : base;
+  }, [profile?.targetExam, profile?.goal, profile?.targetYear]);
+
+  // Wizard state — seeded from canonical profile (never hardcoded UPSC CSE 2026!)
+  const [targetExam, setTargetExam] = useState("");
+  const [weeklyHours, setWeeklyHours] = useState(14);
   const [planningMode, setPlanningMode] = useState<"Balanced" | "Crash Course" | "Weekend Only" | "Working Professional">("Balanced");
   const [preferredStudyHours, setPreferredStudyHours] = useState<"Morning" | "Night" | "Flexible">("Flexible");
   const [targetDaysOffset, setTargetDaysOffset] = useState(90);
+
+  React.useEffect(() => {
+    if (!targetExam && canonicalExamLabel) setTargetExam(canonicalExamLabel);
+    if (profile?.dailyStudyHours && profile.dailyStudyHours > 0) {
+      setWeeklyHours(Math.max(7, Math.round(profile.dailyStudyHours * 7)));
+    }
+    if (profile?.targetYear) {
+      const yr = Number(profile.targetYear);
+      if (Number.isFinite(yr) && yr >= new Date().getFullYear()) {
+        const diffDays = Math.max(14, Math.round((new Date(`${yr}-05-01`).getTime() - Date.now()) / 86400000));
+        setTargetDaysOffset(diffDays);
+      }
+    }
+  }, [canonicalExamLabel, profile?.dailyStudyHours, profile?.targetYear, targetExam]);
 
   // Today string
   const todayStr = useMemo(() => {
@@ -90,10 +126,18 @@ export default function Planner() {
   }, [timetable?.schedule]);
 
   const handleGenerate = async () => {
+    const resolvedExam = (targetExam || canonicalExamLabel || profile?.targetExam || profile?.goal || '').trim();
+    if (!resolvedExam) {
+      navigate('/settings?tab=learning');
+      return;
+    }
+    const resolvedSubjects = Array.isArray(profile?.subjects) && profile!.subjects.length > 0
+      ? profile!.subjects
+      : defaultSubjectsForExam(resolvedExam);
     await generateTimetable({
-      targetExam,
-      examDate: new Date(Date.now() + 86400000 * targetDaysOffset).toISOString(),
-      subjects: ["General Studies", "History", "Polity", "Geography", "Economy"],
+      targetExam: resolvedExam,
+      examDate: new Date(Date.now() + 86400000 * Math.max(7, targetDaysOffset)).toISOString().slice(0, 10),
+      subjects: resolvedSubjects,
       weeklyHours,
       planningMode: planningMode as any,
       preferredStudyHours: preferredStudyHours as any

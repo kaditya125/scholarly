@@ -130,7 +130,8 @@ async function handleGetPublicPassport(req: Request, res: Response) {
     if (!projection) {
       return res.status(404).json({ error: 'share_not_found' });
     }
-    res.set('Cache-Control', 'public, max-age=60');
+    // Revoked share links must stop resolving immediately without stale proxy caching.
+    res.set('Cache-Control', 'no-store');
     return res.json(projection);
   } catch (err: any) {
     logger.error('[Passport] failed to load shared passport', { error: err?.message });

@@ -28,7 +28,7 @@ export default function BaselineAssessmentEngine() {
     trackHover,
     loadError,
     retry,
-  } = useAdaptiveAssessment();
+  } = useAdaptiveAssessment({ autoStart: true });
 
   const [showPreModal, setShowPreModal] = useState(true);
   const [showConfidencePrompt, setShowConfidencePrompt] = useState(false);

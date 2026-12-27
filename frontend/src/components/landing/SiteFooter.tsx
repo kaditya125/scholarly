@@ -51,7 +51,6 @@ const COLUMNS: { title: string; links: { label: string; href: string; external?:
       { label: 'Official Channels', href: '/social' },
       { label: 'Blog', href: '/blog' },
       { label: 'Contact', href: '/contact' },
-      { label: 'Security', href: '/security' },
       { label: 'Help & Queries', href: '/help' },
     ],
   },

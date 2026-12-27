@@ -115,7 +115,7 @@ export class QuizGeneratorService {
       opts.mode === 'FULL_MOCK' ||
       (opts.topic && /mock|full-length|tier\s*1|test\s*series|practice\s*exam/i.test(opts.topic))
     );
-    const maxAllowed = isMockTopic ? 100 : 25;
+    const maxAllowed = isMockTopic ? 200 : 25;
     const count = Math.min(Math.max(opts.count || 10, 3), maxAllowed);
 
     /*

@@ -24,6 +24,15 @@ import { conceptGraphService } from '../pedagogy/conceptGraph.service';
 const POSITIVE_MARK = 1;
 const NEGATIVE_MARK = 0.25;
 const DEFAULT_DURATION_MIN = 30;
+
+function resolveExamMarking(examHint?: string): { positive: number; negative: number } {
+  const s = String(examHint || '').toLowerCase();
+  if (/\b(neet|jee|cuet)\b/.test(s)) return { positive: 4, negative: 1 };
+  if (/\b(ssc\s*cgl|ssc\s*chsl|ssc\s*cpo|ssc\s*mts|ssc\s*gd)\b/.test(s)) return { positive: 2, negative: 0.5 };
+  if (/\b(upsc\s*cse|civil\s*services)\b/.test(s)) return { positive: 2, negative: 0.66 };
+  if (/\b(rrb|rail)\b/.test(s)) return { positive: 1, negative: 0.33 };
+  return { positive: POSITIVE_MARK, negative: NEGATIVE_MARK };
+}
 const WEAK_THRESHOLD = 60;   // section accuracy below this => "work on this"
 const STRONG_THRESHOLD = 80; // at/above this => strength
 /**
@@ -88,6 +97,9 @@ export class QuizAttemptsService {
    */
   async createFromQuestions(userId: string, questions: StoredQuizQuestion[], meta: CreateAttemptMeta): Promise<QuizAttempt> {
     const now = new Date().toISOString();
+    const inferredMarking = resolveExamMarking(
+      [meta.title, meta.topic, questions[0]?.examId].filter(Boolean).join(' ')
+    );
     const attempt: QuizAttempt = {
       id: `qa_${uuidv4()}`,
       userId,
@@ -126,8 +138,8 @@ export class QuizAttemptsService {
       })),
       totalQuestions: questions.length,
       durationMinutes: meta.durationMinutes || DEFAULT_DURATION_MIN,
-      positiveMark: meta.positiveMark ?? POSITIVE_MARK,
-      negativeMark: meta.negativeMark ?? NEGATIVE_MARK,
+      positiveMark: meta.positiveMark ?? inferredMarking.positive,
+      negativeMark: meta.negativeMark ?? inferredMarking.negative,
       status: 'in-progress',
       createdAt: now,
       remediationSource: meta.remediationSource,

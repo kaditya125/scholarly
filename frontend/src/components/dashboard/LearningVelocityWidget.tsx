@@ -138,7 +138,7 @@ export function LearningVelocityWidget() {
       const sum = completed.reduce((acc, a) => acc + (a.accuracy || 0), 0);
       return `${Math.round(sum / completed.length)}%`;
     }
-    return '76%';
+    return '—';
   }, [stats?.averageAccuracy, attempts]);
 
   // Study streak

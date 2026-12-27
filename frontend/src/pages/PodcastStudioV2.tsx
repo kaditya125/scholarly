@@ -384,30 +384,30 @@ export default function PodcastStudioV2({ onClose, onOpenEpisode }: PodcastStudi
 
       {/* Center + Right */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden h-full">
-        {/* Breadcrumb header */}
-        <div className="h-12 px-4 sm:px-5 flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#141416]/90 backdrop-blur-md flex-shrink-0">
+        {/* Breadcrumb header (clears Layout floating mobile hamburger via pl-14) */}
+        <div className="h-12 pl-14 pr-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-3 border-b border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#141416]/90 backdrop-blur-md flex-shrink-0">
           {/* Breadcrumb trail: ancestors muted, current page emphasised */}
           <nav
-            className="flex items-center gap-2 text-[13px] min-w-0"
+            className="flex items-center gap-1.5 sm:gap-2 text-[12.5px] sm:text-[13px] min-w-0"
             aria-label="Breadcrumb"
           >
-            <span className="text-slate-500 dark:text-slate-400 shrink-0 font-medium">Sadhya</span>
-            <span className="text-slate-300 dark:text-slate-600 shrink-0">/</span>
+            <span className="hidden sm:inline text-slate-500 dark:text-slate-400 shrink-0 font-medium">Sadhya</span>
+            <span className="hidden sm:inline text-slate-300 dark:text-slate-600 shrink-0">/</span>
             <button
               type="button"
               onClick={handleNewProject}
-              className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0 font-medium"
+              className="hidden sm:inline text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0 font-medium"
               title="Start a new podcast"
             >
               Podcast Projects
             </button>
-            <span className="text-slate-300 dark:text-slate-600 shrink-0">/</span>
+            <span className="hidden sm:inline text-slate-300 dark:text-slate-600 shrink-0">/</span>
             <span className="font-semibold text-slate-900 dark:text-white truncate">
               {breadcrumbTitle}
             </span>
           </nav>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Icon actions */}
             <HeaderIconButton
               onClick={toggleTheme}

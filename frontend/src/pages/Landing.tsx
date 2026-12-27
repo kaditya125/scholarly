@@ -82,13 +82,13 @@ const CAPABILITIES = [
   },
   {
     icon: NotebookPen,
-    title: 'Your material & teacher notes',
-    body: 'Upload your own PDFs or access exclusive notes, revision sheets, and curated question banks shared directly by verified educators into your notebooks.',
+    title: 'Your own study material',
+    body: 'Upload your PDFs, lecture notes, and reference chapters into focused notebooks to ask grounded questions and revise with citations.',
   },
   {
     icon: Presentation,
-    title: 'Learn from any teacher',
-    body: 'Join live & paid classes taught by expert teachers. Enroll in dedicated batches, get homework auto-graded, and ask questions directly during interactive sessions.',
+    title: 'Teacher workspace (in progress)',
+    body: 'An early workspace for educators to draft classes and organize curriculum. Live classes, paid enrolment, and auto-graded homework are not live yet.',
   },
   {
     icon: Headphones,
@@ -311,12 +311,6 @@ const SYLLABUS_LIVE = [
   { name: 'BPSC CDPO', source: 'bpsc.bihar.gov.in' },
 ];
 
-const DEFAULT_AVATARS = [
-  'https://lh3.googleusercontent.com/a/ACg8ocKAzheBPpqS7hokGk7Jph2pxnHPxEp7flbqQQ5k-7pj9yp5rus=s96-c',
-  'https://lh3.googleusercontent.com/a/ACg8ocITomVr-Weu-QNw1_ZmRGs3EhmP_S7mQrbo916Hesp2yAf7WA=s96-c',
-  'https://lh3.googleusercontent.com/a/ACg8ocLiiLcQtN9TguBm8svmA4TvWAth2gVXvIT4l9DErvCmM_QSgQ=s96-c',
-];
-
 export default function LandingPage() {
   useSeo({
     title: `${SITE.name} — ${SITE.tagline}`,
@@ -331,11 +325,11 @@ export default function LandingPage() {
   const { user, role } = useAuth();
   const { theme } = useTheme();
   const destination = user ? (role === 'teacher' ? '/teach' : '/dashboard') : '/signup';
-  const [studentCount, setStudentCount] = useState<number>(32);
+  const [studentCount, setStudentCount] = useState<number | null>(null);
   const [activeStudents, setActiveStudents] = useState<number | null>(null);
   const prevActiveRef = useRef<number | null>(null);
   const [activeAnimKey, setActiveAnimKey] = useState(0); // bumped on every change to trigger animation
-  const [recentAvatars, setRecentAvatars] = useState<string[]>(DEFAULT_AVATARS);
+  const [recentAvatars, setRecentAvatars] = useState<string[]>([]);
 
   const effectiveAvatars = useMemo(() => {
     let list = [...recentAvatars];
@@ -431,13 +425,13 @@ export default function LandingPage() {
                 </span>
                 <AvatarStack avatars={effectiveAvatars} />
                 <span>
-                  <strong className="font-semibold text-slate-900 dark:text-white">
-                    {studentCount.toLocaleString()} {studentCount === 1 ? 'student' : 'students'}
-                  </strong>{' '}
-                  registered &amp; learning
+                  <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {studentCount !== null ? `${studentCount.toLocaleString()} ${studentCount === 1 ? 'student' : 'students'}` : 'Built for Indian exam prep'}
+                  </strong>
+                  {studentCount !== null ? ' registered' : ''}
                 </span>
                 <span className="text-slate-300 dark:text-gray-600">·</span>
-                <Link to={destination} className="text-slate-900 dark:text-white hover:text-[#6ca855] dark:hover:text-[#c8e558] font-semibold inline-flex items-center gap-0.5 transition-colors">
+                <Link to={destination} className="whitespace-nowrap text-slate-900 dark:text-white hover:text-[#6ca855] dark:hover:text-[#c8e558] font-semibold inline-flex items-center gap-0.5 transition-colors">
                   {user ? 'Dashboard →' : 'Join now →'}
                 </Link>
               </motion.div>
@@ -477,11 +471,7 @@ export default function LandingPage() {
               </div>
 
               <p className="mt-5 text-[13px] text-slate-500 dark:text-gray-400">
-                Free to create an account · Set up takes about two minutes ·{' '}
-                <span className="font-semibold text-slate-700 dark:text-gray-200">
-                  {studentCount.toLocaleString()} {studentCount === 1 ? 'student' : 'students'}
-                </span>{' '}
-                already learning
+                Free to create an account · Set up takes about two minutes
               </p>
 
               <div className="mt-3 flex items-center">
@@ -623,8 +613,8 @@ export default function LandingPage() {
                 <Eyebrow>Ways in</Eyebrow>
                 <SectionHeading>Learning doesn&rsquo;t stay inside a textbook.</SectionHeading>
                 <Lede>
-                  A question you photograph. A PDF you upload. Live &amp; paid classes taught by top verified
-                  teachers, complete with their exclusive notes and question banks. Sadhya brings AI and expert educators together in one place.
+                  A question you photograph. A PDF you upload. Adaptive practice papers, notebooks, and two-voice
+                  audio explainers — all in one study workspace built around your exam.
                 </Lede>
               </div>
             </Reveal>
@@ -738,10 +728,10 @@ export default function LandingPage() {
                 </div>
                 <SectionHeading>Have questions before starting? Ask Sadhya.</SectionHeading>
                 <Lede>
-                  Whether you want to understand how our 24/7 AI tutor reasons, verify syllabus coverage for your exam, or check our 7-Day 100% Refund Policy — get immediate answers with cited explanations.
+                  Whether you want to understand how the AI tutor reasons, check syllabus coverage for your exam, or review our 7-Day Refund Policy — get instant help from our AI guide.
                 </Lede>
                 <p className="mt-4 text-[14.5px] leading-relaxed text-slate-500 dark:text-gray-400">
-                  Need personalized guidance? Chat instantly with our senior support specialists with response times under 30 seconds.
+                  AI guide available anytime. Human support via <a href="mailto:support@sadhya.app" className="underline text-slate-900 dark:text-white">support@sadhya.app</a> during confirmed support hours.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -850,14 +840,13 @@ export default function LandingPage() {
                   Teaching? You get the whole platform, plus a dashboard.
                 </h2>
                 <p className="mt-4 max-w-[36rem] text-[15.5px] leading-relaxed text-slate-500 dark:text-gray-400">
-                  A teacher account includes everything above — chat, notebooks, practice, the
-                  podcast studio — and a powerful teaching dashboard. Manage your classes, track
-                  student progress, and organize your cohorts effortlessly.
+                  A teacher account includes the AI assistant, notebooks, practice tests, and the
+                  podcast studio — plus an early teaching workspace where you can draft classes while
+                  approval, enrolment, and class tools are being prepared.
                 </p>
                 <p className="mt-4 max-w-[36rem] text-[15px] leading-relaxed text-slate-500 dark:text-gray-400">
-                  Host live interactive sessions, assign quizzes using our built-in test engine, and
-                  leverage the AI content pipeline to instantly generate course materials and book covers.
-                  Plus, invite peers via the referral program and receive automated weekly payouts straight to your bank.
+                  Live classes, student enrolment, and teacher payouts are not live yet. See exactly
+                  what works today vs what is coming next on the Teachers page.
                 </p>
                 <Link
                   to="/for-teachers"
@@ -877,7 +866,7 @@ export default function LandingPage() {
                   transition={{ type: 'spring', stiffness: 400, damping: 25 }}
                 >
                   <Link
-                    to={user ? (role === 'teacher' ? '/teach' : '/dashboard') : '/signup'}
+                    to={user ? (role === 'teacher' ? '/teach' : '/dashboard') : '/signup?role=teacher'}
                     state={user ? undefined : { role: 'teacher' }}
                     className="inline-flex items-center gap-2 h-12 px-6 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-transparent text-[14.5px] font-semibold text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shadow-2xs hover:shadow-xs"
                   >
@@ -965,13 +954,13 @@ export default function LandingPage() {
               {/* Stats row */}
               {(() => {
                 const stats = [
-                  { 
+                  ...(studentCount !== null && studentCount > 0 ? [{ 
                     value: `${studentCount.toLocaleString()}`, 
                     label: 'Students registered' 
-                  },
+                  }] : []),
                   { 
-                    value: '17+', 
-                    label: 'Exams covered' 
+                    value: '10 live · 17 catalog', 
+                    label: 'Exam tracks' 
                   },
                   ...(activeStudents && activeStudents > 0 ? [{ 
                     isLive: true,

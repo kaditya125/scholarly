@@ -163,7 +163,7 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
     >
       {/* Real premium glossy die-cut vinyl stickers tucked cleanly behind the leather front cover */}
       <div
-        className="sp-sticker-peek pointer-events-none absolute -top-[34px] left-[20%] z-0 transition-transform duration-500"
+        className="sp-sticker-peek pointer-events-none absolute -top-[22px] left-[12%] sm:-top-[34px] sm:left-[20%] z-0 transition-transform duration-500 scale-90 sm:scale-100"
         style={{
           transform: tilt.hovered ? 'translateY(-6px) rotate(-2.5deg)' : 'rotate(-2deg)',
         }}
@@ -175,7 +175,7 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
       </div>
 
       <div
-        className="pointer-events-none absolute -right-[36px] top-[27%] z-0 transition-transform duration-500"
+        className="pointer-events-none absolute -right-[14px] top-[27%] sm:-right-[36px] z-0 transition-transform duration-500 hidden sm:block"
         style={{
           transform: tilt.hovered ? 'translateX(6px) rotate(4deg)' : 'rotate(2.8deg)',
         }}
@@ -184,7 +184,7 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
       </div>
 
       <div
-        className="pointer-events-none absolute -right-[30px] bottom-[9%] z-0 transition-transform duration-500"
+        className="pointer-events-none absolute -right-[10px] bottom-[9%] sm:-right-[30px] z-0 transition-transform duration-500 scale-90 sm:scale-100"
         style={{
           transform: tilt.hovered ? 'translateX(7px) rotate(7.5deg)' : 'rotate(5.5deg)',
         }}
@@ -212,7 +212,7 @@ export const GateFrontCover: React.FC<{ snapshot: StudentPassportSnapshot; onOpe
             ? `${Math.round(-tilt.ry * 2.1)}px ${Math.round(30 + tilt.rx * 1.4)}px 68px rgba(6,20,14,0.6), ${Math.round(-tilt.ry)}px 12px 24px rgba(6,20,14,0.34), inset 0 1px 0 rgba(255,255,255,0.22)`
             : undefined,
         }}
-        className="sp-leather-cover group relative z-10 flex h-[452px] w-[332px] flex-col justify-between overflow-hidden rounded-r-[18px] rounded-l-[6px] px-6 py-6 text-left text-white focus:outline-none focus:ring-2 focus:ring-white/60 sm:h-[548px] sm:w-[423px] sm:px-7 sm:py-7"
+        className="sp-leather-cover group relative z-10 flex h-[432px] w-[min(320px,calc(100vw-36px))] flex-col justify-between overflow-hidden rounded-r-[18px] rounded-l-[6px] px-5 py-5 text-left text-white focus:outline-none focus:ring-2 focus:ring-white/60 sm:h-[548px] sm:w-[423px] sm:px-7 sm:py-7"
         aria-label={`Open ${snapshot.identity.displayName}'s ${snapshot.year} Sadhya Student Passport`}
       >
         {/* Dynamic mouse-tracking leather specular light */}

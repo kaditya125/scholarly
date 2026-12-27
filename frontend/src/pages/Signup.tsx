@@ -26,6 +26,8 @@ import {
   RoleCard,
 } from '../components/auth/AuthShell';
 import { Underline } from '../components/landing/Annotate';
+import { useSeo } from '../lib/useSeo';
+import { SITE } from '../lib/siteConfig';
 
 /**
  * Two-step signup, matching the reference: choose who you are, then create the account.
@@ -66,6 +68,11 @@ function bootstrapErrorMessage(err: any, chosen: ProductRole): string {
 }
 
 export default function Signup() {
+  useSeo({
+    title: `Create account — ${SITE.name}`,
+    description: 'Create your free Sadhya student or teacher account.',
+    url: `${SITE.url}/signup`,
+  });
   const navigate = useNavigate();
   const { refreshClaims, user, role: currentRole, loading: authLoading } = useAuth();
   const location = useLocation();
@@ -91,8 +98,24 @@ export default function Signup() {
    */
   /** A referral link (Phase 3L) arrives as `?ref=<referrerUid>`. Forwarded to bootstrap once, on account creation — see identity.ts. */
   const [searchParams] = useSearchParams();
-  const referredBy = searchParams.get('ref');
-  const suggestedRole = (location.state as { role?: unknown } | null)?.role;
+  const refFromUrl = searchParams.get('ref');
+  if (refFromUrl) {
+    try {
+      sessionStorage.setItem('pending_ref', refFromUrl);
+      localStorage.setItem('pending_ref', refFromUrl);
+    } catch {}
+  }
+  const referredBy =
+    refFromUrl ||
+    (() => {
+      try {
+        return sessionStorage.getItem('pending_ref') || localStorage.getItem('pending_ref');
+      } catch {
+        return null;
+      }
+    })();
+  const roleFromUrl = searchParams.get('role');
+  const suggestedRole = (location.state as { role?: unknown } | null)?.role ?? roleFromUrl;
   const initialRole: ProductRole | null =
     suggestedRole === 'teacher' || suggestedRole === 'student' ? suggestedRole : null;
 
@@ -156,11 +179,16 @@ export default function Signup() {
         await sendEmailVerification(cred.user);
       }
 
-      // Stash pending role and referral in sessionStorage for post-verification bootstrap
-      sessionStorage.setItem('pending_role', role);
-      if (referredBy) {
-        sessionStorage.setItem('pending_ref', referredBy);
-      }
+      // Stash pending role and referral in BOTH sessionStorage and localStorage so email verification
+      // opened in a new tab/browser still credits the referral properly.
+      try {
+        sessionStorage.setItem('pending_role', role);
+        localStorage.setItem('pending_role', role);
+        if (referredBy) {
+          sessionStorage.setItem('pending_ref', referredBy);
+          localStorage.setItem('pending_ref', referredBy);
+        }
+      } catch {}
 
       // Navigate to dedicated verification screen
       navigate('/verify-email', { replace: true, state: { email: email.trim() } });
@@ -199,6 +227,11 @@ export default function Signup() {
           </>
         }
       >
+        {referredBy && (
+          <div className="mb-4 rounded-xl border border-[#8ba32b]/30 bg-[#c8e558]/15 px-3.5 py-2.5 text-[12.5px] leading-snug text-slate-800 dark:text-[#e5f5a3]">
+            You&rsquo;ve been invited by a friend! Finish signing up to receive <strong className="font-semibold">7 days of Sadhya Pro</strong> (free, non-renewing).
+          </div>
+        )}
         <fieldset className="space-y-3">
           <legend className="sr-only">Choose your account type</legend>
 

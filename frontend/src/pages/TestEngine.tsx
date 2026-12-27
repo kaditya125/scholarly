@@ -68,6 +68,22 @@ export default function TestEngine() {
 
     const showQuestions = (attemptId: string, questions: Pick<StoredQuizQuestion, 'id' | 'text' | 'topic' | 'options' | 'figure'>[], durationMinutes?: number) => {
       attemptIdRef.current = attemptId;
+      setActiveAttemptId(attemptId);
+      try {
+        const savedIdx = sessionStorage.getItem(`testEngine_currentQIndex::${attemptId}`);
+        setCurrentQIndex(savedIdx ? parseInt(savedIdx, 10) : 0);
+        const savedAns = sessionStorage.getItem(`testEngine_answers::${attemptId}`);
+        setAnswers(savedAns ? JSON.parse(savedAns) : {});
+        const savedMarked = sessionStorage.getItem(`testEngine_marked::${attemptId}`);
+        setMarkedForReview(savedMarked ? new Set(JSON.parse(savedMarked)) : new Set());
+        const savedBookmarked = sessionStorage.getItem(`testEngine_bookmarked::${attemptId}`);
+        setBookmarked(savedBookmarked ? new Set(JSON.parse(savedBookmarked)) : new Set());
+      } catch {
+        setCurrentQIndex(0);
+        setAnswers({});
+        setMarkedForReview(new Set());
+        setBookmarked(new Set());
+      }
       const durationSec = Math.max(1, Math.round((durationMinutes || 30) * 60));
       const timerKey = `testEngine_endAt::${attemptId}`;
       const saved = Number(sessionStorage.getItem(timerKey));
@@ -157,25 +173,22 @@ export default function TestEngine() {
 
 
 
-  const [currentQIndex, setCurrentQIndex] = useState(() => {
-    const saved = sessionStorage.getItem('testEngine_currentQIndex');
-    return saved ? parseInt(saved, 10) : 0;
-  });
-  const [answers, setAnswers] = useState<Record<string, number>>(() => {
-    const saved = sessionStorage.getItem('testEngine_answers');
-    return saved ? JSON.parse(saved) : {};
-  });
-  const [markedForReview, setMarkedForReview] = useState<Set<string>>(() => {
-    const saved = sessionStorage.getItem('testEngine_marked');
-    return saved ? new Set(JSON.parse(saved)) : new Set();
-  });
-  const [bookmarked, setBookmarked] = useState<Set<string>>(() => {
-    const saved = sessionStorage.getItem('testEngine_bookmarked');
-    return saved ? new Set(JSON.parse(saved)) : new Set();
-  });
+  const [currentQIndex, setCurrentQIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [markedForReview, setMarkedForReview] = useState<Set<string>>(() => new Set());
+  const [bookmarked, setBookmarked] = useState<Set<string>>(() => new Set());
+  const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null);
   // Set from the attempt's duration once its questions load (see showQuestions).
   const [timeLeft, setTimeLeft] = useState(30 * 60);
-  const [isPaletteOpen, setIsPaletteOpen] = useState(true);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : false
+  );
+  const [markingScheme, setMarkingScheme] = useState<{ positive: number; negative: number }>(() => {
+    const hint = `${topicParam || ''} ${mockTestId || ''}`.toLowerCase();
+    if (/\b(neet|jee|cuet)\b/.test(hint)) return { positive: 4, negative: 1 };
+    if (/\bssc\b/.test(hint)) return { positive: 2, negative: 0.5 };
+    return { positive: 1, negative: 0.25 };
+  });
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [isAiHelperOpen, setIsAiHelperOpen] = useState(false);
   const [showWarning, setShowWarning] = useState(false);
@@ -203,28 +216,35 @@ export default function TestEngine() {
   }, [timeLeft]);
 
   useEffect(() => {
-    sessionStorage.setItem('testEngine_currentQIndex', currentQIndex.toString());
-  }, [currentQIndex]);
+    if (!activeAttemptId) return;
+    sessionStorage.setItem(`testEngine_currentQIndex::${activeAttemptId}`, currentQIndex.toString());
+  }, [activeAttemptId, currentQIndex]);
 
   useEffect(() => {
-    sessionStorage.setItem('testEngine_answers', JSON.stringify(answers));
-  }, [answers]);
+    if (!activeAttemptId) return;
+    sessionStorage.setItem(`testEngine_answers::${activeAttemptId}`, JSON.stringify(answers));
+  }, [activeAttemptId, answers]);
 
   useEffect(() => {
-    sessionStorage.setItem('testEngine_marked', JSON.stringify(Array.from(markedForReview)));
-  }, [markedForReview]);
+    if (!activeAttemptId) return;
+    sessionStorage.setItem(`testEngine_marked::${activeAttemptId}`, JSON.stringify(Array.from(markedForReview)));
+  }, [activeAttemptId, markedForReview]);
 
   useEffect(() => {
-    sessionStorage.setItem('testEngine_bookmarked', JSON.stringify(Array.from(bookmarked)));
-  }, [bookmarked]);
+    if (!activeAttemptId) return;
+    sessionStorage.setItem(`testEngine_bookmarked::${activeAttemptId}`, JSON.stringify(Array.from(bookmarked)));
+  }, [activeAttemptId, bookmarked]);
 
   const handleSubmit = useCallback(async () => {
     setIsSubmitting(true);
-    sessionStorage.removeItem('testEngine_currentQIndex');
-    sessionStorage.removeItem('testEngine_answers');
-    sessionStorage.removeItem('testEngine_marked');
-    sessionStorage.removeItem('testEngine_bookmarked');
-    if (attemptIdRef.current) sessionStorage.removeItem(`testEngine_endAt::${attemptIdRef.current}`);
+    const idToClear = attemptIdRef.current || activeAttemptId;
+    if (idToClear) {
+      sessionStorage.removeItem(`testEngine_currentQIndex::${idToClear}`);
+      sessionStorage.removeItem(`testEngine_answers::${idToClear}`);
+      sessionStorage.removeItem(`testEngine_marked::${idToClear}`);
+      sessionStorage.removeItem(`testEngine_bookmarked::${idToClear}`);
+      sessionStorage.removeItem(`testEngine_endAt::${idToClear}`);
+    }
 
     const timeSpentSeconds = Math.max(1, durationSecRef.current - timeLeft);
 
@@ -523,8 +543,8 @@ export default function TestEngine() {
               </button>
             </div>
             <div className="flex items-center gap-3 text-[12px] font-medium text-slate-500 dark:text-slate-400">
-              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">+1.0 Mark</span>
-              <span>-0.25 Mark</span>
+              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">+{markingScheme.positive} Mark{markingScheme.positive === 1 ? '' : 's'}</span>
+              <span>-{markingScheme.negative} Mark{markingScheme.negative === 1 ? '' : 's'}</span>
             </div>
           </div>
           
@@ -617,6 +637,15 @@ export default function TestEngine() {
             </div>
           </div>
         </div>
+
+        {/* Mobile backdrop when question palette drawer is open */}
+        {isPaletteOpen && (
+          <div
+            onClick={() => setIsPaletteOpen(false)}
+            aria-hidden="true"
+            className="fixed inset-0 top-16 z-30 bg-black/40 md:hidden"
+          />
+        )}
 
         {/* Right Question Palette Drawer */}
         <div className={cn(

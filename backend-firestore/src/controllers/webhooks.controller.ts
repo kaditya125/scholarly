@@ -8,26 +8,22 @@ import * as crypto from 'crypto';
 
 export class WebhooksController {
   /**
-   * Helper to verify HMAC signature on incoming webhooks.
+   * Helper to verify HMAC signature on incoming webhooks (fail-closed, constant-time).
    */
   private verifySignature(req: Request): boolean {
     const appSecret = env.APP_SECRET || '';
-
-    // If no APP_SECRET is configured, bypass verification entirely in developer sandbox.
     if (!appSecret) {
-      logger.warn('[WhatsAppWebhook] APP_SECRET not set in environment. Skipping signature verification in developer sandbox.');
-      return true;
-    }
-
-    const signature = req.headers['x-hub-signature-256'] as string;
-    if (!signature) {
-      logger.warn('[WhatsAppWebhook] Missing X-Hub-Signature-256 header.');
+      logger.error('[WhatsAppWebhook] APP_SECRET not set in environment — rejecting webhook (fail-closed).');
       return false;
     }
 
-    const elements = signature.split('=');
-    const signatureHash = elements[1];
+    const signature = req.headers['x-hub-signature-256'] as string;
+    if (!signature || !signature.startsWith('sha256=')) {
+      logger.warn('[WhatsAppWebhook] Missing or malformed X-Hub-Signature-256 header.');
+      return false;
+    }
 
+    const signatureHash = signature.slice('sha256='.length).trim();
     const rawBody = (req as any).rawBody;
     if (!rawBody) {
       logger.error('[WhatsAppWebhook] rawBody is missing on request context.');
@@ -39,11 +35,40 @@ export class WebhooksController {
       .update(rawBody)
       .digest('hex');
 
-    if (signatureHash !== expectedHash) {
-      logger.warn(`[WhatsAppWebhook] Signature mismatch. expected: ${expectedHash}, got: ${signatureHash}`);
+    const sigBuf = Buffer.from(signatureHash, 'utf8');
+    const expBuf = Buffer.from(expectedHash, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      logger.warn('[WhatsAppWebhook] Signature mismatch.');
       return false;
     }
 
+    return true;
+  }
+
+  private verify100msSignature(req: Request): boolean {
+    const secret = env.HMS_WEBHOOK_SECRET || '';
+    if (!secret) {
+      logger.error('[100msWebhook] HMS_WEBHOOK_SECRET not set in environment — rejecting webhook (fail-closed).');
+      return false;
+    }
+    const headerSig = (req.headers['x-100ms-signature'] as string) || (req.headers['x-100ms-key'] as string) || '';
+    if (!headerSig) {
+      logger.warn('[100msWebhook] Missing webhook signature header.');
+      return false;
+    }
+    const rawBody = (req as any).rawBody;
+    const expectedHmac = rawBody
+      ? crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
+      : '';
+    const providedBuf = Buffer.from(headerSig.trim(), 'utf8');
+    const directBuf = Buffer.from(secret, 'utf8');
+    const hmacBuf = Buffer.from(expectedHmac, 'utf8');
+    const matchesDirect = providedBuf.length === directBuf.length && crypto.timingSafeEqual(providedBuf, directBuf);
+    const matchesHmac = Boolean(rawBody) && providedBuf.length === hmacBuf.length && crypto.timingSafeEqual(providedBuf, hmacBuf);
+    if (!matchesDirect && !matchesHmac) {
+      logger.warn('[100msWebhook] Invalid signature.');
+      return false;
+    }
     return true;
   }
 
@@ -57,18 +82,25 @@ export class WebhooksController {
       const token = req.query['hub.verify_token'];
       const challenge = req.query['hub.challenge'];
 
-      const expectedToken = env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'REDACTED_TOKEN';
+      const expectedToken = env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || '';
+      if (!expectedToken) {
+        logger.error('[WhatsAppWebhook] WHATSAPP_WEBHOOK_VERIFY_TOKEN is not configured — rejecting verification.');
+        res.sendStatus(503);
+        return;
+      }
 
-      if (mode && token) {
-        if (mode === 'subscribe' && token === expectedToken) {
+      if (mode && typeof token === 'string') {
+        const tokenBuf = Buffer.from(token, 'utf8');
+        const expBuf = Buffer.from(expectedToken, 'utf8');
+        const matches = tokenBuf.length === expBuf.length && crypto.timingSafeEqual(tokenBuf, expBuf);
+        if (mode === 'subscribe' && matches) {
           logger.info('[WhatsAppWebhook] Webhook successfully verified by Meta.');
           res.status(200).send(challenge);
           return;
-        } else {
-          logger.warn(`[WhatsAppWebhook] Verification failed. Expected token: ${expectedToken}, got: ${token}`);
-          res.sendStatus(403);
-          return;
         }
+        logger.warn('[WhatsAppWebhook] Verification failed: token mismatch.');
+        res.sendStatus(403);
+        return;
       }
       res.sendStatus(400);
     } catch (error: any) {
@@ -83,8 +115,10 @@ export class WebhooksController {
    */
   public handle100msEvent = async (req: Request, res: Response): Promise<void> => {
     try {
-      // For a production app, verify the 100ms webhook signature here.
-      // 100ms sends x-100ms-signature header.
+      if (!this.verify100msSignature(req)) {
+        res.sendStatus(401);
+        return;
+      }
       const body = req.body;
       logger.info('[100msWebhook] Received event', { type: body.type, roomId: body.data?.room_id });
 

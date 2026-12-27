@@ -96,10 +96,8 @@ export default function TeacherOnboarding() {
         if (!alive || seeded.current) return;
         seeded.current = true;
         if (res.exists) {
-          if (res.onboardingStatus === 'complete') {
-            navigate('/teach', { replace: true });
-            return;
-          }
+          // Always hydrate the saved profile so teachers clicking "Edit" / "Teaching profile"
+          // can update their bio, subjects, and exams without bouncing in a redirect loop.
           setDraft({
             subjects: res.subjects ?? [],
             classesTaught: res.classesTaught ?? [],

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { AggregateField, Query } from 'firebase-admin/firestore';
 import { db } from '../config/firebase';
 import { currencyService } from '../services/currency.service';
-import { isAdmin } from '../middlewares/auth';
+import { isElevatedAdmin } from '../middlewares/auth';
 
 /**
  * Sum `estimatedCostUSD` server-side instead of reading every matching document.
@@ -54,7 +54,7 @@ export const getCostAnalytics = async (req: Request, res: Response) => {
      *   - everyone else  → forced to their own uid, whatever the query string says
      */
     const requestedUserId = req.query.userId as string | undefined;
-    const callerIsAdmin = isAdmin(req);
+    const callerIsAdmin = isElevatedAdmin(req);
     const userId = callerIsAdmin ? requestedUserId : req.user!.uid;
     // Scope first, then aggregate. Two sums rather than three: `llm` is the remainder,
     // which keeps this to two aggregations and avoids depending on the exact set of

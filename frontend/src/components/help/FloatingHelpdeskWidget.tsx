@@ -115,7 +115,7 @@ function getFeatureIcon(iconName?: string) {
     case 'headphones':
     case 'audio':
     case 'podcast':
-      return <Headphones className="w-4 h-4 text-indigo-500" />;
+      return <Headphones className="w-4 h-4 text-[#8ba32b] dark:text-[#c8e558]" />;
     case 'layoutgrid':
     case 'teacher':
       return <LayoutGrid className="w-4 h-4 text-amber-500" />;
@@ -133,7 +133,7 @@ const TOPIC_CHIPS = [
   { label: 'All Questions', prompt: 'What is Sadhya and how does it help students and teachers?' },
   { label: 'For Students', prompt: 'What AI learning tools does Sadhya offer for students?' },
   { label: 'For Teachers', prompt: 'How can teachers create classes and earn on Sadhya?' },
-  { label: 'Pricing & Refunds', prompt: 'What is the pricing for Sadhya and how does the 7-Day 100% Refund Policy work?' },
+  { label: 'Pricing & Refunds', prompt: 'What is the pricing for Sadhya and how does the 7-day refund policy work?' },
   { label: 'AI Features', prompt: 'Tell me about Sadhya OCR scanner and Podcast Studio.' }
 ];
 
@@ -513,13 +513,13 @@ export function FloatingHelpdeskWidget({
         {
           id: `spec_sys_${Date.now()}`,
           sender: 'system',
-          text: `Connected with Sarah Chen (Tier 2 Specialist) • Context: "${summary}"`,
+          text: `Sadhya AI Guide (automated assistant) • Topic: "${summary}"`,
           time: now
         },
         {
           id: `spec_init_${Date.now()}`,
           sender: 'agent',
-          text: `Hi there! I'm Sarah from the Sadhya team. I see you were asking about "${summary}". How can I assist you with this directly?`,
+          text: `Hi! I'm the Sadhya AI Guide (an automated assistant, not a human agent). I see you were asking about "${summary}". How can I help? For human support, email support@sadhya.app.`,
           time: now
         }
       ]);
@@ -553,7 +553,7 @@ export function FloatingHelpdeskWidget({
       const res = await sendSupportAgentMessage(
         sessionId,
         text,
-        'Sarah Chen',
+        'Sadhya AI Guide',
         latestTopicSummary,
         historyPayload
       );
@@ -673,14 +673,14 @@ export function FloatingHelpdeskWidget({
                 <div>
                   <div className="flex items-center gap-1.5">
                     <h3 className="font-semibold text-[13.5px] text-slate-900 dark:text-white leading-none">
-                      {viewMode === 'ai' ? 'Ask Sadhya AI' : viewMode === 'specialist' ? 'Live Specialist' : 'Direct Support Inbox'}
+                      {viewMode === 'ai' ? 'Ask Sadhya AI' : viewMode === 'specialist' ? 'Sadhya AI Guide' : 'Direct Support Inbox'}
                     </h3>
-                    <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                      Online
+                    <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-[#c8e558]/20 text-[#526510] dark:text-[#c8e558]">
+                      {viewMode === 'email' ? 'Email' : 'AI'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                    {viewMode === 'ai' ? 'Instant AI Knowledge & Guide' : viewMode === 'specialist' ? 'Tier 2 Live Support' : 'support@sadhya.app'}
+                    {viewMode === 'ai' ? 'Instant AI Knowledge & Guide' : viewMode === 'specialist' ? 'Automated assistant · support@sadhya.app' : 'support@sadhya.app'}
                   </p>
                 </div>
               </div>
@@ -704,10 +704,10 @@ export function FloatingHelpdeskWidget({
                   <button
                     onClick={() => handleEscalateToSpecialist()}
                     className="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-white/5 hover:bg-[#c8e558]/20 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-[#c8e558] transition-colors flex items-center gap-1"
-                    title="Switch to Live Specialist"
+                    title="Open Sadhya AI Guide"
                   >
                     <Headphones className="w-3 h-3" />
-                    Specialist
+                    Guide
                   </button>
                 ) : viewMode === 'specialist' ? (
                   <button
@@ -766,8 +766,8 @@ export function FloatingHelpdeskWidget({
                     <div className="w-full flex flex-col gap-1.5">
                       {[
                         "How does AI tutoring reason through step-by-step math?",
-                        "How does the 7-Day 100% Refund Policy work?",
-                        "How do teachers create live classes and get paid?"
+                        "How does the 7-day refund policy work?",
+                        "How do teachers set up classes on Sadhya?"
                       ].map((prompt, idx) => (
                         <button
                           key={idx}
@@ -864,7 +864,7 @@ export function FloatingHelpdeskWidget({
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.2s]" />
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.4s]" />
-                    <span className="ml-1 text-[11px]">Sarah is typing...</span>
+                    <span className="ml-1 text-[11px]">Sadhya AI Guide is drafting...</span>
                   </div>
                 )}
                 <div ref={specialistScrollRef} />
@@ -1016,7 +1016,7 @@ export function FloatingHelpdeskWidget({
                     type="text"
                     value={specialistInput}
                     onChange={e => setSpecialistInput(e.target.value)}
-                    placeholder="Message Sarah Chen (Live Specialist)..."
+                    placeholder="Message Sadhya AI Guide (for human help email support@sadhya.app)..."
                     disabled={isSpecialistTyping}
                     className="flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#c8e558]/50 disabled:opacity-50"
                   />

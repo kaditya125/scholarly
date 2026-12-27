@@ -13,21 +13,41 @@ import {
   validateWorkflowGraph
 } from '../core/automation/schemas/workflow.schema';
 import { WorkflowDefinition, WorkflowVersion } from '../core/automation/types/workflow.types';
-import { isAdmin } from '../middlewares/auth';
+import { isElevatedAdmin, isSuperAdmin } from '../middlewares/auth';
 import { logger } from '../utils/logger';
+
+const WRITABLE_WORKFLOW_FIELDS = [
+  'name',
+  'description',
+  'trigger',
+  'nodes',
+  'edges',
+  'variables',
+] as const;
 
 export class AutomationController {
   /**
-   * Helper to verify tenant ownership of a workflow.
+   * Fail-closed helper to verify tenant ownership of a workflow.
+   * - super_admin can manage SYSTEM and all ORGANIZATION workflows.
+   * - admin can manage ONLY workflows in their own organizationId (never SYSTEM, never tenantless).
    */
   private checkTenantAccess(req: Request, workflow: WorkflowDefinition): boolean {
-    if (isAdmin(req)) return true;
+    if (isSuperAdmin(req)) return true;
+    if (!isElevatedAdmin(req)) return false;
+    if (workflow.scope === 'SYSTEM') return false;
     const userOrg = (req.user as any)?.organizationId;
-    if (workflow.scope === 'SYSTEM' && !isAdmin(req)) return false;
-    if (workflow.organizationId && userOrg && workflow.organizationId !== userOrg) {
-      return false;
+    if (!userOrg || !workflow.organizationId) return false;
+    return workflow.organizationId === userOrg;
+  }
+
+  private pickWritableFields(body: Record<string, unknown>): Partial<WorkflowDefinition> {
+    const out: Record<string, unknown> = {};
+    for (const key of WRITABLE_WORKFLOW_FIELDS) {
+      if (Object.prototype.hasOwnProperty.call(body, key) && body[key] !== undefined) {
+        out[key] = body[key];
+      }
     }
-    return true;
+    return out as Partial<WorkflowDefinition>;
   }
 
   /**
@@ -44,15 +64,25 @@ export class AutomationController {
   };
 
   /**
-   * List workflows with tenant isolation.
+   * List workflows with fail-closed tenant isolation.
    */
   listWorkflows = async (req: Request, res: Response): Promise<void> => {
     try {
-      const userOrg = (req.user as any)?.organizationId;
-      const scope = isAdmin(req) ? (req.query.scope as string) : 'ORGANIZATION';
-      const ownerId = isAdmin(req) ? (req.query.ownerId as string) || userOrg : userOrg;
+      const userOrg = (req.user as any)?.organizationId as string | undefined;
+      if (isSuperAdmin(req)) {
+        const scope = req.query.scope as string | undefined;
+        const ownerId = (req.query.ownerId as string | undefined) || undefined;
+        const workflows = await automationExecutionRepository.listWorkflows(scope, ownerId);
+        res.json({ success: true, workflows });
+        return;
+      }
 
-      const workflows = await automationExecutionRepository.listWorkflows(scope, ownerId);
+      if (!userOrg) {
+        res.json({ success: true, workflows: [] });
+        return;
+      }
+
+      const workflows = await automationExecutionRepository.listWorkflows('ORGANIZATION', userOrg);
       res.json({ success: true, workflows });
     } catch (err: any) {
       logger.error(`[AutomationController] listWorkflows failed: ${err.message}`);
@@ -65,23 +95,39 @@ export class AutomationController {
    */
   createWorkflow = async (req: Request, res: Response): Promise<void> => {
     try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+      const requestedScope = body.scope;
+      if (requestedScope === 'SYSTEM' && !isSuperAdmin(req)) {
+        res.status(403).json({ success: false, error: 'Forbidden: Only super_admin can create SYSTEM workflows.' });
+        return;
+      }
+
+      const scope: WorkflowDefinition['scope'] =
+        requestedScope === 'SYSTEM' && isSuperAdmin(req) ? 'SYSTEM' : 'ORGANIZATION';
+      const userOrg = (req.user as any)?.organizationId as string | undefined;
+      if (scope === 'ORGANIZATION' && !userOrg && !isSuperAdmin(req)) {
+        res.status(403).json({ success: false, error: 'Forbidden: Missing organization assignment.' });
+        return;
+      }
+      const organizationId = scope === 'SYSTEM' ? 'platform' : (userOrg || (typeof body.organizationId === 'string' && isSuperAdmin(req) ? body.organizationId : 'platform'));
+
       const id = `wf_${uuidv4().slice(0, 8)}`;
       const now = Date.now();
-      const userOrg = (req.user as any)?.organizationId || 'default_org';
+      const allowed = this.pickWritableFields(body);
 
       const newWorkflow: WorkflowDefinition = {
         id,
-        scope: isAdmin(req) ? req.body.scope || 'ORGANIZATION' : 'ORGANIZATION',
-        organizationId: userOrg,
-        name: req.body.name || 'Untitled Automation',
-        description: req.body.description || '',
+        scope,
+        organizationId,
+        name: typeof allowed.name === 'string' && allowed.name.trim() ? allowed.name.trim() : 'Untitled Automation',
+        description: typeof allowed.description === 'string' ? allowed.description : '',
         version: 1,
         status: 'DRAFT',
-        trigger: req.body.trigger || {
+        trigger: (allowed.trigger as WorkflowDefinition['trigger']) || {
           type: 'EVENT',
           eventType: 'learning.quiz_completed'
         },
-        nodes: req.body.nodes || [
+        nodes: (allowed.nodes as WorkflowDefinition['nodes']) || [
           {
             id: 'trigger_1',
             type: 'TRIGGER_EVENT',
@@ -91,13 +137,23 @@ export class AutomationController {
             config: { eventType: 'learning.quiz_completed' }
           }
         ],
-        edges: req.body.edges || [],
-        variables: req.body.variables || {},
+        edges: (allowed.edges as WorkflowDefinition['edges']) || [],
+        variables: (allowed.variables as WorkflowDefinition['variables']) || {},
         createdBy: req.user?.uid || 'admin',
         updatedBy: req.user?.uid || 'admin',
         createdAt: now,
         updatedAt: now
       };
+
+      const parseResult = WorkflowDefinitionSchema.safeParse(newWorkflow);
+      if (!parseResult.success) {
+        res.status(400).json({
+          success: false,
+          error: 'Validation failed',
+          details: parseResult.error.errors
+        });
+        return;
+      }
 
       await automationExecutionRepository.saveWorkflow(newWorkflow);
       res.status(201).json({ success: true, workflow: newWorkflow });
@@ -148,11 +204,30 @@ export class AutomationController {
         return;
       }
 
+      const rawBody = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+      const FORBIDDEN_FIELDS = ['scope', 'status', 'version', 'activeVersionId', 'createdBy', 'createdAt', 'organizationId', 'teacherId', 'classId', 'id'];
+      const attemptedForbidden = FORBIDDEN_FIELDS.filter(f => Object.prototype.hasOwnProperty.call(rawBody, f));
+      if (attemptedForbidden.length > 0) {
+        res.status(400).json({
+          success: false,
+          error: `Cannot modify protected workflow fields: ${attemptedForbidden.join(', ')}`
+        });
+        return;
+      }
+
       const updated: WorkflowDefinition = {
         ...existing,
-        ...req.body,
+        ...this.pickWritableFields(rawBody),
         id,
-        organizationId: existing.organizationId, // immutable tenant boundary
+        scope: existing.scope,
+        status: existing.status,
+        version: existing.version,
+        activeVersionId: existing.activeVersionId,
+        organizationId: existing.organizationId,
+        teacherId: existing.teacherId,
+        classId: existing.classId,
+        createdBy: existing.createdBy,
+        createdAt: existing.createdAt,
         updatedBy: req.user?.uid || 'admin',
         updatedAt: Date.now()
       };
@@ -278,12 +353,24 @@ export class AutomationController {
         return;
       }
 
-      // Enforce authenticated user or tenant-scoped student
-      const studentId = req.body.studentId || req.user?.uid || 'test_student_sim';
+      // Restrict simulation target: only super_admin may supply an arbitrary studentId;
+      // otherwise simulate strictly against the authenticated caller's own uid.
+      const requestedStudentId = typeof req.body?.studentId === 'string' && req.body.studentId.trim()
+        ? req.body.studentId.trim()
+        : undefined;
+      if (requestedStudentId && requestedStudentId !== req.user?.uid && !isSuperAdmin(req)) {
+        res.status(403).json({
+          success: false,
+          error: 'Forbidden: Only super_admin may simulate workflows as another user.'
+        });
+        return;
+      }
+      const studentId = requestedStudentId || req.user?.uid || 'test_student_sim';
+      const rawSampleEvent = req.body?.sampleEvent && typeof req.body.sampleEvent === 'object' ? req.body.sampleEvent : {};
 
       const execution = await automationEngine.startExecution(
         workflow,
-        sampleEvent || {},
+        rawSampleEvent,
         {
           studentId,
           organizationId: workflow.organizationId,
@@ -336,10 +423,18 @@ export class AutomationController {
         return;
       }
 
-      const userOrg = (req.user as any)?.organizationId;
-      if (!isAdmin(req) && execution.organizationId && userOrg && execution.organizationId !== userOrg) {
-        res.status(403).json({ success: false, error: 'Forbidden: Cross-tenant access denied' });
-        return;
+      const workflow = await automationExecutionRepository.getWorkflow(execution.workflowId);
+      if (workflow) {
+        if (!this.checkTenantAccess(req, workflow)) {
+          res.status(403).json({ success: false, error: 'Forbidden: Cross-tenant access denied' });
+          return;
+        }
+      } else if (!isSuperAdmin(req)) {
+        const userOrg = (req.user as any)?.organizationId;
+        if (!isElevatedAdmin(req) || !userOrg || !execution.organizationId || execution.organizationId !== userOrg) {
+          res.status(403).json({ success: false, error: 'Forbidden: Cross-tenant access denied' });
+          return;
+        }
       }
 
       const nodeExecutions = await automationExecutionRepository.listNodeExecutions(executionId);

@@ -8,7 +8,10 @@ import {
   Copy, Check, Camera, Brain
 } from 'lucide-react';
 import SiteHeader from '../components/landing/SiteHeader';
+import SiteFooter from '../components/landing/SiteFooter';
 import SkyAmbience from '../components/landing/sky';
+import { useSeo } from '../lib/useSeo';
+import { SITE, PRO_MONTHLY_INR, PRO_YEARLY_TOTAL_INR } from '../lib/siteConfig';
 import { cn } from '../lib/utils';
 import { Link, useSearchParams } from 'react-router-dom';
 import { askHelpQuery, sendSupportAgentMessage, StructuredResponse } from '../lib/api/help';
@@ -83,7 +86,7 @@ const EXPLORE_TOPICS = [
   {
     title: "Launch Offer & Pricing",
     icon: Sparkles,
-    desc: "60% Off Pro & lifetime rate lock",
+    desc: "Launch pricing & 7-day refund policy",
     prompt: "Tell me about the Sadhya 1.0 Launch Celebration offer, pricing plans, and Pro features."
   },
   {
@@ -101,7 +104,7 @@ const EXPLORE_TOPICS = [
   {
     title: "For Teachers",
     icon: LayoutGrid,
-    desc: "Classes, analytics & earnings",
+    desc: "Classrooms, notes & lesson prep",
     prompt: "How can teachers create classes and earn on Sadhya?"
   },
   {
@@ -400,9 +403,9 @@ function AssistantMessageView({
                 Query marked resolved! Happy learning.
               </div>
             ) : msg.feedback === 'escalated' ? (
-              <div className="flex items-center gap-1.5 text-[12px] text-indigo-600 dark:text-indigo-400 font-medium">
+              <div className="flex items-center gap-1.5 text-[12px] text-[#6b801f] dark:text-[#c8e558] font-medium">
                 <Headphones className="w-3.5 h-3.5" />
-                Connecting you to our live helpdesk specialist on the right...
+                Opening Sadhya AI Guide on the right — for human help email support@sadhya.app.
               </div>
             ) : (
               <>
@@ -436,7 +439,7 @@ function AssistantMessageView({
                     className="px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-slate-100 dark:bg-white/5 hover:bg-[#c8e558]/20 hover:text-slate-900 dark:hover:text-[#c8e558] text-slate-600 dark:text-slate-300 transition-colors flex items-center gap-1"
                   >
                     <Headphones className="w-3 h-3" />
-                    No, talk to live agent
+                    Ask AI Guide / Email Support
                   </button>
                 </div>
               </>
@@ -504,39 +507,31 @@ function LiveHelpdeskDrawer({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const agentInfo = {
-    name: 'Sarah Chen',
-    title: 'Senior Support Specialist',
-    department: 'Sadhya Helpdesk Tier 2'
+    name: 'Sadhya AI Guide',
+    title: 'Automated assistant (not a human)',
+    department: 'For human help, email support@sadhya.app'
   };
 
-  // Connect flow
+  // Connect flow (no fake 2.2s "waiting for human specialist" delay)
   useEffect(() => {
     if (!isOpen) return;
 
-    // Reset when opening
-    setStage('connecting');
-    setSupportMessages([]);
-
-    const timer = setTimeout(() => {
-      setStage('active');
-      const welcomeTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setSupportMessages([
-        {
-          id: 'sys-1',
-          sender: 'system',
-          content: 'You are now connected with a live Sadhya support specialist.',
-          time: welcomeTime
-        },
-        {
-          id: 'agent-1',
-          sender: 'agent',
-          content: `Hi there! My name is Sarah from Sadhya Helpdesk. I've reviewed your previous questions on the platform. How can I help resolve your concern today?`,
-          time: welcomeTime
-        }
-      ]);
-    }, 2200);
-
-    return () => clearTimeout(timer);
+    setStage('active');
+    const welcomeTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setSupportMessages([
+      {
+        id: 'sys-1',
+        sender: 'system',
+        content: 'Automated Sadhya AI Guide — for human support, email support@sadhya.app.',
+        time: welcomeTime
+      },
+      {
+        id: 'agent-1',
+        sender: 'agent',
+        content: `Hi! I'm the Sadhya AI Guide (an automated assistant, not a human agent). I can help answer questions about plans, exams, and features. For account, billing, or role changes, please email support@sadhya.app.`,
+        time: welcomeTime
+      }
+    ]);
   }, [isOpen]);
 
   useEffect(() => {
@@ -615,17 +610,17 @@ function LiveHelpdeskDrawer({
             <div className="flex items-center gap-3">
               <div className="relative">
                 <div className="w-9 h-9 rounded-full bg-[#c8e558]/20 flex items-center justify-center font-semibold text-[13px] text-slate-900 dark:text-white">
-                  SC
+                  AI
                 </div>
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#121214]" />
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#8ba32b] dark:bg-[#c8e558] border-2 border-white dark:border-[#121214]" />
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
                   <h3 className="font-semibold text-[13.5px] text-slate-900 dark:text-white leading-none">
                     {agentInfo.name}
                   </h3>
-                  <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    Live
+                  <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-[#c8e558]/20 text-[#526510] dark:text-[#c8e558]">
+                    AI
                   </span>
                 </div>
                 <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -656,14 +651,14 @@ function LiveHelpdeskDrawer({
                   <span className="absolute inset-0 rounded-full border-2 border-[#c8e558] animate-ping opacity-30" />
                 </div>
                 <h4 className="text-[15px] font-semibold text-slate-900 dark:text-white mb-1.5">
-                  Connecting with Live Helpdesk
+                  Loading Sadhya AI Guide
                 </h4>
                 <p className="text-[12.5px] text-slate-500 dark:text-slate-400 max-w-[260px] leading-relaxed mb-4">
-                  Assigning the next available senior specialist to your session...
+                  Automated assistant — for human support, email support@sadhya.app.
                 </p>
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-white/5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
                   <CircleDot className="w-3 h-3 text-[#c8e558] animate-pulse" />
-                  Est. wait time: &lt; 30 seconds
+                  Loading AI guide…
                 </div>
               </div>
             )}
@@ -786,6 +781,11 @@ function PublicHelpView() {
   const [isTyping, setIsTyping] = useState(false);
   const [sessionId] = useState(() => Math.random().toString(36).substring(7));
   const [isLiveDrawerOpen, setIsLiveDrawerOpen] = useState(false);
+  useSeo({
+    title: `Help & FAQs — ${SITE.name}`,
+    description: 'Answers about Sadhya pricing, 7-day refunds, referrals, email verification, student and teacher roles, and how to reach support@sadhya.app.',
+    url: `${SITE.url}/help`,
+  });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const initialHandled = useRef(false);
@@ -904,7 +904,7 @@ function PublicHelpView() {
               className="flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-medium bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all shadow-sm active:scale-95"
             >
               <Headphones className="w-3 h-3 text-[#c8e558]" />
-              <span>Live Helpdesk Agent</span>
+              <span>AI Guide &amp; Support</span>
             </button>
           </div>
 
@@ -1039,7 +1039,7 @@ function PublicHelpView() {
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
                 disabled={isTyping}
-                placeholder="Ask anything about Sadhya or ask for live helpdesk..."
+                placeholder="Ask anything about Sadhya (plans, refunds, exams, roles)..."
                 className="w-full bg-transparent resize-none outline-none text-[13px] sm:text-[13.5px] p-3 sm:p-3.5 pl-4 sm:pl-4.5 pr-11 sm:pr-12 max-h-[120px] disabled:opacity-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] leading-relaxed text-slate-900 dark:text-white"
                 rows={1}
               />
@@ -1053,14 +1053,63 @@ function PublicHelpView() {
             </div>
             <div className="mt-2 text-center">
               <span className="text-[10px] sm:text-[10.5px] font-medium tracking-[0.06em] text-slate-400/80 dark:text-slate-500 uppercase">
-                Sadhya AI can make mistakes. Verify important information.
+                Sadhya AI can make mistakes. For human support, email {SITE.email.support}.
               </span>
             </div>
           </div>
+
+          {/* Static Quick FAQ Accordion */}
+          <section className="w-full pt-8 pb-14 border-t border-slate-200/70 dark:border-white/[0.07] mt-6">
+            <h2 className="text-[18px] font-semibold text-slate-900 dark:text-white tracking-tight mb-4">
+              Frequently Asked Questions
+            </h2>
+            <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07] border-y border-slate-200/70 dark:border-white/[0.07]">
+              {[
+                {
+                  q: 'How much does Sadhya Pro cost?',
+                  a: `Sadhya Pro is ₹${PRO_MONTHLY_INR}/month or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year via Razorpay. ${SITE.legalEntity} is currently not GST-registered, so checkout shows the final payable amount.`,
+                },
+                {
+                  q: 'How do refunds work?',
+                  a: 'First-time Pro purchases qualify for a 100% refund within 7 days from Settings → Plan & Billing (or by emailing support@sadhya.app). Referral-granted Pro days are non-refundable.',
+                },
+                {
+                  q: 'How does the referral programme work?',
+                  a: 'Share your link from /refer. When a new friend signs up and completes verification, both accounts receive 7 days of Pro access.',
+                },
+                {
+                  q: 'I did not receive my email verification link.',
+                  a: 'Check your Spam/Promotions folder and confirm the email address used at signup. You can resend the verification link from the /verify-email screen.',
+                },
+                {
+                  q: 'Can I switch between Student and Teacher roles?',
+                  a: 'Roles are locked on creation to protect accounts. To request a role change, email support@sadhya.app from your registered address.',
+                },
+                {
+                  q: 'How do I reach a human support representative?',
+                  a: `Email ${SITE.email.support} with your account email and a brief summary. The chat assistant on this page is an automated AI guide.`,
+                },
+              ].map((faq) => (
+                <details key={faq.q} className="group py-3.5">
+                  <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-[14px] font-medium text-slate-900 dark:text-white">
+                    <span>{faq.q}</span>
+                    <span className="text-slate-400 group-open:rotate-45 transition-transform text-lg leading-none">+</span>
+                  </summary>
+                  <p className="mt-2 text-[13.5px] leading-relaxed text-slate-600 dark:text-slate-400 pr-6">
+                    {faq.a}
+                  </p>
+                </details>
+              ))}
+            </div>
+          </section>
         </main>
       </div>
 
-      {/* Right Pane Live Helpdesk Drawer */}
+      <div className="relative z-10">
+        <SiteFooter />
+      </div>
+
+      {/* Right Pane Automated AI Guide Drawer */}
       <LiveHelpdeskDrawer 
         isOpen={isLiveDrawerOpen}
         onClose={() => setIsLiveDrawerOpen(false)}

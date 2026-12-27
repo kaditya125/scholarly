@@ -734,16 +734,11 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
           <motion.div
             key={`${page}-${isMobile ? 'm' : 'd'}`}
             data-instant-ink={instantInkPage === page ? 'true' : undefined}
-            initial={
-              isMobile
-                ? { opacity: 0, y: 14, scale: 0.985 }
-                : page === 'end'
-                  ? { opacity: 0.94, y: 10, scale: 0.98 }
-                  : { opacity: 1, scale: 1 }
-            }
+            initial={false}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: isMobile ? 0.5 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="sp-preserve-3d relative flex items-center justify-center"
+            transition={{ duration: isMobile ? 0.22 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="relative flex items-center justify-center"
+            style={{ transformStyle: isMobile ? 'flat' : 'preserve-3d' }}
           >
             {renderSpread(page, true)}
 
@@ -804,10 +799,12 @@ export const LightweightEdition: React.FC<LightweightEditionProps> = ({
         )}
       </div>
 
-      {/* Unified live swaying botanical tree-branch canopy shadow over BOTH mat and passport */}
-      <div className="pointer-events-none fixed inset-0 z-20">
-        <CanopyShadowOverlay />
-      </div>
+      {/* Live swaying botanical tree-branch canopy shadow (desktop only; avoids mobile GPU blend-layer flattening) */}
+      {!isMobile && (
+        <div className="pointer-events-none fixed inset-0 z-20">
+          <CanopyShadowOverlay />
+        </div>
+      )}
 
       {/* Offscreen canvas cache warmer (captures resting spreads with zero flicker) */}
       {warmTarget &&

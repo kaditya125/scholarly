@@ -30,6 +30,7 @@ export default function PolicyHub() {
   useSeo({
     title: `Platform Terms & Operating Policies — Sadhya`,
     description: CURRENT_POLICY_METADATA.tagline,
+    url: `${SITE.url}/policies`,
   });
 
   useEffect(() => {

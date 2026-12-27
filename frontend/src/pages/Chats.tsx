@@ -164,7 +164,7 @@ export default function Chats() {
     if (selection.kind === "ai" && activeGroupId) {
       return (
         <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-[#131314]">
-          <div className="shrink-0 flex items-center gap-2.5 px-4 h-14 border-b border-slate-100 dark:border-slate-800/60">
+          <div className="shrink-0 flex items-center gap-2.5 pl-14 pr-4 md:px-4 h-14 border-b border-slate-100 dark:border-slate-800/60">
             <button
               onClick={() => (mobilePane === "thread" ? setMobilePane("list") : closeAssistant())}
               className="p-1.5 -ml-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
@@ -172,7 +172,7 @@ export default function Chats() {
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#c8e558]/20 border border-[#c8e558]/30 flex items-center justify-center text-[#526510] dark:text-[#c8e558] shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">

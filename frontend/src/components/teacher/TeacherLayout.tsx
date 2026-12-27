@@ -69,7 +69,6 @@ const NAV: NavGroup[] = [
     items: [
       { label: 'Classes', icon: GraduationCap, to: '/teach/classes', matchPrefix: '/teach/classes' },
       { label: 'Students', icon: Users, to: '/teach/students', matchPrefix: '/teach/students' },
-      { label: 'Automations', icon: GitFork, to: '/admin/automations', matchPrefix: '/admin/automations' },
       { label: 'Live Classes', icon: Video, note: 'Being prepared' },
       { label: 'Analytics', icon: BarChart3, note: 'Needs classes first' },
     ],

@@ -1,20 +1,68 @@
 import { PlannerRepository } from '../repositories/planner.repository';
 import { StudyGoal, Timetable, DailyTask } from '../types';
 import { PlannerAgent } from '../core/agents/PlannerAgent';
+import { userProfileService } from './userProfile.service';
 
 export class PlannerService {
   private repository = new PlannerRepository();
   private agent = new PlannerAgent();
 
   async createGoalAndGenerateTimetable(userId: string, goalData: Omit<StudyGoal, 'id' | 'userId' | 'createdAt'>): Promise<{ goal: StudyGoal, timetable: Timetable }> {
+    const profile = await userProfileService.getProfile(userId);
+    const canonicalExam = (goalData.targetExam && goalData.targetExam.trim())
+      || profile?.targetExam
+      || profile?.goal
+      || '';
+    if (!canonicalExam) {
+      throw new Error('Please set your target exam in your profile before generating a study plan.');
+    }
+
+    const defaultSubjectsForExam = (exam: string): string[] => {
+      const low = exam.toLowerCase();
+      if (low.includes('neet')) return ['Biology', 'Physics', 'Chemistry'];
+      if (low.includes('jee')) return ['Physics', 'Chemistry', 'Mathematics'];
+      if (low.includes('ssc') || low.includes('rail') || low.includes('rrb')) {
+        return ['Quantitative Aptitude', 'Reasoning', 'English', 'General Awareness'];
+      }
+      if (low.includes('bank') || low.includes('ibps') || low.includes('sbi')) {
+        return ['Quantitative Aptitude', 'Reasoning', 'English', 'Banking Awareness'];
+      }
+      return profile?.subjects?.length ? profile.subjects : ['Core Syllabus'];
+    };
+
+    const canonicalSubjects = Array.isArray(goalData.subjects) && goalData.subjects.length > 0
+      ? goalData.subjects
+      : (profile?.subjects?.length ? profile.subjects : defaultSubjectsForExam(canonicalExam));
+
+    const canonicalWeeklyHours = Number(goalData.weeklyHours) > 0
+      ? Number(goalData.weeklyHours)
+      : Math.max(7, Math.round((Number(profile?.dailyStudyHours) || 3) * 7));
+
+    const weakTopics = Array.isArray(profile?.weakAreas) ? profile!.weakAreas : [];
+
+    const nowMs = Date.now();
+    const fallbackExamDate = (() => {
+      const yr = Number(profile?.targetYear);
+      const d = new Date();
+      if (Number.isFinite(yr) && yr >= d.getFullYear()) return `${yr}-05-01`;
+      d.setDate(d.getDate() + 90);
+      return d.toISOString().slice(0, 10);
+    })();
+
     const goal = await this.repository.createGoal({
       ...goalData,
+      targetExam: canonicalExam,
+      subjects: canonicalSubjects,
+      weeklyHours: canonicalWeeklyHours,
+      examDate: goalData.examDate && goalData.examDate >= new Date().toISOString().slice(0, 10)
+        ? goalData.examDate
+        : fallbackExamDate,
       userId,
-      createdAt: Date.now()
+      createdAt: nowMs,
     });
 
-    const schedule = await this.agent.generatePlan(goal, null);
-    
+    const schedule = await this.agent.generatePlan(goal, null, weakTopics);
+
     const today = new Date();
     const endDate = new Date(today);
     endDate.setDate(endDate.getDate() + 7);
@@ -22,13 +70,14 @@ export class PlannerService {
     const timetableData: Omit<Timetable, 'id'> = {
       userId,
       goalId: goal.id,
+      targetExam: canonicalExam,
       startDate: today.toISOString(),
       endDate: endDate.toISOString(),
       schedule,
-      lastAdaptedAt: Date.now()
-    };
+      lastAdaptedAt: nowMs
+    } as any;
 
-    const savedTimetable = await this.repository.upsertTimetable(userId, timetableData as any);
+    const savedTimetable = await this.repository.upsertTimetable(userId, timetableData as any, false);
 
     return { goal, timetable: savedTimetable };
   }

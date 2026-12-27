@@ -128,11 +128,11 @@ export function NotificationsMenu() {
   }, [hasMore, loadMore, open, items.length]);
 
   return (
-    <div className="relative hidden sm:block font-sans">
+    <div className="relative block font-sans">
       {/* Bell Trigger */}
       <button
         onClick={() => setOpen((o) => !o)}
-        aria-label="Notifications"
+        aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
         className={cn(
           "relative w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer",
           "border border-slate-200/90 dark:border-white/10 shadow-2xs",
@@ -143,9 +143,11 @@ export function NotificationsMenu() {
       >
         <Bell className="w-4 h-4" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#8ba32b] dark:bg-[#c8e558] opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#8ba32b] dark:bg-[#c8e558] border border-white dark:border-[#141416]" />
+          <span
+            aria-hidden="true"
+            className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#8ba32b] dark:bg-[#c8e558] text-white dark:text-slate-950 text-[10px] font-bold leading-none flex items-center justify-center border border-white dark:border-[#141416] tabular-nums"
+          >
+            {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
       </button>

@@ -962,7 +962,12 @@ Return ONLY a JSON array of 3 strings — no markdown, no commentary, no numberi
       });
       
       // ── Stage 11: Memory Update ────────────────────────────────────────
-      yield { type: 'progress', stage: WorkflowStage.MEMORY_UPDATE, message: 'Updating student memory...' };
+      const isTeacherUser = req.productRole === 'teacher';
+      yield {
+        type: 'progress',
+        stage: WorkflowStage.MEMORY_UPDATE,
+        message: isTeacherUser ? 'Saving conversation context...' : 'Updating study context...',
+      };
       const sessionMemory = await sessionMemoryPromise;
       if (sessionMemory) {
         await memoryProvider.updateSessionMemory(req.userId, req.sessionId || 'default', {

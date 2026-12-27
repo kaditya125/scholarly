@@ -34,17 +34,21 @@ export interface LearningProfile {
 
 /** Grouped so the wizard can show classes and exams as visually distinct clusters. */
 export const GOAL_GROUPS: { label: string; options: string[] }[] = [
-  { label: 'School', options: ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12'] },
-  { label: 'Medical / Engineering', options: ['NEET', 'JEE Main', 'JEE Advanced'] },
-  { label: 'University & Other Exams', options: ['CUET', 'Olympiads', 'Foundation', 'UPSC', 'SSC', 'GATE', 'College'] },
-  { label: 'Other', options: ['State Board', 'Other'] },
+  { label: 'School Boards', options: ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12', 'CBSE', 'ICSE', 'State Board'] },
+  { label: 'Medical & Engineering', options: ['NEET', 'JEE Main', 'JEE Advanced'] },
+  { label: 'Civil Services & State PSC', options: ['UPSC CSE', 'BPSC', 'State PSC'] },
+  { label: 'SSC, Banking & Railways', options: ['SSC CGL', 'SSC CHSL', 'IBPS PO', 'SBI PO', 'RBI Grade B', 'RRB NTPC'] },
+  { label: 'Teaching & University', options: ['CUET', 'Bihar TRE', 'CTET / STET', 'UGC NET'] },
+  { label: 'Other (Planned)', options: ['GATE', 'Olympiads', 'Foundation', 'College', 'Other'] },
 ];
+
+export const TARGET_YEARS = ['2026', '2027', '2028', '2029'];
 
 export const GOALS: string[] = GOAL_GROUPS.flatMap((g) => g.options);
 
 export const BOARDS = ['CBSE', 'ICSE', 'State Board', 'IB', 'Cambridge', 'Other'];
 
-export const STREAMS = ['Science', 'Commerce', 'Arts'];
+export const STREAMS = ['PCB (Physics, Chemistry, Biology)', 'PCM (Physics, Chemistry, Maths)', 'Science', 'Commerce', 'Arts'];
 
 export const SUBJECTS = [
   'Physics', 'Chemistry', 'Biology', 'Mathematics',
@@ -97,13 +101,35 @@ export function showStreamStep(goal?: string): boolean {
 
 /** Reasonable default subjects for a goal, so the Subjects step starts pre-filled (still editable). */
 export function suggestedSubjects(goal?: string, stream?: string): string[] {
-  if (goal === 'NEET') return ['Physics', 'Chemistry', 'Biology'];
-  if (goal === 'JEE Main' || goal === 'JEE Advanced') return ['Physics', 'Chemistry', 'Mathematics'];
+  const g = (goal || '').toLowerCase();
+  if (g.includes('neet')) return ['Physics', 'Chemistry', 'Biology'];
+  if (g.includes('jee')) return ['Physics', 'Chemistry', 'Mathematics'];
+  if (g.includes('ssc') || g.includes('rrb') || g.includes('ntpc')) return ['Quantitative Aptitude', 'Reasoning', 'English', 'General Knowledge'];
+  if (g.includes('ibps') || g.includes('sbi') || g.includes('rbi') || g.includes('bank')) return ['Quantitative Aptitude', 'Reasoning', 'English', 'General Knowledge'];
+  if (g.includes('upsc') || g.includes('bpsc') || g.includes('psc')) return ['History', 'Geography', 'Political Science', 'Economics', 'General Knowledge'];
   const s = stream || '';
+  if (s.startsWith('PCB')) return ['Physics', 'Chemistry', 'Biology'];
+  if (s.startsWith('PCM')) return ['Physics', 'Chemistry', 'Mathematics'];
   if (s.startsWith('Science')) return ['Physics', 'Chemistry', 'Mathematics', 'Biology'];
   if (s.startsWith('Commerce')) return ['Accountancy', 'Business Studies', 'Economics', 'Mathematics'];
   if (s.startsWith('Arts')) return ['History', 'Geography', 'Political Science', 'Economics'];
   return [];
+}
+
+/** Relevant subject options filtered by selected exam so NEET students never see Accountancy, etc. */
+export function subjectsForGoal(goal?: string, stream?: string): string[] {
+  const g = (goal || '').toLowerCase();
+  if (g.includes('neet')) return ['Biology', 'Physics', 'Chemistry'];
+  if (g.includes('jee')) return ['Physics', 'Chemistry', 'Mathematics'];
+  if (g.includes('ssc') || g.includes('rrb') || g.includes('ntpc') || g.includes('ibps') || g.includes('sbi') || g.includes('rbi')) {
+    return ['Quantitative Aptitude', 'Reasoning', 'English', 'General Knowledge', 'Hindi', 'Computer Science'];
+  }
+  if (g.includes('upsc') || g.includes('bpsc') || g.includes('psc')) {
+    return ['History', 'Geography', 'Political Science', 'Economics', 'General Knowledge', 'English', 'Hindi', 'Reasoning'];
+  }
+  if (stream?.startsWith('PCB')) return ['Biology', 'Physics', 'Chemistry', 'English'];
+  if (stream?.startsWith('PCM')) return ['Physics', 'Chemistry', 'Mathematics', 'Computer Science', 'English'];
+  return SUBJECTS;
 }
 
 // ─── Completion ──────────────────────────────────────────────────────────────

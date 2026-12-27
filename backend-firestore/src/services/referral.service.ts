@@ -105,7 +105,7 @@ export class ReferralService {
             ...(data.subscription || {}),
             status: 'active',
             currentPeriodEnd: newEnd,
-            ...(hadSubscription ? {} : { plan: 'pro', planName: 'Sadhya Pro (referral)', provider: 'referral', source: 'referral' }),
+            ...(hadSubscription ? {} : { plan: 'pro', planName: 'Sadhya Pro (referral)', provider: 'referral', source: 'referral', activatedAt: now }),
             // The `...(data.subscription || {})` spread above carries the WHOLE prior
             // object forward, on purpose - that's how provider/source/planName survive
             // for an existing subscriber. But it also means refundedAt/cancelledAt/refundId

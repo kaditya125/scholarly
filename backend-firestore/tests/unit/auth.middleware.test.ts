@@ -84,13 +84,14 @@ describe('enforceSelf', () => {
 });
 
 describe('requireCronSecret', () => {
-  it('allows the request when CRON_SECRET is not configured (backward compatible)', () => {
+  it('fails closed with 503 when CRON_SECRET is not configured', () => {
     (env as any).CRON_SECRET = '';
     const req: any = { headers: {} };
     const res = mockRes();
     const next = jest.fn();
     requireCronSecret(req, res, next);
-    expect(next).toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(503);
   });
 
   it('allows request when valid x-cron-secret header is provided', () => {

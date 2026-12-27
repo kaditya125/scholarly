@@ -212,7 +212,7 @@ export function FeaturedTestSeries({ selectedExam }: FeaturedTestSeriesProps) {
   const isUpsc = selectedExam === 'UPSC' || selectedExam?.toLowerCase().includes('upsc');
   const isBpsc = selectedExam === 'BPSC' || selectedExam?.toLowerCase().includes('bpsc');
   const isSscImd = selectedExam === 'SSC IMD' || selectedExam?.toLowerCase().includes('imd') || selectedExam?.toLowerCase().includes('scientific assistant');
-  const isSscCgl = (!selectedExam || selectedExam === 'SSC CGL' || selectedExam === 'SSC' || selectedExam.toLowerCase().includes('cgl')) && !isUpsc && !isBpsc && !isSscImd;
+  const isSscCgl = (selectedExam === 'SSC CGL' || selectedExam === 'SSC' || selectedExam?.toLowerCase().includes('cgl')) && !isUpsc && !isBpsc && !isSscImd;
 
   const activeMocks = isUpsc ? UPSC_FREE_MOCKS : isBpsc ? BPSC_FREE_MOCKS : isSscImd ? SSC_IMD_FREE_MOCKS : isSscCgl ? SSC_FREE_MOCKS : null;
 
@@ -220,18 +220,18 @@ export function FeaturedTestSeries({ selectedExam }: FeaturedTestSeriesProps) {
     {
       id: 'ts-1',
       title: `${examName} Full-Length AI Mock Series`,
-      description: `Complete syllabus practice paper adhering to the latest 2026 exam pattern and marking scheme.`,
+      description: `Practice paper tailored to the ${examName} pattern and marking scheme.`,
       totalTests: 15,
-      enrollment: '124k',
+      enrollment: 'AI Generated',
       tags: ['Latest Pattern', 'AI Recommended'],
     },
     {
       id: 'ts-2',
       title: `${examName} High-Yield Concept Booster`,
-      description: `Targeted sectional tests focusing on high-frequency questions, critical theorems, and time-saving shortcuts.`,
+      description: `Targeted sectional tests focusing on high-frequency topics and weak-area revision.`,
       totalTests: 20,
-      enrollment: '89k',
-      tags: ['Speed Booster'],
+      enrollment: 'Adaptive',
+      tags: ['Weak-Area Focus'],
     },
   ];
 

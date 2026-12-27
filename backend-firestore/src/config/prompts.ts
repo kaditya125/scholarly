@@ -807,6 +807,27 @@ function buildStudentContextBlock(ctx: StudentContext | undefined): string {
     if (ctx.profile.subjects && ctx.profile.subjects.length > 0) {
       block += `- **Subjects**: ${ctx.profile.subjects.join(', ')}\n`;
     }
+    if (ctx.profile.baselineCompleted && ctx.profile.baselineSummary) {
+      const bs = ctx.profile.baselineSummary;
+      if (typeof bs.accuracyPct === 'number') {
+        block += `- **Baseline Diagnostic**: ${bs.correctCount}/${bs.attempted} (${bs.accuracyPct}% accuracy across ${bs.attempted} attempted / ${bs.totalQuestions} total questions)\n`;
+      }
+      if (bs.subjectBreakdown && bs.subjectBreakdown.length > 0) {
+        const sLine = bs.subjectBreakdown
+          .filter((s) => s.accuracyPct !== null)
+          .map((s) => `${s.subject}: ${s.accuracyPct}%`)
+          .join(', ');
+        if (sLine) block += `- **Baseline Subject Performance**: ${sLine}\n`;
+      }
+      if (bs.weakTopics && bs.weakTopics.length > 0) {
+        block += `- **Measured Weak Topics (from baseline)**: ${bs.weakTopics.join(', ')}\n`;
+      }
+      if (bs.strongTopics && bs.strongTopics.length > 0) {
+        block += `- **Strong Topics (from baseline)**: ${bs.strongTopics.join(', ')}\n`;
+      }
+    } else if (ctx.profile.weakAreas && ctx.profile.weakAreas.length > 0) {
+      block += `- **Focus / Weak Areas**: ${ctx.profile.weakAreas.join(', ')}\n`;
+    }
   }
 
   // Memory.

@@ -31,6 +31,10 @@ const AdminErrors = lazy(() => import('./AdminErrors'));
 const AdminAlerts = lazy(() => import('./AdminAlerts'));
 const AdminAuditLog = lazy(() => import('./AdminAuditLog'));
 const AdminSettings = lazy(() => import('./AdminSettings'));
+const AutomationDashboard = lazy(() => import('./AutomationDashboard'));
+const AutomationStudio = lazy(() => import('./AutomationStudio'));
+const ExecutionDetail = lazy(() => import('./ExecutionDetail'));
+const ContentPipeline = lazy(() => import('../ContentPipeline'));
 
 function Loading() {
   return (
@@ -41,9 +45,17 @@ function Loading() {
 }
 
 /** Wraps a page in the guard + shell, so each route declaration stays one line. */
-function Screen({ path, children }: { path: string; children: React.ReactNode }) {
+function Screen({
+  path,
+  children,
+  allowedRoles,
+}: {
+  path: string;
+  children: React.ReactNode;
+  allowedRoles?: readonly import('./shell/adminRoles').AdminRole[];
+}) {
   return (
-    <AdminGuard>
+    <AdminGuard allowedRoles={allowedRoles}>
       <AdminLayout title={titleForPath(path)}>
         <Suspense fallback={<Loading />}>{children}</Suspense>
       </AdminLayout>
@@ -79,6 +91,13 @@ export default function AdminRoutes() {
         <Route path="alerts" element={<Screen path="alerts"><AdminAlerts /></Screen>} />
         <Route path="audit" element={<Screen path="audit"><AdminAuditLog /></Screen>} />
         <Route path="settings" element={<Screen path="settings"><AdminSettings /></Screen>} />
+        {/* Automation Studio: strictly super_admin | admin (matches backend requireElevatedAdmin). */}
+        <Route path="automations" element={<Screen path="automations" allowedRoles={['super_admin', 'admin']}><AutomationDashboard /></Screen>} />
+        <Route path="automations/:id" element={<Screen path="automations" allowedRoles={['super_admin', 'admin']}><AutomationStudio /></Screen>} />
+        <Route path="automations/:workflowId/executions" element={<Screen path="automations" allowedRoles={['super_admin', 'admin']}><ExecutionDetail /></Screen>} />
+        <Route path="automations/:workflowId/executions/:execId" element={<Screen path="automations" allowedRoles={['super_admin', 'admin']}><ExecutionDetail /></Screen>} />
+        {/* Content Pipeline: internal operator tooling only (super_admin | admin | content_manager). */}
+        <Route path="pipeline" element={<Screen path="pipeline" allowedRoles={['super_admin', 'admin', 'content_manager']}><ContentPipeline /></Screen>} />
         {/*
           Unknown /admin/* paths fall through to the dashboard rather than the app's
           global 404, so a mistyped admin URL keeps the operator inside the admin shell.

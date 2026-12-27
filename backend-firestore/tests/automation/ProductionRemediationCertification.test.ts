@@ -208,7 +208,7 @@ describe('Production Remediation Re-Certification Suite', () => {
 
       const req = {
         params: { id: 'wf_org_beta_2' },
-        user: { uid: 'admin_root', role: 'admin', organizationId: 'org_main' }
+        user: { uid: 'admin_root', role: 'super_admin', organizationId: 'org_main' }
       } as any;
 
       const res = {
@@ -257,6 +257,7 @@ describe('Production Remediation Re-Certification Suite', () => {
       const duplicatePayload = {
         userId: 'student_dedup_100',
         attemptId: 'attempt_dedup_100',
+        organizationId: 'org_alpha',
         score: 40,
         totalQuestions: 10
       };

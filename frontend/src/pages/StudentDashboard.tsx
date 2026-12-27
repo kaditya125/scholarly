@@ -253,7 +253,7 @@ export default function StudentDashboard() {
                   : "bg-white border-slate-200/90 text-slate-700"
               )}>
                 <span className="w-1.5 h-1.5 rounded-full bg-[#6ca855] dark:bg-[#c8e558] animate-pulse" />
-                <span>Preparing for <strong className="font-semibold text-slate-900 dark:text-white">{targetExam} 2026</strong></span>
+                <span>Preparing for <strong className="font-semibold text-slate-900 dark:text-white">{targetExam}{profile?.targetYear ? ` ${profile.targetYear}` : ''}</strong></span>
               </div>
               <Link
                 to="/passport"

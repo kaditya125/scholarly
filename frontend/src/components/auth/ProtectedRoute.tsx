@@ -23,8 +23,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // Show nothing while auth initialises — prevents flash of /signin redirect
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#131314]">
-        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-indigo-500 animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-[#faf9f5] dark:bg-[#131314]">
+        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#8FAE2B] dark:border-t-[#c8e558] animate-spin" />
       </div>
     );
   }
@@ -108,7 +108,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       '/onboarding',
       '/baseline-assessment',
       '/welcome',
-      '/teacher-onboarding',
+      '/teacher/onboarding',
       '/policies',
     ];
     const isAllowed = roleSetupAllowedPaths.some((p) => location.pathname.startsWith(p));
@@ -144,8 +144,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!isBypassRoute && role === 'student') {
     if (profileLoading) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#131314]">
-          <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-indigo-500 animate-spin" />
+        <div className="min-h-screen flex items-center justify-center bg-[#faf9f5] dark:bg-[#131314]">
+          <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#8FAE2B] dark:border-t-[#c8e558] animate-spin" />
         </div>
       );
     }

@@ -16,7 +16,7 @@ const CHANNELS = [
     title: 'Support',
     body: 'Trouble with your account, a payment, or something that isn’t working.',
     email: SITE.email.support,
-    badge: 'Response within 2–4h',
+    badge: 'Direct email inbox',
   },
   {
     id: 'sales' as const,
@@ -200,11 +200,11 @@ export default function Contact() {
   const [selectedTemplateIndex, setSelectedTemplateIndex] = useState(0);
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
 
-  // Form State
+  // Form State (empty by default — templates remain optional via buttons)
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [subject, setSubject] = useState(TEMPLATES.support[0].subject);
-  const [message, setMessage] = useState(TEMPLATES.support[0].body);
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -447,7 +447,7 @@ export default function Contact() {
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="Aditya Kumar"
+                        placeholder="Enter your full name"
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/40 dark:bg-white/[0.02] text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1.5 focus:ring-slate-900 dark:focus:ring-white/40"
                       />
                     </div>

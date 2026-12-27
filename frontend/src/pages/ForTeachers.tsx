@@ -254,7 +254,7 @@ function Faq({ q, a }: { q: string; a: string }) {
 /* ── Page ─────────────────────────────────────────────────────────────────────────────── */
 
 export default function ForTeachers() {
-  const [teacherCount, setTeacherCount] = useState<number>(1);
+  const [teacherCount, setTeacherCount] = useState<number | null>(null);
   const [recentAvatars, setRecentAvatars] = useState<string[]>([]);
 
   useEffect(() => {
@@ -309,9 +309,9 @@ export default function ForTeachers() {
                 <AvatarStack avatars={recentAvatars} />
                 <span>
                   <strong className="font-semibold text-slate-900 dark:text-white">
-                    {teacherCount.toLocaleString()} {teacherCount === 1 ? 'teacher' : 'teachers'}
-                  </strong>{' '}
-                  registered &amp; building
+                    {teacherCount !== null ? `${teacherCount.toLocaleString()} ${teacherCount === 1 ? 'teacher' : 'teachers'}` : 'Built for Indian educators'}
+                  </strong>
+                  {teacherCount !== null ? ' registered & building' : ''}
                 </span>
                 <span className="text-slate-300 dark:text-gray-600">·</span>
                 <Link to="/signup" state={{ role: 'teacher' }} className="text-slate-900 dark:text-white hover:text-[#6ca855] dark:hover:text-[#c8e558] font-semibold inline-flex items-center gap-0.5 transition-colors">

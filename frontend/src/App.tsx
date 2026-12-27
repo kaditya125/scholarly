@@ -24,6 +24,7 @@ import ProtectedRoute from "./components/auth/ProtectedRoute";
  */
 const AppLayout = lazy(() => import("./components/Layout").then((m) => ({ default: m.AppLayout })));
 const LandingPage = lazy(() => import("./pages/Landing"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const TestCenter = lazy(() => import("./pages/TestCenter"));
 const StudentDashboard = lazy(() => import("./pages/StudentDashboard"));
@@ -244,10 +245,8 @@ function AppRoutes() {
           caller's role server-side, so a forged client role yields an empty shell.
         */}
         <Route path="/admin/*" element={<AdminRoutes />} />
-        <Route path="/admin/automations" element={<ProtectedRoute><AutomationDashboard /></ProtectedRoute>} />
-        <Route path="/admin/automations/:id" element={<ProtectedRoute><AutomationStudio /></ProtectedRoute>} />
-        <Route path="/admin/automations/:workflowId/executions" element={<ProtectedRoute><ExecutionDetail /></ProtectedRoute>} />
-        <Route path="/admin/automations/:workflowId/executions/:execId" element={<ProtectedRoute><ExecutionDetail /></ProtectedRoute>} />
+        <Route path="/pipeline" element={<Navigate to="/admin/pipeline" replace />} />
+        <Route path="/content-pipeline" element={<Navigate to="/admin/pipeline" replace />} />
 
         {/* Layout wrapped routes — all protected */}
         <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
@@ -277,8 +276,6 @@ function AppRoutes() {
           <Route path="/leaderboard" element={<Leaderboard />} />
 
           {/* Modern Routes */}
-          <Route path="/pipeline" element={<ContentPipeline />} />
-          <Route path="/content-pipeline" element={<ContentPipeline />} />
           <Route path="/podcasts" element={<Podcasts />} />
           <Route path="/podcasts/studio" element={<Podcasts />} />
           <Route path="/workspace" element={<AIWorkspace />} />
@@ -297,14 +294,13 @@ function AppRoutes() {
           {/* Student side of the enrolment loop (Phase 3E). */}
           <Route path="/my-classes" element={<MyClasses />} />
           <Route path="/refer" element={<Refer />} />
-          <Route path="/referral-program" element={<Refer />} />
           <Route path="/trash" element={<Trash />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/payment-success" element={<PaymentSuccess />} />
         </Route>
 
-        {/* Catch-all fallback for any undefined routes */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Catch-all 404 page */}
+        <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>
     </AnimatePresence>

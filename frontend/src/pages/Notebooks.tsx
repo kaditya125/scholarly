@@ -174,10 +174,30 @@ export default function Notebooks() {
     }
   };
 
-  const handleNewNotebook = async () => {
-    const title = window.prompt("Enter notebook title:");
-    if (title) {
-      await createNotebook({ title, color: 'bg-indigo-500' });
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newNotebookTitle, setNewNotebookTitle] = useState('');
+  const [creatingNotebook, setCreatingNotebook] = useState(false);
+  const [showLeftDrawer, setShowLeftDrawer] = useState(false);
+  const [showRightDrawer, setShowRightDrawer] = useState(false);
+
+  const handleNewNotebook = () => {
+    setNewNotebookTitle('');
+    setShowCreateModal(true);
+  };
+
+  const handleSubmitNewNotebook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const title = newNotebookTitle.trim();
+    if (!title || creatingNotebook) return;
+    setCreatingNotebook(true);
+    try {
+      const created = await createNotebook({ title, color: 'bg-[#8ba32b]' });
+      if (created?.id) setActiveNotebook(created.id);
+      setShowCreateModal(false);
+      setNewNotebookTitle('');
+      setShowLeftDrawer(false);
+    } finally {
+      setCreatingNotebook(false);
     }
   };
 
@@ -257,8 +277,14 @@ export default function Notebooks() {
   return (
     <div className="flex w-full h-[calc(100vh-80px)] bg-[#fafbfc] dark:bg-[#131315] overflow-hidden font-sans">
       
-      {/* LEFT SIDEBAR: NOTEBOOK MANAGEMENT */}
-      <div className="w-[280px] bg-white dark:bg-[#111113] border-r border-slate-200/80 dark:border-white/10 flex flex-col h-full flex-shrink-0 relative z-20 shadow-2xs font-sans">
+      {/* LEFT SIDEBAR: NOTEBOOK MANAGEMENT (drawer on mobile, fixed rail on lg+) */}
+      {showLeftDrawer && (
+        <div onClick={() => setShowLeftDrawer(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" aria-hidden="true" />
+      )}
+      <div className={cn(
+        "w-[280px] max-w-[85vw] bg-white dark:bg-[#111113] border-r border-slate-200/80 dark:border-white/10 flex flex-col h-full flex-shrink-0 z-40 shadow-2xs font-sans transition-transform lg:relative lg:translate-x-0",
+        showLeftDrawer ? "fixed left-0 top-0 bottom-0 translate-x-0" : "hidden lg:flex"
+      )}>
          <div className="p-4 border-b border-slate-200/80 dark:border-white/10">
            <button 
              onClick={handleNewNotebook}
@@ -320,16 +346,25 @@ export default function Notebooks() {
       <div className="flex-1 flex flex-col relative h-full bg-[#fafbfc] dark:bg-[#0b0b0c] min-w-0">
          
          {/* Top Bar: Learning Modes */}
-         <div className="h-14 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between px-5 bg-white/80 dark:bg-[#141416]/90 backdrop-blur-md">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2">
+         <div className="h-14 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-2 px-3 sm:px-5 bg-white/80 dark:bg-[#141416]/90 backdrop-blur-md">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setShowLeftDrawer(true)}
+                className="lg:hidden shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-[12px] font-medium text-slate-700 dark:text-slate-200"
+                aria-label="Open notebooks list"
+              >
+                <Book className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Notebooks</span>
+              </button>
+              <div className="hidden sm:flex items-center gap-2">
                 <div className="w-6 h-6 rounded-lg bg-slate-900 dark:bg-white flex items-center justify-center shadow-xs">
                   <Brain className="w-3.5 h-3.5 text-[#c8e558] dark:text-slate-900" />
                 </div>
                 <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white">Sadhya AI Studio</span>
               </div>
               
-              <div className="h-4 w-px bg-slate-200 dark:bg-white/10 mx-1" />
+              <div className="hidden sm:block h-4 w-px bg-slate-200 dark:bg-white/10 mx-1" />
               
               <div className="flex rounded-full bg-slate-100/90 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 p-0.5">
                 {(['CHAT', 'GRAPH', 'ASSETS'] as const).map(tab => (
@@ -386,10 +421,19 @@ export default function Notebooks() {
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white dark:bg-[#c8e558] dark:hover:bg-[#bcd94c] dark:text-slate-900 text-[12px] font-semibold rounded-lg transition-all shadow-xs"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
-                    Share
+                    <span className="hidden sm:inline">Share</span>
                   </button>
                 </>
               )}
+              <button
+                type="button"
+                onClick={() => setShowRightDrawer(true)}
+                className="lg:hidden shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-[12px] font-medium text-slate-700 dark:text-slate-200"
+                aria-label="Open notebook sources"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sources</span>
+              </button>
             </div>
          </div>
          
@@ -491,8 +535,14 @@ export default function Notebooks() {
          )}
       </div>
       
-      {/* RIGHT SIDEBAR: RESOURCE PANEL */}
-      <div className="w-[320px] bg-white dark:bg-[#111113] border-l border-slate-200/80 dark:border-white/10 flex flex-col h-full flex-shrink-0 relative z-20 font-sans">
+      {/* RIGHT SIDEBAR: RESOURCE PANEL (drawer on mobile, fixed rail on lg+) */}
+      {showRightDrawer && (
+        <div onClick={() => setShowRightDrawer(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" aria-hidden="true" />
+      )}
+      <div className={cn(
+        "w-[320px] max-w-[88vw] bg-white dark:bg-[#111113] border-l border-slate-200/80 dark:border-white/10 flex flex-col h-full flex-shrink-0 z-40 font-sans transition-transform lg:relative lg:translate-x-0",
+        showRightDrawer ? "fixed right-0 top-0 bottom-0 translate-x-0" : "hidden lg:flex"
+      )}>
         
         {/* Render CitationViewerPanel absolute to right sidebar when active */}
         <AnimatePresence>
@@ -602,13 +652,55 @@ export default function Notebooks() {
         
         {/* Verification Engine Status */}
         <div className="p-3.5 border-t border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02]">
-           <div className="flex items-center gap-2 text-[11.5px] font-semibold text-emerald-600 dark:text-emerald-400 mb-1">
-             <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-             Hallucination Shield Active
+           <div className="flex items-center gap-2 text-[11.5px] font-semibold text-emerald-700 dark:text-[#c8e558] mb-1">
+             <div className="w-2 h-2 rounded-full bg-emerald-500" />
+             Source-Cited Answers
            </div>
-           <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">Responses are cross-verified against your uploaded sources and citations are provided automatically.</p>
+           <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">Responses pull from your uploaded sources and show citations. Always verify critical exam facts against official texts.</p>
         </div>
       </div>
+
+      {/* In-app Create Notebook Modal (replaces blocking window.prompt) */}
+      <AnimatePresence>
+        {showCreateModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Create notebook">
+            <motion.form
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              onSubmit={handleSubmitNewNotebook}
+              className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161618] p-6 shadow-xl space-y-4"
+            >
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">Create a new notebook</h3>
+              <input
+                type="text"
+                autoFocus
+                required
+                value={newNotebookTitle}
+                onChange={(e) => setNewNotebookTitle(e.target.value)}
+                placeholder="e.g. NEET Biology — Cell Division"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#202024] text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#8ba32b]/30"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!newNotebookTitle.trim() || creatingNotebook}
+                  className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-[#c8e558] text-white dark:text-slate-950 text-sm font-semibold disabled:opacity-40"
+                >
+                  {creatingNotebook ? 'Creating…' : 'Create'}
+                </button>
+              </div>
+            </motion.form>
+          </div>
+        )}
+      </AnimatePresence>
 
       <ExportDialog 
         isOpen={isExportModalOpen}

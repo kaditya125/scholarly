@@ -801,7 +801,7 @@ export default function Community() {
     <div className="h-full w-full flex flex-col min-h-0 bg-[#fafbfc] dark:bg-[#0b0b0c] font-sans">
       <div
         className={cn(
-          "shrink-0 items-center justify-between px-4 md:px-6 h-13 border-b border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#141416] transition-colors",
+          "shrink-0 items-center justify-between pl-14 pr-4 md:px-6 h-13 border-b border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#141416] transition-colors",
           tab === "chats" && hasActiveChat ? "hidden md:flex" : "flex"
         )}
       >

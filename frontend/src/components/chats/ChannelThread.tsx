@@ -73,7 +73,6 @@ export function ChannelThread({
   const [isCallModalOpen, setIsCallModalOpen] = useState(false);
 
   const memberCount = group?.members?.length || 1;
-  const onlineCount = Math.max(1, Math.min(memberCount, Math.floor(memberCount * 0.6) || 1));
 
   const resolveSender = (uid: string) => {
     const s = senders[uid];
@@ -183,12 +182,7 @@ export function ChannelThread({
                 </span>
               </div>
               <p className="text-[11px] sm:text-[11.5px] text-slate-500 dark:text-gray-400 truncate flex items-center gap-1.5 mt-0.5">
-                <span>{memberCount} Members</span>
-                <span>•</span>
-                <span className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{onlineCount} Online</span>
-                </span>
+                <span>{memberCount} {memberCount === 1 ? 'Member' : 'Members'}</span>
               </p>
             </div>
           </div>

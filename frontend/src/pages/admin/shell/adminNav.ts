@@ -80,6 +80,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { path: 'errors', label: 'Errors', title: 'Errors', icon: 'AlertTriangle' },
       { path: 'alerts', label: 'Alerts', title: 'Alert centre', icon: 'Bell' },
       { path: 'audit', label: 'Audit log', title: 'Admin audit log', icon: 'ScrollText', minRole: ['super_admin', 'admin'] },
+      { path: 'automations', label: 'Automations', title: 'Automation Studio', icon: 'Workflow', minRole: ['super_admin', 'admin'] },
+      { path: 'pipeline', label: 'Content Pipeline', title: 'Content Pipeline', icon: 'Layers', minRole: ['super_admin', 'admin', 'content_manager'] },
     ],
   },
   {

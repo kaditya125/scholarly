@@ -285,6 +285,9 @@ router.post('/admin/:examId/syllabi/diff', requireAuth, requireAdminRole, async 
     if (!baseSyllabus) {
       return res.status(404).json({ error: `Base syllabus '${baseSyllabusId}' not found` });
     }
+    if (baseSyllabus.examId && baseSyllabus.examId !== req.params.examId) {
+      return res.status(403).json({ error: `Base syllabus '${baseSyllabusId}' does not belong to exam '${req.params.examId}'` });
+    }
 
     const diffReport = syllabusDiffService.compare(baseSyllabus, targetSyllabus);
     res.json({ diff: diffReport });
@@ -307,6 +310,9 @@ router.post('/admin/:examId/syllabi/:syllabusId/index', requireAuth, requireAdmi
     const syllabus = await examRepository.getSyllabusById(req.params.syllabusId);
     if (!syllabus) {
       return res.status(404).json({ error: `Syllabus '${req.params.syllabusId}' not found` });
+    }
+    if (syllabus.examId && syllabus.examId !== req.params.examId) {
+      return res.status(403).json({ error: `Syllabus '${req.params.syllabusId}' does not belong to exam '${req.params.examId}'` });
     }
 
     const vectorCount = await syllabusIngestionService.indexSyllabusToVectorDb(syllabus, performedBy);
@@ -445,12 +451,18 @@ router.post('/admin/:examId/documents/archive-url', requireAuth, requireAdminRol
       return res.status(400).json({ error: 'sourceUrl, cycleId, and docType are required' });
     }
 
+    const exam = await examMasterService.getExam(req.params.examId);
+    if (!exam) {
+      return res.status(404).json({ error: `Exam '${req.params.examId}' not found` });
+    }
+
     const { examDocumentStorageService } = await import('../services/exam/examDocumentStorage.service');
     const archived = await examDocumentStorageService.archiveFromUrl({
       examId: req.params.examId,
       cycleId,
       docType,
       sourceUrl,
+      exam,
     });
 
     res.json({ archived });

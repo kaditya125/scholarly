@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import * as crypto from 'crypto';
 import { auth } from '../config/firebase';
 import { env } from '../config/env';
 import {
@@ -81,6 +82,42 @@ const tokenClaims = (req: Request): Record<string, any> =>
  */
 export const isAdmin = (req: Request): boolean => isAdminRole(tokenClaims(req).role);
 
+/** True strictly for `super_admin`. */
+export const isSuperAdmin = (req: Request): boolean => tokenClaims(req).role === 'super_admin';
+
+/** True strictly for `super_admin` or `admin` (excludes moderator/support/analytics_viewer/content_manager). */
+export const isElevatedAdmin = (req: Request): boolean => {
+  const role = tokenClaims(req).role;
+  return role === 'super_admin' || role === 'admin';
+};
+
+/** Gate a route strictly to `super_admin` or `admin` using the already-verified token from `requireAuth`. */
+export const requireElevatedAdmin = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.user?.uid) return res.status(401).json({ error: 'Unauthorized' });
+  if (!isElevatedAdmin(req)) {
+    return res.status(403).json({ error: 'Forbidden: requires elevated administrator privileges' });
+  }
+  next();
+};
+
+/** Gate internal content-pipeline endpoints to `super_admin`, `admin`, or `content_manager`. */
+export const requirePipelineAdmin = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.user?.uid) return res.status(401).json({ error: 'Unauthorized' });
+  const role = tokenClaims(req).role;
+  if (role !== 'super_admin' && role !== 'admin' && role !== 'content_manager') {
+    return res.status(403).json({ error: 'Forbidden: requires content pipeline administrator privileges' });
+  }
+  next();
+};
+
+/** Constant-time string comparison helper for secrets/tokens. */
+export const safeEqualSecret = (a: string, b: string): boolean => {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
 /**
  * True when the verified token carries the given product role.
  * MUST be used after `requireAuth`.
@@ -124,12 +161,12 @@ export const requireProductRole = (...roles: ProductRole[]) => {
 export const requireCronSecret = (req: Request, res: Response, next: NextFunction) => {
   const configured = env.CRON_SECRET;
   if (!configured) {
-    console.warn('[Security] CRON_SECRET is not configured — CRON endpoint is currently unauthenticated. Set CRON_SECRET in production.');
-    return next();
+    console.error('[Security] CRON_SECRET is not configured — rejecting CRON request (fail-closed).');
+    return res.status(503).json({ error: 'CRON endpoint disabled: secret not configured' });
   }
 
-  const provided = (req.headers['x-cron-secret'] as string) || req.headers.authorization?.split('Bearer ')[1];
-  if (provided !== configured) {
+  const provided = (req.headers['x-cron-secret'] as string) || req.headers.authorization?.split('Bearer ')[1] || '';
+  if (!provided || !safeEqualSecret(provided, configured)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   next();

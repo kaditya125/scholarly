@@ -65,7 +65,6 @@ const PAGES: { label: string; path: string; icon: LucideIcon; keywords: string }
   { label: 'Deep Research', path: '/research', icon: BrainCircuit, keywords: 'research report' },
   { label: 'Analytics', path: '/analytics', icon: BarChart2, keywords: 'progress stats performance' },
   { label: 'Podcasts', path: '/podcasts', icon: Headphones, keywords: 'audio listen' },
-  { label: 'Content Pipeline', path: '/pipeline', icon: Workflow, keywords: 'create generate' },
   { label: 'Community', path: '/community', icon: Users, keywords: 'forum social' },
   { label: 'Study Groups', path: '/groups', icon: Users, keywords: 'group friends' },
   { label: 'My Classes', path: '/my-classes', icon: GraduationCap, keywords: 'teacher class course' },

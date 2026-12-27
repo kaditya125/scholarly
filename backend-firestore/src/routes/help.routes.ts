@@ -56,7 +56,7 @@ router.post('/agent-chat', helpdeskLimiter, async (req: Request, res: Response) 
     const result = await helpService.handleSupportAgentReply({
       sessionId,
       message: message.trim(),
-      agentName: agentName || 'Sarah Chen',
+      agentName: 'Sadhya AI Guide',
       contextSummary: typeof contextSummary === 'string' ? contextSummary.slice(0, 500) : undefined,
       history: boundedHistory
     });

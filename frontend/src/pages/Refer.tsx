@@ -1,18 +1,9 @@
 import { useState } from 'react';
-import { Gift, Copy, Check, Loader2, Users } from 'lucide-react';
+import { Gift, Copy, Check, Loader2, Users, Share2, MessageCircle } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
 import { useMyReferrals } from '../hooks/api/useReferrals';
 import { cn } from '../lib/utils';
 import { Underline } from '../components/landing/Annotate';
-
-/**
- * /refer — Phase 3L. A referral grants nothing on the class/enrolment side (that's still only
- * invitation or purchase, per enrollment.service.ts) — it only ever extends both accounts' Pro
- * access, and only once someone actually signs up.
- *
- * The referral link carries the caller's own uid (`?ref=<uid>`), not a minted code — see
- * referral.controller.ts for why that's safe here.
- */
 
 function Card({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
@@ -36,6 +27,9 @@ export default function Refer() {
   const [copied, setCopied] = useState(false);
 
   const link = user?.uid ? `${window.location.origin}/signup?ref=${user.uid}` : '';
+  const rewardDays = data?.rewardRule?.referrerRewardDays ?? 7;
+  const shareText = `Join me on Sadhya for exam prep! Sign up with my link and we both get ${rewardDays} days of Sadhya Pro (free, non-renewing): ${link}`;
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
   const copy = async () => {
     if (!link) return;
@@ -44,12 +38,31 @@ export default function Refer() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const nativeShare = async () => {
+    if (!link) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'Join me on Sadhya', text: shareText, url: link });
+        return;
+      } catch {
+        // User cancelled or unsupported — fall back to copy
+      }
+    }
+    await copy();
+  };
+
+  const summary = (data as any)?.summary as { totalReferred?: number; daysEarned?: number; remainingProDays?: number } | undefined;
+  const totalReferred = summary?.totalReferred ?? data?.referrals.length ?? 0;
+  const daysEarned = summary?.daysEarned ?? (data?.referrals.reduce((s, r) => s + (r.referrerRewardDays || 0), 0) ?? 0);
+  const remainingProDays = summary?.remainingProDays ?? 0;
+
   return (
     <div className="max-w-[720px] mx-auto px-5 sm:px-6 py-8 space-y-6">
       <header>
+        <p className="font-hand text-lg text-[#6ca855] dark:text-[#c8e558]">Dost ko bulao, dono ko {rewardDays} din Pro!</p>
         <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.03em]">Invite <Underline>friends</Underline></h1>
         <p className="mt-1.5 text-[14px] text-slate-500 dark:text-gray-400">
-          Share your link. When someone signs up with it, you both get Pro access.
+          Share your personal link. When a friend verifies and completes signup, both accounts receive free, non-renewing Pro days.
         </p>
       </header>
 
@@ -82,24 +95,61 @@ export default function Refer() {
                     Referral rewards are paused right now
                   </p>
                 )}
-                <p className="text-[12.5px] text-slate-500 dark:text-gray-400">Applied the moment they finish signing up.</p>
+                <p className="text-[12.5px] text-slate-500 dark:text-gray-400">Free access — never auto-renews, no card required.</p>
               </div>
             </div>
 
-            <div className="mt-4 flex gap-2">
-              <input
-                readOnly
-                value={link}
-                onClick={(e) => e.currentTarget.select()}
-                className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-white/[0.04] text-[13.5px] font-mono truncate"
-              />
-              <button
-                onClick={copy}
-                className="shrink-0 inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[13.5px] font-semibold"
-              >
-                {copied ? <Check className="w-4 h-4" strokeWidth={2} aria-hidden /> : <Copy className="w-4 h-4" strokeWidth={2} aria-hidden />}
-                {copied ? 'Copied' : 'Copy'}
-              </button>
+            <div className="mt-4 space-y-2.5">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  readOnly
+                  value={link}
+                  onClick={(e) => e.currentTarget.select()}
+                  aria-label="Your personal referral link"
+                  className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-white/[0.04] text-[12.5px] font-mono overflow-x-auto"
+                />
+                <button
+                  onClick={copy}
+                  className="shrink-0 inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[13px] font-semibold cursor-pointer"
+                >
+                  {copied ? <Check className="w-4 h-4" strokeWidth={2} aria-hidden /> : <Copy className="w-4 h-4" strokeWidth={2} aria-hidden />}
+                  {copied ? 'Copied' : 'Copy link'}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-[#25D366]/15 text-[#128C7E] dark:text-[#66e595] border border-[#25D366]/30 text-[13px] font-semibold hover:bg-[#25D366]/20 transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4" aria-hidden />
+                  Share on WhatsApp
+                </a>
+                <button
+                  type="button"
+                  onClick={nativeShare}
+                  className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl border border-slate-200 dark:border-white/12 text-slate-700 dark:text-slate-200 text-[13px] font-medium hover:bg-slate-50 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" aria-hidden />
+                  Share
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-3 gap-2.5 pt-4 border-t border-slate-100 dark:border-white/[0.08]">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Friends joined</p>
+                <p className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">{totalReferred}</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Days earned</p>
+                <p className="text-lg font-bold text-[#5f7516] dark:text-[#c8e558] tabular-nums">{daysEarned}d</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Pro days left</p>
+                <p className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">{remainingProDays}d</p>
+              </div>
             </div>
           </Card>
 
@@ -114,20 +164,24 @@ export default function Refer() {
               </div>
             ) : (
               <Card>
-                {data.referrals.map((r) => (
-                  <div key={r.id} className="flex items-center gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.06] last:border-0">
-                    <span className="w-8 h-8 shrink-0 rounded-full bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-[11px] font-semibold text-slate-600 dark:text-gray-300">
-                      {r.referredUid.slice(0, 2).toUpperCase()}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-medium truncate" title={r.referredUid}>{r.referredUid.slice(0, 12)}…</p>
-                      <p className="text-[11.5px] text-slate-500 dark:text-gray-400">{formatDate(r.createdAt)}</p>
+                {data.referrals.map((r: any) => {
+                  const friendName: string = (r.referredName || '').trim() || 'Fellow Scholar';
+                  const initials = friendName.split(/\s+/).map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() || 'SS';
+                  return (
+                    <div key={r.id} className="flex items-center gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.06] last:border-0">
+                      <span className="w-8 h-8 shrink-0 rounded-full bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-[11px] font-semibold text-slate-600 dark:text-gray-300">
+                        {initials}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-medium truncate">{friendName}</p>
+                        <p className="text-[11.5px] text-slate-500 dark:text-gray-400">{formatDate(r.createdAt)}</p>
+                      </div>
+                      <span className="text-[12.5px] font-semibold text-[#5f7516] dark:text-[#c8e558] shrink-0">
+                        +{r.referrerRewardDays}d Pro
+                      </span>
                     </div>
-                    <span className="text-[12.5px] font-semibold text-[#5f7516] dark:text-[#c8e558] shrink-0">
-                      +{r.referrerRewardDays}d
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </Card>
             )}
           </section>

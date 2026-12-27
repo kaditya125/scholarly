@@ -5,25 +5,57 @@ import { logger } from '../utils/logger';
 import { studentDigitalTwinService } from './studentDigitalTwin.service';
 import { StudentDigitalTwin } from '../types/studentDigitalTwin.types';
 
+export type PublicAdaptiveQuestion = Omit<AdaptiveQuestion, 'correctAnswer' | 'explanation'>;
+
+function stripAnswerKeys(questions: AdaptiveQuestion[]): PublicAdaptiveQuestion[] {
+  return (questions || []).map(({ correctAnswer: _c, explanation: _e, ...safe }) => safe);
+}
+
+export function computePreparationLevel(accuracyPct: number | null): 'Foundation' | 'Intermediate' | 'Advanced Mastery' | null {
+  if (typeof accuracyPct !== 'number' || !Number.isFinite(accuracyPct)) return null;
+  if (accuracyPct >= 75) return 'Advanced Mastery';
+  if (accuracyPct >= 45) return 'Intermediate';
+  return 'Foundation';
+}
+
 export class BaselineAssessmentService {
   /**
    * Starts or resumes a baseline assessment for a student.
+   * Never overwrites a completed/submitted session and never exposes answer keys before submission.
    */
   async startOrResumeAssessment(userId: string): Promise<{
     sessionState: any;
-    currentBatch: AdaptiveQuestion[];
+    currentBatch: PublicAdaptiveQuestion[];
     isComplete: boolean;
+    alreadySubmitted?: boolean;
   }> {
     const docRef = db.collection('users').doc(userId).collection('assessments').doc('baselineSession');
     const docSnap = await docRef.get();
 
     if (docSnap.exists) {
       const data = docSnap.data();
+      if (data && (data.isSubmitted || data.submissionState === 'COMPLETED')) {
+        return {
+          sessionState: {
+            ...data,
+            questions: stripAnswerKeys(data.questions || []),
+            currentBatch: [],
+          },
+          currentBatch: [],
+          isComplete: true,
+          alreadySubmitted: true,
+        };
+      }
       if (data && !data.isSubmitted && data.questions && data.questions.length > 0) {
         return {
-          sessionState: data,
-          currentBatch: data.currentBatch || data.questions,
+          sessionState: {
+            ...data,
+            questions: stripAnswerKeys(data.questions || []),
+            currentBatch: stripAnswerKeys(data.currentBatch || data.questions || []),
+          },
+          currentBatch: stripAnswerKeys(data.currentBatch || data.questions || []),
           isComplete: !!data.isComplete,
+          alreadySubmitted: false,
         };
       }
     }
@@ -43,7 +75,16 @@ export class BaselineAssessmentService {
     };
 
     await docRef.set(sessionState);
-    return { sessionState, currentBatch: questions, isComplete };
+    return {
+      sessionState: {
+        ...sessionState,
+        questions: stripAnswerKeys(questions),
+        currentBatch: stripAnswerKeys(questions),
+      },
+      currentBatch: stripAnswerKeys(questions),
+      isComplete,
+      alreadySubmitted: false,
+    };
   }
 
   /**
@@ -56,28 +97,50 @@ export class BaselineAssessmentService {
   }
 
   /**
-   * Evaluates responses from current batch and fetches next dynamic CAT batch.
+   * Evaluates responses from current batch SERVER-SIDE and fetches next dynamic CAT batch.
+   * Client-supplied `isCorrect` is ignored. Answer keys are stripped from the response.
    */
   async getNextBatch(
     userId: string,
     batchIndex: number,
     responses: any[]
-  ): Promise<{ questions: AdaptiveQuestion[]; isComplete: boolean }> {
+  ): Promise<{ questions: PublicAdaptiveQuestion[]; isComplete: boolean }> {
     const docRef = db.collection('users').doc(userId).collection('assessments').doc('baselineSession');
-    
-    // Save current responses
-    await docRef.set({ responses, batchIndex }, { merge: true });
+    const docSnap = await docRef.get();
+    const docData = docSnap.exists ? docSnap.data() : null;
+    if (docData && (docData.isSubmitted || docData.submissionState === 'COMPLETED')) {
+      return { questions: [], isComplete: true };
+    }
+
+    const existingQuestions: AdaptiveQuestion[] = docData?.questions || [];
+    const byId = new Map(existingQuestions.map((q) => [q.id, q]));
+
+    // Server-authoritative adaptivity: recompute correctness against persisted questions.
+    const verifiedResponses = (Array.isArray(responses) ? responses : []).map((r: any) => {
+      const q = byId.get(r?.questionId);
+      const selected = typeof r?.selectedOption === 'string' ? r.selectedOption.trim() : '';
+      const serverCorrect = q ? Boolean(selected && selected === q.correctAnswer) : false;
+      return {
+        questionId: r?.questionId,
+        selectedOption: r?.selectedOption ?? null,
+        skipped: Boolean(r?.skipped || !selected),
+        timeTakenSeconds: typeof r?.timeTakenSeconds === 'number' ? r.timeTakenSeconds : 0,
+        confidence: r?.confidence ?? null,
+        isCorrect: serverCorrect,
+      };
+    });
+
+    // Save server-verified responses
+    await docRef.set({ responses: verifiedResponses, batchIndex }, { merge: true });
 
     // Fetch next adaptive question batch
     const { questions, isComplete } = await adaptiveCatService.generateAdaptiveBatch(
       userId,
       batchIndex + 1,
-      responses
+      verifiedResponses
     );
 
-    const docSnap = await docRef.get();
-    const existing = docSnap.exists ? docSnap.data()?.questions || [] : [];
-    const updatedQuestions = [...existing, ...questions];
+    const updatedQuestions = [...existingQuestions, ...questions];
 
     await docRef.set(
       {
@@ -90,7 +153,7 @@ export class BaselineAssessmentService {
       { merge: true }
     );
 
-    return { questions, isComplete };
+    return { questions: stripAnswerKeys(questions), isComplete };
   }
 
 
@@ -325,6 +388,109 @@ export class BaselineAssessmentService {
         && sessionQuestions.every((q: any) => q?.identityStatus === 'CANONICAL'),
     };
 
+    // Compute deterministic subject-wise breakdown, weak/strong topics, and preparation level
+    // strictly from server-graded verdicts (independent of LLM digital twin generation).
+    const subjectAgg = new Map<string, { subject: string; total: number; attempted: number; correct: number }>();
+    const topicAgg = new Map<string, { subject: string; topic: string; attempted: number; correct: number }>();
+    for (const g of summary.graded as any[]) {
+      const subj = String(g.subject || 'General').trim();
+      const top = String(g.topic || subj).trim();
+      const sEntry = subjectAgg.get(subj) || { subject: subj, total: 0, attempted: 0, correct: 0 };
+      sEntry.total += 1;
+      if (g.graded && !g.skipped) {
+        sEntry.attempted += 1;
+        if (g.correct) sEntry.correct += 1;
+      }
+      subjectAgg.set(subj, sEntry);
+
+      if (g.graded && !g.skipped) {
+        const tKey = `${subj}::${top}`;
+        const tEntry = topicAgg.get(tKey) || { subject: subj, topic: top, attempted: 0, correct: 0 };
+        tEntry.attempted += 1;
+        if (g.correct) tEntry.correct += 1;
+        topicAgg.set(tKey, tEntry);
+      }
+    }
+
+    const subjectBreakdown = Array.from(subjectAgg.values()).map((s) => ({
+      subject: s.subject,
+      total: s.total,
+      attempted: s.attempted,
+      correct: s.correct,
+      accuracyPct: s.attempted > 0 ? Math.round((s.correct / s.attempted) * 100) : null,
+    }));
+
+    const topicRows = Array.from(topicAgg.values()).map((t) => ({
+      subject: t.subject,
+      topic: t.topic,
+      attempted: t.attempted,
+      correct: t.correct,
+      accuracyPct: t.attempted > 0 ? Math.round((t.correct / t.attempted) * 100) : 0,
+    }));
+
+    const weakTopicDetails = topicRows
+      .filter((t) => t.accuracyPct < 60)
+      .sort((a, b) => a.accuracyPct - b.accuracyPct)
+      .slice(0, 8);
+    const strongTopics = topicRows
+      .filter((t) => t.accuracyPct >= 75)
+      .map((t) => t.topic)
+      .slice(0, 8);
+    const weakTopics = weakTopicDetails.map((t) => t.topic);
+    const preparationLevel = computePreparationLevel(accuracyPct);
+    const completedAt = Date.now();
+
+    // Persist baseline summary into canonical student profile + user_stats so Dashboard,
+    // OnboardingChecklist, Focus Areas, Chat, Planner, and Passport all stay synchronized.
+    const profileRef = db.collection('users').doc(userId).collection('profile').doc('onboarding');
+    const existingProfileSnap = await profileRef.get().catch(() => null);
+    const existingWeakAreas: string[] = Array.isArray(existingProfileSnap?.data()?.weakAreas)
+      ? existingProfileSnap!.data()!.weakAreas
+      : [];
+    const mergedWeakAreas = Array.from(new Set([...weakTopics, ...existingWeakAreas])).slice(0, 12);
+
+    await Promise.all([
+      profileRef.set(
+        {
+          isComplete: true,
+          ...(preparationLevel ? { preparationLevel } : {}),
+          weakAreas: mergedWeakAreas,
+          baselineCompleted: true,
+          baselineCompletedAt: completedAt,
+          baselineSummary: {
+            attemptId: claim.attemptId,
+            totalQuestions,
+            attempted: summary.attempted,
+            skipped: summary.skipped,
+            ungradable: summary.ungradable,
+            correctCount,
+            accuracyPct,
+            preparationLevel,
+            subjectBreakdown,
+            strongTopics,
+            weakTopics,
+            weakTopicDetails,
+            completedAt,
+          },
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      ),
+      db.collection('user_stats').doc(userId).set(
+        {
+          baselineCompleted: true,
+          baselineCompletedAt: completedAt,
+          baselineAccuracyPct: accuracyPct,
+          baselinePreparationLevel: preparationLevel,
+          weakTopics,
+          weakTopicDetails,
+          strongTopics,
+          updatedAt: completedAt,
+        },
+        { merge: true }
+      ),
+    ]);
+
     // Personalization artifact, downstream of the measured result and non-blocking.
     let digitalTwin: StudentDigitalTwin;
     try {
@@ -336,9 +502,34 @@ export class BaselineAssessmentService {
       throw err;
     }
 
-    await docRef.set({ readinessScore: digitalTwin.overallReadinessScore }, { merge: true });
+    await docRef.set(
+      {
+        readinessScore: digitalTwin.overallReadinessScore,
+        preparationLevel,
+        subjectBreakdown,
+        strongTopics,
+        weakTopics,
+      },
+      { merge: true }
+    );
 
-    return { digitalTwin };
+    return {
+      digitalTwin,
+      baselineSummary: {
+        totalQuestions,
+        attempted: summary.attempted,
+        skipped: summary.skipped,
+        correctCount,
+        accuracyPct,
+        preparationLevel,
+        subjectBreakdown,
+        strongTopics,
+        weakTopics,
+        weakTopicDetails,
+        completedAt,
+      },
+      gradedQuestions: summary.graded,
+    } as { digitalTwin: StudentDigitalTwin; baselineSummary: any; gradedQuestions: any[] };
   }
 }
 

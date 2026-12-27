@@ -68,7 +68,7 @@ describe('Phase 0 — controllers derive identity from the token, not the payloa
 
   it('analytics.controller scopes costs by verified role, not by query string', () => {
     const live = stripComments(fs.readFileSync(path.join(CONTROLLERS, 'analytics.controller.ts'), 'utf8'));
-    expect(live).toMatch(/isAdmin\(req\)/);
+    expect(live).toMatch(/isElevatedAdmin\(req\)/);
     expect(live).toMatch(/req\.user!?\.uid/);
     // The bare "trust the query string" form must be gone.
     expect(live).not.toMatch(/const\s+userId\s*=\s*req\.query\.userId\s+as\s+string;/);

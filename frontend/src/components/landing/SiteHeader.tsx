@@ -334,9 +334,15 @@ export default function SiteHeader() {
                     {l.label}
                   </Link>
                 ))}
-                <Link to="/signin" className="block py-2.5 text-[15px] font-medium text-slate-800 dark:text-gray-100 sm:hidden">
-                  Sign in
-                </Link>
+                {!user ? (
+                  <Link to="/signin" className="block py-2.5 text-[15px] font-medium text-slate-800 dark:text-gray-100 sm:hidden">
+                    Sign in
+                  </Link>
+                ) : (
+                  <Link to={role === 'teacher' ? '/teach' : '/dashboard'} className="block py-2.5 text-[15px] font-semibold text-[#5f7516] dark:text-[#c8e558] sm:hidden">
+                    {role === 'teacher' ? 'Teacher Dashboard' : 'Dashboard'}
+                  </Link>
+                )}
               </div>
             </div>
           </motion.div>

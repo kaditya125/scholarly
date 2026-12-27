@@ -56,7 +56,7 @@ export async function askHelpQuery(
 export async function sendSupportAgentMessage(
   sessionId: string,
   message: string,
-  agentName: string = 'Sarah Chen',
+  agentName: string = 'Sadhya AI Guide',
   contextSummary?: string,
   history?: { role: string; content: string }[]
 ): Promise<{ reply: string }> {
