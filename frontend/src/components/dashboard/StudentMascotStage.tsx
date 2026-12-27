@@ -9,13 +9,14 @@ export type CompanionId = 'male' | 'female';
 
 // ?v= makes returning browsers fetch a replaced model instead of a cached one; bump it with the files.
 export const COMPANION_MODELS: Record<CompanionId, string> = {
-  male: '/models/sadhya-male-companion.glb?v=6',
-  female: '/models/sadhya-female-companion.glb?v=6',
+  male: '/models/sadhya-male-companion.glb?v=7',
+  female: '/models/sadhya-female-companion.glb?v=7',
 };
 
 export type MascotActionName =
   | 'Idle_Breathing'
   | 'Walk_In'
+  | 'Walk_In_Right'
   | 'Wave_Greeting'
   | 'Smile'
   | 'Blink'
@@ -42,6 +43,8 @@ export type MascotActionName =
   | 'Dizzy'
   | 'Fall_And_Rise';
 
+export type EntranceClip = 'Walk_In' | 'Walk_In_Right';
+
 export interface StudentMascotHandle {
   playGreeting: () => void;
   playIdle: () => void;
@@ -55,8 +58,11 @@ export interface StudentMascotHandle {
   /**
    * Waves goodbye, walks off to the right and fades out. `onLeaving` runs at the first step, when the
    * other companion can set off; `onGone` once this one has left. Waits for a fall or an entrance to end.
+   * `hurry` skips the goodbye, and fades out at once when there is no time to finish a walk or fall.
    */
-  playWalkAway: (onGone?: () => void, onLeaving?: () => void) => void;
+  playWalkAway: (onGone?: () => void, onLeaving?: () => void, opts?: { hurry?: boolean }) => void;
+  /** Starts afresh in a new place: strolls in from the left, or from beyond the right edge. */
+  enter: (clip: EntranceClip) => void;
   /** Turns eyes, then head, then shoulders to a point on screen; null looks back at the student. */
   lookAt: (point: { x: number; y: number } | null) => void;
   playHoverAck: () => void;
@@ -72,11 +78,14 @@ export const preloadCompanion = (id: CompanionId) => useGLTF.preload(COMPANION_M
 
 const RESTING: MascotActionName[] = ['Idle_Breathing', 'Look_Around', 'Blink', 'Smile'];
 /** The body travels in these: cutting in would drag the planted feet across the floor. */
-const TRAVELLING: MascotActionName[] = ['Walk_In', 'Walk_Away', 'Fall_And_Rise', 'Stumble'];
+const TRAVELLING: MascotActionName[] = ['Walk_In', 'Walk_In_Right', 'Walk_Away', 'Fall_And_Rise', 'Stumble'];
 /** Seconds into the walk clips; the first step of Walk_Away is at 1.4 s. */
 const FADE_IN = [0.15, 1.0] as const;
 const LEAVING_AT = 1.5;
 const FADE_OUT = [1.65, 3.0] as const;
+/** Where Walk_Away has said goodbye and turns to go. */
+const AFTER_GOODBYE = 1.2;
+const VANISH_SEC = 0.3;
 
 /** Critically damped spring: starts and stops gently and never overshoots. */
 type Spring = { x: number; v: number };
@@ -103,7 +112,7 @@ interface SceneProps extends MascotTouchHandlers {
   isDarkMode: boolean;
   isCompact: boolean;
   controllerRef: React.MutableRefObject<StudentMascotHandle | null>;
-  initialClip: 'Walk_In' | 'Wave_Greeting' | 'Idle_Breathing';
+  initialClip: EntranceClip | 'Wave_Greeting' | 'Idle_Breathing';
   onReady?: () => void;
   onActionChange?: (clip: MascotActionName) => void;
   /** Loaded and waiting out of sight until the other companion sets off. */
@@ -129,7 +138,7 @@ function StudentRigActor({
   shadowRef: React.RefObject<THREE.Mesh | null>;
   modelUrl: string;
   controllerRef: React.MutableRefObject<StudentMascotHandle | null>;
-  initialClip: 'Walk_In' | 'Wave_Greeting' | 'Idle_Breathing';
+  initialClip: EntranceClip | 'Wave_Greeting' | 'Idle_Breathing';
   onReady?: () => void;
   onActionChange?: (clip: MascotActionName) => void;
 }) {
@@ -145,6 +154,9 @@ function StudentRigActor({
   const onLeavingRef = useRef<(() => void) | null>(null);
   /** Asked to leave while falling or walking in: goes as soon as it stands. */
   const leaveNextRef = useRef(false);
+  /** Seconds left of a quick fade when there is no time to walk off. */
+  const vanishRef = useRef<number | null>(null);
+  const waveOnArrivalRef = useRef(true);
   const heldRef = useRef(held);
   heldRef.current = held;
   const idleTimerRef = useRef<number | null>(null);
@@ -319,7 +331,13 @@ function StudentRigActor({
         playClip('Walk_Away', false, 0.3);
         return;
       }
-      if (finishedName === 'Walk_In' && actionsRef.current.Wave_Greeting) {
+      if (finishedName === 'Walk_In_Right' && !waveOnArrivalRef.current) {
+        // Already said hello down here once
+        playClip(queueRef.current.length ? queueRef.current.shift()!.clip : 'Smile', false, 0.3);
+        return;
+      }
+      if ((finishedName === 'Walk_In' || finishedName === 'Walk_In_Right') && actionsRef.current.Wave_Greeting) {
+        if (finishedName === 'Walk_In_Right') waveOnArrivalRef.current = false;
         // Arrived: say hello before anything that was waiting
         playingHintRef.current = false;
         playClip('Wave_Greeting', false, 0.3);
@@ -348,6 +366,8 @@ function StudentRigActor({
           // ignore storage quota/privacy restrictions
         }
         playClip('Walk_In', false, 0.1);
+      } else if (initialClip === 'Walk_In_Right' && map.Walk_In_Right) {
+        playClip('Walk_In_Right', false, 0.1);
       } else if (initialClip === 'Wave_Greeting' && map.Wave_Greeting) {
         playClip('Wave_Greeting', false, 0.15);
       } else {
@@ -376,7 +396,7 @@ function StudentRigActor({
   const tripWalk = () => {
     const clip = currentClipRef.current;
     const action = clip ? actionsRef.current[clip] : undefined;
-    if ((clip !== 'Walk_In' && clip !== 'Walk_Away') || !action || !bones.root || !actionsRef.current.Trip) return false;
+    if ((clip !== 'Walk_In' && clip !== 'Walk_In_Right' && clip !== 'Walk_Away') || !action || !bones.root || !actionsRef.current.Trip) return false;
     if (trippedRef.current || walkRef.current) return false;
     trippedRef.current = true;
     walkRef.current = {
@@ -492,7 +512,7 @@ function StudentRigActor({
     playPoint: (dir) => gesture(dir === 'left' ? 'Point_Left' : 'Point_Right', 0.24),
     playThinking: () => gesture('Thinking', 0.26),
     playCelebrate: () => gesture('Celebrate', 0.22),
-    playWalkAway: (onGone, onLeaving) => {
+    playWalkAway: (onGone, onLeaving, opts) => {
       if (!actionsRef.current.Walk_Away) {
         onLeaving?.();
         onGone?.();
@@ -501,8 +521,28 @@ function StudentRigActor({
       onGoneRef.current = onGone ?? null;
       onLeavingRef.current = onLeaving ?? null;
       queueRef.current = [];
-      if (isTravelling()) leaveNextRef.current = true;
-      else playClip('Walk_Away', false, 0.28);
+      if (isTravelling()) {
+        if (opts?.hurry) vanishRef.current = VANISH_SEC;
+        else leaveNextRef.current = true;
+        return;
+      }
+      playClip('Walk_Away', false, 0.28);
+      if (opts?.hurry) actionsRef.current.Walk_Away!.time = AFTER_GOODBYE;
+    },
+    enter: (clip) => {
+      if (!actionsRef.current[clip]) return;
+      // Nothing to blend from: it was somewhere else a moment ago
+      mixerRef.current?.stopAllAction();
+      currentClipRef.current = null;
+      walkRef.current = null;
+      trippedRef.current = false;
+      leaveNextRef.current = false;
+      vanishRef.current = null;
+      onGoneRef.current = null;
+      onLeavingRef.current = null;
+      spinRef.current = { yaw: 0, velocity: 0, dragging: false };
+      gl.domElement.style.opacity = '0';
+      playClip(clip, false, 0.1);
     },
     lookAt: (point) => {
       lookPointRef.current = point;
@@ -523,7 +563,7 @@ function StudentRigActor({
       if (hint) queueRef.current = queueRef.current.filter((q) => !q.hint);
       const busyWithReaction = hint && cur !== null && !RESTING.includes(cur) && !playingHintRef.current;
       // A pointer hint is about right now; it would make no sense after a fall
-      if (hint && isTravelling() && cur !== 'Walk_In') return;
+      if (hint && isTravelling() && cur !== 'Walk_In' && cur !== 'Walk_In_Right') return;
       if (isTravelling() || busyWithReaction || (opts?.afterCurrent && cur && cur !== 'Idle_Breathing')) {
         queueRef.current.push(...items.filter((i) => !queueRef.current.some((q) => q.clip === i.clip)));
         return;
@@ -557,7 +597,7 @@ function StudentRigActor({
       }
     }
     const cur = currentClipRef.current;
-    if (!walk && cur !== 'Walk_In' && cur !== 'Walk_Away') trippedRef.current = false;
+    if (!walk && cur !== 'Walk_In' && cur !== 'Walk_In_Right' && cur !== 'Walk_Away') trippedRef.current = false;
 
     // Keep turning after a drag, then settle facing the student
     const spin = spinRef.current;
@@ -613,9 +653,10 @@ function StudentRigActor({
     // Fade with the walk itself, so opacity and steps can never drift apart
     const walkName = walk?.clip ?? cur;
     let opacity = heldRef.current ? 0 : 1;
-    if (walkName === 'Walk_In' || walkName === 'Walk_Away') {
+    if (walkName === 'Walk_In' || walkName === 'Walk_In_Right' || walkName === 'Walk_Away') {
       const time = walk && walk.holdUntil === Infinity ? walk.time : actionsRef.current[walkName]?.time ?? 0;
-      if (walkName === 'Walk_In') opacity *= THREE.MathUtils.smoothstep(time, FADE_IN[0], FADE_IN[1]);
+      if (walkName === 'Walk_In_Right') opacity *= THREE.MathUtils.smoothstep(time, 0.1, 0.5); // still off screen
+      else if (walkName === 'Walk_In') opacity *= THREE.MathUtils.smoothstep(time, FADE_IN[0], FADE_IN[1]);
       else {
         opacity *= 1 - THREE.MathUtils.smoothstep(time, FADE_OUT[0], FADE_OUT[1]);
         if (time >= LEAVING_AT && onLeavingRef.current) {
@@ -623,6 +664,15 @@ function StudentRigActor({
           onLeavingRef.current = null;
           onLeaving();
         }
+      }
+    }
+    if (vanishRef.current !== null) {
+      vanishRef.current -= dt;
+      opacity *= Math.max(0, vanishRef.current / VANISH_SEC);
+      if (vanishRef.current <= 0 && onGoneRef.current) {
+        const onGone = onGoneRef.current;
+        onGoneRef.current = null;
+        onGone();
       }
     }
     gl.domElement.style.opacity = opacity.toFixed(3);

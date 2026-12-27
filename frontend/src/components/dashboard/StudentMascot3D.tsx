@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { CompanionId, MascotActionName, MascotTouchHandlers, StudentMascotHandle } from './StudentMascotStage';
+import type { CompanionId, EntranceClip, MascotActionName, MascotTouchHandlers, StudentMascotHandle } from './StudentMascotStage';
 
 const LazyMascotStage = React.lazy(() => import('./StudentMascotStage'));
 
@@ -56,6 +56,8 @@ export interface StudentMascot3DProps extends MascotTouchHandlers {
   /** Controlled companion ('male' | 'female'). Falls back to persisted user preference. */
   companion?: CompanionId;
   onCompanionChange?: (companion: CompanionId) => void;
+  /** Standing in the corner of the screen, which it enters from the right. */
+  inCorner?: boolean;
   /** Show compact Male/Female companion toggle pill beneath the mascot. */
   showSwitcher?: boolean;
   /** Called once the 3D companion is on screen and can react (never in the static fallback). */
@@ -76,6 +78,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       companion: controlledCompanion,
       onCompanionChange,
       showSwitcher = true,
+      inCorner = false,
       onReady,
       onTouch,
       onSpin,
@@ -202,6 +205,23 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [controlledCompanion]);
 
+    /** Turns up in a new place. A change of companion still under way is over by then. */
+    const enter = (clip: EntranceClip) => {
+      const running = switchRef.current;
+      if (running) {
+        window.clearTimeout(running.timer);
+        switchRef.current = null;
+        handlesRef.current.delete(running.key - 1);
+        setActors((list) => list.filter((a) => a.key === running.key).map((a) => ({ ...a, held: false })));
+        if (wantedRef.current !== current.companion) {
+          setActors([{ key: running.key + 1, companion: wantedRef.current, held: false }]);
+          onCompanionChange?.(wantedRef.current);
+          return;
+        }
+      }
+      innerRef.current?.enter(clip);
+    };
+
     /** The other model starts loading as soon as the pointer nears the switch. */
     const preloadOther = () => {
       import('./StudentMascotStage')
@@ -219,7 +239,14 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       playPoint: (dir) => innerRef.current?.playPoint(dir),
       playThinking: () => innerRef.current?.playThinking(),
       playCelebrate: () => innerRef.current?.playCelebrate(),
-      playWalkAway: (onGone, onLeaving) => innerRef.current?.playWalkAway(onGone, onLeaving),
+      playWalkAway: (onGone, onLeaving, opts) => {
+        // Not loaded, or the still picture: nobody has to walk
+        if (!innerRef.current) {
+          onLeaving?.();
+          onGone?.();
+        } else innerRef.current.playWalkAway(onGone, onLeaving, opts);
+      },
+      enter,
       lookAt: (point) => innerRef.current?.lookAt(point),
       playHoverAck: () => innerRef.current?.playHoverAck(),
       playReaction: (clips, opts) => innerRef.current?.playReaction(clips, opts),
@@ -233,7 +260,8 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       innerRef.current?.playHoverAck();
     };
 
-    const initialClipOf = (actor: Actor) => (actor.key === 0 ? initialClipRef.current : forceInitialClip ?? 'Walk_In');
+    const initialClipOf = (actor: Actor) => 
+      inCorner ? 'Walk_In_Right' : actor.key === 0 ? initialClipRef.current : forceInitialClip ?? 'Walk_In';
 
     const fallbackNode = (
       <img

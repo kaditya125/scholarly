@@ -119,7 +119,7 @@ export default function StudentDashboard() {
   const mascotSlotRef = useRef<HTMLDivElement | null>(null);
   const lastThinkRef = useRef(0);
   const companion = useCompanion(user?.uid, mascotRef, mascotSlotRef);
-  const dock = useDockedCompanion(mascotSlotRef);
+  const dock = useDockedCompanion(mascotSlotRef, mascotRef);
   const lastExplainRef = useRef(0);
   const lastEmptyAskRef = useRef(0);
 
@@ -280,6 +280,7 @@ export default function StudentDashboard() {
                 onTouch={companion.onTouch}
                 onSpin={companion.onSpin}
                 showSwitcher={!dock.isDocked}
+                inCorner={dock.isDocked}
                 className={dock.isDocked ? "w-[132px] h-[158px]" : "w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]"}
               />
               {dock.isDocked && (
