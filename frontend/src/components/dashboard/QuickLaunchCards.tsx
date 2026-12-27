@@ -94,6 +94,7 @@ function InteractiveQuickCard({
     <motion.button
       type="button"
       onClick={onOpen}
+      data-guide={card.path}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       animate={{ rotateX: tilt.rx, rotateY: tilt.ry }}

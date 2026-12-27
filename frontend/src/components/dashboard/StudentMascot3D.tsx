@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { CompanionId, MascotActionName, StudentMascotHandle } from './StudentMascotStage';
+import type { CompanionId, MascotActionName, MascotTouchHandlers, StudentMascotHandle } from './StudentMascotStage';
 
 const LazyMascotStage = React.lazy(() => import('./StudentMascotStage'));
 
@@ -41,7 +41,7 @@ class MascotErrorBoundary extends React.Component<
   }
 }
 
-export interface StudentMascot3DProps {
+export interface StudentMascot3DProps extends MascotTouchHandlers {
   isDarkMode: boolean;
   fallbackSrc: string;
   fallbackAlt: string;
@@ -70,6 +70,8 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       onCompanionChange,
       showSwitcher = true,
       onReady,
+      onTouch,
+      onSpin,
       onActionChange,
       forceInitialClip,
     },
@@ -152,7 +154,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       }
       import('./StudentMascotStage').then((m) => m.preloadCompanion(next)).catch(() => {});
       // The timer covers a render loop that stalls (tab hidden, lost WebGL context)
-      leaveTimerRef.current = window.setTimeout(finishSwitch, 7000);
+      leaveTimerRef.current = window.setTimeout(finishSwitch, 10000);
       innerRef.current.playWalkAway(finishSwitch);
     };
 
@@ -229,7 +231,6 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
             <Suspense fallback={null}>
               <div
                 className={`w-full h-full transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
-                onClick={() => innerRef.current?.playReaction(['Laugh'])}
               >
                 <LazyMascotStage
                   companion={activeCompanion}
@@ -243,6 +244,8 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
                     onReady?.();
                   }}
                   onActionChange={onActionChange}
+                  onTouch={onTouch}
+                  onSpin={onSpin}
                 />
               </div>
             </Suspense>

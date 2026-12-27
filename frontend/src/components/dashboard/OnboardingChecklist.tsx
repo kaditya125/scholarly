@@ -235,6 +235,7 @@ export function OnboardingChecklist({ onStepHint }: OnboardingChecklistProps = {
               >
                 <Link
                   to={step.path}
+                  data-guide={`step-${step.id}`}
                   onMouseEnter={(e) => onStepHint?.({ id: step.id, done, card: e.currentTarget })}
                   onFocus={(e) => onStepHint?.({ id: step.id, done, card: e.currentTarget })}
                   className={cn(

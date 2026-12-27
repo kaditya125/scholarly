@@ -245,7 +245,7 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
   }, [location.pathname, isAnyMoreItemActive, isRail]);
 
   useEffect(() => {
-    if (isMobileMenuOpen) window.dispatchEvent(new Event(NAV_OPENED_EVENT));
+    if (isMobileMenuOpen) window.dispatchEvent(new CustomEvent(NAV_OPENED_EVENT, { detail: { drawer: true } }));
   }, [isMobileMenuOpen]);
 
   // Listen to open-mobile-sidebar event dispatched from embedded page header bars
@@ -417,6 +417,7 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
             title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!isCollapsed}
+            data-guide="menu"
           >
             {isCollapsed ? <PanelLeft className="w-[14px] h-[14px]" strokeWidth={1.75} /> : <PanelLeftClose className="w-[16px] h-[16px]" strokeWidth={1.75} />}
           </button>
@@ -996,6 +997,7 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
             // shadows and labelled buttons made the header the loudest thing on screen.
             <div className="flex items-center gap-1.5 shrink-0 pl-2 md:pl-6">
               <div
+                data-guide="search"
                 className="hidden lg:flex w-[260px] items-center bg-white dark:bg-white/[0.04] rounded-lg px-3 h-[34px] border border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.14] transition-colors cursor-pointer mr-1"
                 onClick={() => setIsCommandPaletteOpen(true)}
               >
@@ -1027,7 +1029,9 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
               </button>
 
               {/* Notifications */}
-              <NotificationsMenu />
+              <div data-guide="notifications">
+                <NotificationsMenu />
+              </div>
               
               
               {/* Interactive Profile Dropdown Popover */}
