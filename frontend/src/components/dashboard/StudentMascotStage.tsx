@@ -6,9 +6,10 @@ import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.j
 
 export type CompanionId = 'male' | 'female';
 
+// ?v= makes returning browsers fetch a replaced model instead of a cached one; bump it with the files.
 export const COMPANION_MODELS: Record<CompanionId, string> = {
-  male: '/models/sadhya-male-companion.glb',
-  female: '/models/sadhya-female-companion.glb',
+  male: '/models/sadhya-male-companion.glb?v=3',
+  female: '/models/sadhya-female-companion.glb?v=3',
 };
 
 export type MascotActionName =
