@@ -28,6 +28,7 @@ import {
   Bug,
   Sparkles,
   Bot,
+  Brain,
   BrainCircuit,
   MessageCircle,
   BookOpen,
@@ -117,7 +118,9 @@ const MORE_NAV = [
     group: "Study",
     items: [
       { label: "Notebooks",       path: "/notebooks",  icon: BookOpen },
+      { label: "Flashcards",      path: "/flashcards", icon: Brain },
       { label: "Study Plan",      path: "/planner",    icon: Calendar },
+      { label: "Analytics",       path: "/analytics",  icon: BarChart2 },
       { label: "My Doubts",       path: "/doubts",     icon: HelpCircle },
       { label: "Explore",         path: "/explore",    icon: Compass },
     ],
@@ -125,8 +128,8 @@ const MORE_NAV = [
   {
     group: "Create",
     items: [
-      { label: "Content Pipeline",path: "/pipeline",   icon: Workflow },
       { label: "Podcasts",        path: "/podcasts",   icon: Headphones },
+      { label: "Study Passport",  path: "/passport",   icon: Sparkles },
     ],
   },
   {
@@ -338,12 +341,20 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
       case '/workspace': return 'AI Workspace';
       case '/documents': return 'Documents';
       case '/notebooks': return 'Notebooks';
-      case '/pipeline': return 'Content Pipeline';
       case '/doubts': return 'My Doubts';
       case '/settings': return 'Settings';
       case '/groups': return 'Study Groups';
       case '/explore': return 'Explore';
-      default: return 'Application';
+      case '/analytics': return 'Analytics';
+      case '/passport': return 'Student Passport';
+      case '/notifications': return 'Notifications';
+      case '/profile': return 'Profile';
+      case '/coverage': return 'Syllabus Coverage';
+      case '/plan': return "Today's Plan";
+      case '/support': return 'Help & Support';
+      case '/refer': return 'Invite Friends';
+      case '/my-classes': return 'My Classes';
+      default: return 'Sadhya';
     }
   };
 
@@ -834,10 +845,6 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
         </div>
 
         <div className={cn("pb-safe pt-2 shrink-0 border-t border-slate-200 dark:border-white/5 transition-colors", isRail ? "px-1 pt-1.5 pb-2 flex flex-col items-center" : "px-3 pb-4")}>
-          <Link to="#" onClick={() => setIsMobileMenuOpen(false)} className={cn("flex items-center transition-colors duration-200 font-medium text-[13.5px] text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-gray-200 hover:bg-slate-100 dark:hover:bg-[#1a1a1a] cursor-pointer", isRail ? "justify-center w-8 h-8 mx-auto rounded-lg" : "gap-3 px-3 py-2 rounded-lg mb-0.5")} title={isRail ? "Changelog" : undefined}>
-            <Package className={cn("shrink-0", isRail ? "w-4 h-4" : "w-[18px] h-[18px]")} strokeWidth={1.6} />
-            {!isRail && <span className="truncate flex-1">Changelog</span>}
-          </Link>
           <button onClick={() => { setIsFeedbackModalOpen(true); setIsMobileMenuOpen(false); }} className={cn("flex items-center transition-colors duration-200 font-medium text-[13.5px] text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-gray-200 hover:bg-slate-100 dark:hover:bg-[#1a1a1a] cursor-pointer", isRail ? "justify-center w-8 h-8 mx-auto rounded-lg" : "gap-3 px-3 py-2 rounded-lg mb-2")} title={isRail ? "Share Feedback" : undefined}>
             <MessageSquareShare className={cn("shrink-0", isRail ? "w-4 h-4" : "w-[18px] h-[18px]")} strokeWidth={1.6} />
             {!isRail && <span className="truncate flex-1">Share Feedback</span>}
@@ -1031,13 +1038,13 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
           "flex-1 overflow-x-hidden w-full bg-slate-50 dark:bg-[#131314] relative transition-colors duration-300",
           location.pathname.startsWith('/chat') ? "overflow-y-hidden" : "overflow-y-auto"
         )}>
-           <AnimatePresence mode="popLayout">
+           <AnimatePresence mode="wait">
              <motion.div
                key={location.pathname}
-               initial={{ opacity: 0, y: 10 }}
-               animate={{ opacity: 1, y: 0 }}
-               exit={{ opacity: 0, y: -10 }}
-               transition={{ duration: 0.25 }}
+               initial={{ opacity: 0 }}
+               animate={{ opacity: 1 }}
+               exit={{ opacity: 0 }}
+               transition={{ duration: 0.14 }}
                className={cn(
                  "min-h-full w-full",
                  location.pathname.startsWith('/podcasts') ||

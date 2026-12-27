@@ -5,6 +5,7 @@ import { CheckCircle2, Mail, ArrowRight, Bot, Target, CalendarCheck, Printer, Sp
 import { api } from "../lib/api/client";
 import { useAuth } from "../lib/AuthContext";
 import { notifyEntitlementChanged } from "../hooks/usePlan";
+import { SITE } from "../lib/siteConfig";
 
 const NEXT_STEPS = [
   "Start an interactive session with your AI tutor",
@@ -102,7 +103,7 @@ export default function PaymentSuccess() {
         </div>
         <div class="sep"></div>
         <div class="bc">${barsHtml}</div>
-        <div class="cap">SADHYA TECHNOLOGIES · ${esc(name.toUpperCase())}</div>
+        <div class="cap">${esc(SITE.legalEntity.toUpperCase())} · ${esc(name.toUpperCase())}</div>
       </div>
       <script>window.onload=function(){window.print();}</script>
       </body></html>`);
@@ -141,7 +142,7 @@ export default function PaymentSuccess() {
           </div>
           <h2 className="text-[16px] font-bold text-slate-900 dark:text-white mb-1">Check your inbox</h2>
           <p className="text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            Your official tax receipt and Pro getting-started guide have been dispatched to{" "}
+            Your official payment receipt and Pro getting-started guide have been dispatched to{" "}
             <span className="font-bold text-slate-800 dark:text-slate-200">{user?.email || "your registered email"}</span>.
           </p>
           {/* Print receipt option */}

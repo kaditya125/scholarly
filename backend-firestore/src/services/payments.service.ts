@@ -31,7 +31,7 @@ const fail = (code: string, message: string): never => {
 
 export interface PlanDef { id: string; name: string; monthlyINR: number; yearlyINR?: number; }
 
-const PLANS: Record<string, PlanDef> = {
+export const PLANS: Record<string, PlanDef> = {
   pro: { id: 'pro', name: 'Sadhya Pro (Launch Offer)', monthlyINR: 199, yearlyINR: 1788 },
 };
 
@@ -602,6 +602,7 @@ export class PaymentsService {
 
       tx.set(userRef, {
         plan: 'pro',
+        isPro: true,
         proSince: u?.proSince ?? now,
         subscription: {
           status: 'active',
@@ -725,23 +726,33 @@ export class PaymentsService {
       // `orderType` distinguishes a class purchase (Phase 3I) from a subscription order — without
       // it, a class-purchase row would fall through to `planName || 'Sadhya Pro'` below and
       // render as a fake subscription line item in Settings' billing history and invoice.
-      return rows.map((r) =>
-        r.orderType === 'class_purchase'
-          ? {
-              orderId: r.orderId, orderType: 'class_purchase', planId: null,
-              planName: r.className || 'Class purchase', billing: null,
-              amountRupees: r.amountRupees ?? null, currency: r.currency || 'INR',
-              status: r.status || 'created', method: r.method || null,
-              paymentId: r.paymentId || null, createdAt: r.createdAt || null, paidAt: r.paidAt || null,
-            }
-          : {
-              orderId: r.orderId, orderType: 'subscription', planId: r.planId,
-              planName: r.planName || 'Sadhya Pro', billing: r.billing || 'monthly',
-              amountRupees: r.amountRupees ?? null, currency: r.currency || 'INR',
-              status: r.status || 'created', method: r.method || null,
-              paymentId: r.paymentId || null, createdAt: r.createdAt || null, paidAt: r.paidAt || null,
-            },
-      );
+      return rows.map((r) => {
+        if (r.orderType === 'class_purchase') {
+          return {
+            orderId: r.orderId, orderType: 'class_purchase', planId: null,
+            planName: r.className || 'Class purchase', billing: null,
+            amountRupees: r.amountRupees ?? null, currency: r.currency || 'INR',
+            status: r.status || 'created', method: r.method || null,
+            paymentId: r.paymentId || null, createdAt: r.createdAt || null, paidAt: r.paidAt || null,
+          };
+        }
+        if (r.orderType === 'generic') {
+          return {
+            orderId: r.orderId, orderType: 'generic', planId: null,
+            planName: r.planName || 'Payment', billing: null,
+            amountRupees: r.amountRupees ?? null, currency: r.currency || 'INR',
+            status: r.status || 'created', method: r.method || null,
+            paymentId: r.paymentId || null, createdAt: r.createdAt || null, paidAt: r.paidAt || null,
+          };
+        }
+        return {
+          orderId: r.orderId, orderType: 'subscription', planId: r.planId,
+          planName: r.planName || 'Sadhya Pro', billing: r.billing || 'monthly',
+          amountRupees: r.amountRupees ?? null, currency: r.currency || 'INR',
+          status: r.status || 'created', method: r.method || null,
+          paymentId: r.paymentId || null, createdAt: r.createdAt || null, paidAt: r.paidAt || null,
+        };
+      });
     } catch (e) {
       console.error('[payments] getHistory failed:', (e as Error).message);
       return [];
@@ -864,7 +875,10 @@ export class PaymentsService {
               { merge: true },
             );
 
-            if (userId && orderData.orderType !== 'class_purchase') {
+            const isSubscriptionOrder =
+              orderData.orderType === 'subscription' ||
+              (!orderData.orderType && Boolean(orderData.planId));
+            if (userId && isSubscriptionOrder) {
               tx.set(
                 db.collection('users').doc(userId),
                 {
@@ -958,8 +972,11 @@ export class PaymentsService {
       fail('MISSING_PAYMENT_ID', 'Payment reference ID is missing for this transaction.');
     }
 
-    const amountRupees = Number(orderData.amountRupees || 199);
-    const amountPaise = amountRupees * 100;
+    const amountRupees = Number(orderData.amountRupees);
+    if (!Number.isFinite(amountRupees) || amountRupees <= 0) {
+      fail('MISSING_ORDER_AMOUNT', 'Recorded payment amount is missing; please contact support@sadhya.app.');
+    }
+    const amountPaise = Math.round(amountRupees * 100);
 
     let rzpRefund: any;
     try {
@@ -995,8 +1012,11 @@ export class PaymentsService {
         { merge: true },
       );
 
-      // If this was a subscription order, reset user plan to free
-      if (orderData.orderType !== 'class_purchase') {
+      // Only downgrade plan to free for genuine subscription orders (never class_purchase or generic).
+      const isSubscriptionOrder =
+        orderData.orderType === 'subscription' ||
+        (!orderData.orderType && Boolean(orderData.planId));
+      if (isSubscriptionOrder) {
         tx.set(
           userRef,
           {

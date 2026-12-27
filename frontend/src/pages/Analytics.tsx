@@ -46,27 +46,35 @@ export default function Analytics() {
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  const targetExam = profile?.targetExam || "SSC CGL";
-  /*
-   * The name comes from the Firebase Auth user, NOT the learning profile.
-   *
-   * This read `profile?.name`, but LearningProfile has no `name` and the backend cannot ever
-   * give it one: userProfile.controller sanitises every patch against a fixed whitelist
-   * (STRING_FIELDS / STRING_ARRAY_FIELDS / preparationLevel) and `name` is in none of them.
-   * So the expression was always undefined and every student on this page was greeted as
-   * "Scholar" — the fallback was doing all the work. TypeScript had been flagging it.
-   */
+  const targetExam = profile?.targetExam || profile?.goal || "Your Exam";
   const studentName = user?.displayName || "Scholar";
 
-  // Compute Authentic Overall Readiness & Grade
-  const rawReadiness = stats?.examReadiness ?? digitalTwin?.overallReadinessScore ?? stats?.averageAccuracy ?? 76;
-  const readiness = Number.isFinite(rawReadiness) && rawReadiness > 0 ? Number(rawReadiness) : 76;
-  const accuracy = Number.isFinite(stats?.averageAccuracy) ? Number(stats?.averageAccuracy) : 78.4;
-  const testsCount = stats?.totalTestsAttempted ?? 12;
-  const completionPct = stats?.completionPercentage ?? 64;
+  // Authentic metrics only — never fall back to invented readiness (76 -> Grade A), accuracy (78.4),
+  // test counts (12), completion (64), fake heatmaps, fake SSC topics, or fake progression curves.
+  const numericExamReadiness = typeof stats?.examReadiness === "number" ? stats.examReadiness : null;
+  const numericBaseline = typeof (stats as any)?.baselineAccuracyPct === "number"
+    ? (stats as any).baselineAccuracyPct
+    : typeof (profile as any)?.baselineSummary?.accuracyPct === "number"
+      ? (profile as any).baselineSummary.accuracyPct
+      : null;
+  const numericAvgAcc = typeof stats?.averageAccuracy === "number" && stats.averageAccuracy > 0
+    ? stats.averageAccuracy
+    : null;
+  const rawReadiness =
+    (typeof digitalTwin?.overallReadinessScore === "number" && digitalTwin.overallReadinessScore > 0
+      ? digitalTwin.overallReadinessScore
+      : null) ??
+    (numericExamReadiness !== null && numericExamReadiness > 0 ? numericExamReadiness : null) ??
+    (numericBaseline !== null && numericBaseline > 0 ? numericBaseline : null) ??
+    numericAvgAcc;
+  const hasReadiness = rawReadiness !== null;
+  const readiness = hasReadiness ? Math.round(Number(rawReadiness)) : 0;
+  const accuracy = numericAvgAcc !== null ? Number(numericAvgAcc) : (numericBaseline !== null ? Number(numericBaseline) : 0);
+  const testsCount = typeof stats?.totalTestsAttempted === "number" ? stats.totalTestsAttempted : 0;
+  const completionPct = typeof stats?.completionPercentage === "number" ? stats.completionPercentage : 0;
 
-  // Grade Computation (A+, A, B, C, D)
   const getGrade = (score: number) => {
+    if (!hasReadiness) return "—";
     if (score >= 90) return "A+";
     if (score >= 75) return "A";
     if (score >= 60) return "B";
@@ -75,88 +83,66 @@ export default function Analytics() {
   };
   const currentGrade = getGrade(readiness);
 
-  // Projected Score Improvement (Safe Number Check to avoid NaN)
   const rawGain = Number.isFinite(digitalTwin?.predictions?.expectedBoardScore)
     ? Math.round(Number(digitalTwin?.predictions?.expectedBoardScore) * 0.45)
-    : Math.round(readiness * 0.5);
-  const projectedBoost = `+${Math.max(12, Number(rawGain) || 38)} Marks`;
+    : null;
+  const projectedBoost = rawGain !== null && rawGain > 0 ? `+${rawGain} Marks` : "—";
 
-  // Real or Calibrated Activity Heatmap / Frequency Bars (28 days)
+  // Authentic activity heatmap (empty when user has no logged activity yet)
   const heatmapData = stats?.activityHeatmap && stats.activityHeatmap.length > 0
     ? stats.activityHeatmap.slice(-28)
     : [];
 
-  const frequencyHeights = heatmapData.length >= 10
-    ? heatmapData.map((d) => Math.max(15, Math.min(100, (d.count || 1) * 20)))
-    : [
-        25, 40, 65, 50, 85, 70, 95, 80, 45, 65,
-        90, 100, 75, 55, 85, 95, 70, 50, 80, 90,
-        60, 40, 65, 45, 75, 55, 35, 25
-      ];
+  const frequencyHeights = heatmapData.length > 0
+    ? heatmapData.map((d) => Math.max(8, Math.min(100, (d.count || 0) * 20)))
+    : [];
 
-  // Syllabus Breakdown by Urgency / Mastery
-  const rawWeak = stats?.weakTopics || ["Quantitative: Time & Work", "History: Modern India", "Reasoning: Puzzles", "English: Cloze Test"];
-  const rawStrong = stats?.strongTopics || ["Quantitative: Simplification", "Reasoning: Analogies", "English: Error Spotting", "Polity: Fundamental Rights"];
-  
-  const criticalCount = Math.max(2, rawWeak.length);
-  const highPriorityCount = Math.max(4, Math.round(rawWeak.length * 1.5));
-  const inProgressCount = Math.max(8, Math.round(testsCount * 1.8));
-  const masteredCount = Math.max(6, rawStrong.length * 2);
+  // Authentic syllabus breakdown strictly from measured weak/strong topics
+  const rawWeak: string[] = Array.isArray(stats?.weakTopics) && stats.weakTopics.length > 0
+    ? stats.weakTopics
+    : Array.isArray(profile?.weakAreas)
+      ? profile!.weakAreas
+      : [];
+  const rawStrong: string[] = Array.isArray(stats?.strongTopics) ? stats.strongTopics : [];
 
-  // Real Progression Line Chart Data
-  const progressionData = (stats?.performanceHistory && stats.performanceHistory.length >= 3)
+  const criticalCount = rawWeak.length;
+  const highPriorityCount = (Array.isArray((stats as any)?.weakTopicDetails) ? (stats as any).weakTopicDetails.length : 0);
+  const inProgressCount = testsCount;
+  const masteredCount = rawStrong.length;
+
+  // Real progression line chart strictly from recorded performanceHistory
+  const progressionData = (stats?.performanceHistory && stats.performanceHistory.length > 0)
     ? stats.performanceHistory.map((item, idx) => ({
         name: item.topic?.slice(0, 8) || `T${idx + 1}`,
         accuracy: item.score,
-        errorRate: Math.max(5, 100 - item.score),
+        errorRate: Math.max(0, 100 - item.score),
       }))
-    : [
-        { name: "W1", accuracy: 52, errorRate: 48 },
-        { name: "W2", accuracy: 64, errorRate: 36 },
-        { name: "W3", accuracy: 59, errorRate: 41 },
-        { name: "W4", accuracy: 72, errorRate: 28 },
-        { name: "W5", accuracy: 68, errorRate: 32 },
-        { name: "W6", accuracy: 79, errorRate: 21 },
-        { name: "W7", accuracy: 75, errorRate: 25 },
-        { name: "W8", accuracy: 84, errorRate: 16 },
-        { name: "W9", accuracy: 88, errorRate: 12 }
-      ];
+    : [];
 
-  // Real Priority Topics Table
-  const priorityTopics = [
-    {
-      severity: "Critical",
-      name: rawWeak[0] || "Quantitative: Percentage & Profit Loss",
-      subject: "Quantitative Aptitude",
-      time: "Recent Attempt",
-      score: "42%",
-      riskScore: "8.4"
-    },
-    {
-      severity: "Critical",
-      name: rawWeak[1] || "General Awareness: Modern Indian History",
-      subject: "General Knowledge",
-      time: "Yesterday",
-      score: "48%",
-      riskScore: "8.0"
-    },
-    {
-      severity: "High",
-      name: rawWeak[2] || "Reasoning: Syllogisms & Seating Arrangements",
-      subject: "Logical Reasoning",
-      time: "2 days ago",
-      score: "61%",
-      riskScore: "6.8"
-    },
-    {
-      severity: "High",
-      name: rawWeak[3] || "English: Reading Comprehension & Vocab",
-      subject: "English Language",
-      time: "3 days ago",
-      score: "65%",
-      riskScore: "5.9"
-    }
-  ];
+  // Real priority topics strictly from weakTopicDetails or measured weakTopics
+  const weakDetails: any[] = Array.isArray((stats as any)?.weakTopicDetails)
+    ? (stats as any).weakTopicDetails
+    : Array.isArray((profile as any)?.baselineSummary?.weakTopicDetails)
+      ? (profile as any).baselineSummary.weakTopicDetails
+      : [];
+
+  const priorityTopics = weakDetails.length > 0
+    ? weakDetails.slice(0, 8).map((w) => ({
+        severity: Number(w.accuracyPct) < 50 ? "Critical" : "High",
+        name: String(w.topic || "Topic"),
+        subject: String(w.subject || targetExam),
+        time: `${w.attempted ?? 0} Qs attempted`,
+        score: `${Math.round(Number(w.accuracyPct) || 0)}%`,
+        riskScore: w.attempted ? `${Math.max(1, Math.min(10, (100 - Number(w.accuracyPct || 0)) / 10)).toFixed(1)}` : "—",
+      }))
+    : rawWeak.slice(0, 8).map((name) => ({
+        severity: "Focus",
+        name,
+        subject: targetExam,
+        time: "Baseline / Profile",
+        score: "—",
+        riskScore: "—",
+      }));
 
   const filteredTopics = priorityTopics.filter((t) =>
     searchQuery === "" ||

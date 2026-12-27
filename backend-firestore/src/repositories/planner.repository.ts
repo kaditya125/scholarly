@@ -18,10 +18,11 @@ export class PlannerRepository {
     return snapshot.docs[0].data() as StudyGoal;
   }
 
-  async upsertTimetable(userId: string, timetable: Omit<Timetable, 'id'>): Promise<Timetable> {
+  async upsertTimetable(userId: string, timetable: Omit<Timetable, 'id'>, merge = true): Promise<Timetable> {
     const docRef = this.timetablesCollection.doc(userId); // 1:1 mapping for simplicity
     const newTimetable = { id: userId, ...timetable };
-    await docRef.set(newTimetable, { merge: true });
+    // Full replace when regenerating so stale date keys from a previous exam/plan are wiped.
+    await docRef.set(newTimetable, merge ? { merge: true } : {});
     return newTimetable;
   }
 

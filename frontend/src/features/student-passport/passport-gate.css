@@ -391,7 +391,7 @@
 }
 
 .sp-stamp-pop {
-  opacity: 0;
+  opacity: 1;
   animation: sp-stamp-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
@@ -407,8 +407,17 @@
 }
 
 .sp-ink-rise {
-  opacity: 0;
+  opacity: 1;
   animation: sp-ink-rise 0.46s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-stamp-pop,
+  .sp-ink-rise {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Layered deckled ivory paper stack peeking subtly on left/right edges of open book */

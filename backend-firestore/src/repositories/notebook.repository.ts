@@ -48,14 +48,29 @@ export class NotebookRepository {
     if (!notebook) throw new Error('Notebook not found or unauthorized');
     
     // Only owner or editor can update
-    if (notebook.owner !== userId && notebook.userId !== userId && !notebook.editors?.includes(userId)) {
+    const isOwner = notebook.owner === userId || notebook.userId === userId;
+    if (!isOwner && !notebook.editors?.includes(userId)) {
       throw new Error('Unauthorized to edit');
     }
 
-    await this.collection.doc(id).update({
-      ...updates,
-      updatedAt: Date.now()
-    });
+    // Explicit allowlist prevents mass-assignment ownership takeover or stats tampering.
+    const allowedKeys: Array<keyof Notebook> = [
+      'title',
+      'color',
+      'isPinned',
+      'isFavorite',
+      'isArchived',
+      'lastOpenedAt',
+      'learningGoals',
+    ];
+    const safeUpdates: Record<string, unknown> = { updatedAt: Date.now() };
+    for (const key of allowedKeys) {
+      if (Object.prototype.hasOwnProperty.call(updates, key) && (updates as any)[key] !== undefined) {
+        safeUpdates[key] = (updates as any)[key];
+      }
+    }
+
+    await this.collection.doc(id).update(safeUpdates);
   }
 
   async deleteNotebook(id: string): Promise<void> {

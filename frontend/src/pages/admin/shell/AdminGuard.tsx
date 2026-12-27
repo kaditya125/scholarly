@@ -23,9 +23,15 @@
 import { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../../lib/AuthContext';
-import { canEnterAdminArea } from './adminRoles';
+import { AdminRole, canEnterAdminArea, isAdminRole } from './adminRoles';
 
-export function AdminGuard({ children }: { children: ReactNode }) {
+export function AdminGuard({
+  children,
+  allowedRoles,
+}: {
+  children: ReactNode;
+  allowedRoles?: readonly AdminRole[];
+}) {
   const { user, loading, adminRole, claimsLoading } = useAuth();
   const location = useLocation();
 
@@ -54,7 +60,11 @@ export function AdminGuard({ children }: { children: ReactNode }) {
    * to conceal from someone already holding a valid session, and the admin URL is not
    * the secret; the role is (§30: no security through obscurity).
    */
-  if (!canEnterAdminArea(adminRole)) {
+  const allowed = allowedRoles
+    ? isAdminRole(adminRole) && allowedRoles.includes(adminRole)
+    : canEnterAdminArea(adminRole);
+
+  if (!allowed) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#f4f7fc] dark:bg-[#131314] px-6">
         <div className="max-w-sm text-center">

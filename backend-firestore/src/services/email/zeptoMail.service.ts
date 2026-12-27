@@ -931,11 +931,11 @@ https://sadhya.app
             </tr>
             <tr>
               <td style="padding-bottom: 6px; font-weight: 600;">• Debit / Credit Card:</td>
-              <td style="padding-bottom: 6px;"><strong>3 to 5 working days</strong> (reflects on your bank card statement).</td>
+              <td style="padding-bottom: 6px;"><strong>5 to 7 working days</strong> (reflects on your bank card statement).</td>
             </tr>
             <tr>
               <td style="font-weight: 600;">• Net Banking / Others:</td>
-              <td><strong>5 to 7 working days</strong> as per standard RBI banking clearing cycles.</td>
+              <td><strong>3 to 5 working days</strong> as per standard RBI banking clearing cycles.</td>
             </tr>
           </table>
           <div style="margin-top: 10px; font-size: 12px; color: #64748b; border-top: 1px dashed #cbd5e1; padding-top: 8px;">

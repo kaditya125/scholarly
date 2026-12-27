@@ -126,8 +126,12 @@ export const baselineAssessmentApi = {
     sessionState: any;
     currentBatch: AdaptiveQuestion[];
     isComplete: boolean;
+    alreadySubmitted?: boolean;
   }> {
     const { data } = await api.get(`/baseline-assessment/start/${userId}`);
+    if (data?.alreadySubmitted || data?.sessionState?.isSubmitted || data?.sessionState?.submissionState === 'COMPLETED') {
+      return data;
+    }
     if (!data?.currentBatch?.length) {
       throw new Error('Could not start your assessment. Please try again in a moment.');
     }

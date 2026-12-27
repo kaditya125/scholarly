@@ -7,6 +7,8 @@ const controller = new PaymentsController();
 
 // Public: whether payments are enabled + the publishable key id.
 router.get('/config', controller.getConfig);
+// Public: canonical plans, prices, backend-enforced quotas, and refund window.
+router.get('/plans', controller.getPlans);
 
 // Razorpay server-to-server webhook — NO auth (verified via signature over the raw body).
 router.post('/webhook', controller.webhook);

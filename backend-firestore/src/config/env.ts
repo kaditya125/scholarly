@@ -116,6 +116,7 @@ const envSchema = z.object({
   // https://<subdomain>.app.100ms.live/meeting/<room-code>. Required for a room-code join link
   // to resolve to anything; see HundredMsProvider.ts#buildJoinUrl.
   HMS_SUBDOMAIN: z.string().optional(),
+  HMS_WEBHOOK_SECRET: z.string().optional(),
   
   // Video and Veo Models
   GROK_VERTEX_PROJECT: z.string().optional(),

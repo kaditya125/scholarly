@@ -94,7 +94,7 @@ describe('a generation failure is an error, never static questions', () => {
   it('retries before giving up, and gives up rather than substituting', async () => {
     mockShouldThrow = true;
     await expect(adaptiveCatService.generateAdaptiveBatch('u1', 0, [])).rejects.toThrow();
-    expect(generateCalls).toBe(3);   // MAX_GENERATION_ATTEMPTS
+    expect(generateCalls).toBe(2);   // MAX_GENERATION_ATTEMPTS
   });
 
   it('carries a 503 so the student is told to retry, not shown a bug', async () => {

@@ -203,9 +203,10 @@ describe('Adversarial Production Certification Tests', () => {
     // Save active workflow to store
     await automationExecutionRepository.saveWorkflow(testWorkflow);
 
-    // Simulate 5 identical quiz completed events for attempt "attempt_999"
+    // Simulate 5 identical quiz completed events for attempt "attempt_999" in the workflow's org
     const duplicateEvent = {
       userId: 'student_1',
+      organizationId: testWorkflow.organizationId,
       attemptId: 'attempt_999',
       score: 30,
       totalQuestions: 10

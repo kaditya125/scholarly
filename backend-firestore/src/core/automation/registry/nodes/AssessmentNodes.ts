@@ -61,6 +61,28 @@ export const GeneratePracticeQuizNode: WorkflowNodeHandler = {
     const syllabusNodeId = config.syllabusNodeId || ctx.examContext?.syllabusNodeId;
     const requestedTopic = config.topic || (syllabusNodeId ? undefined : 'General Practice');
 
+    // Dry-run simulation must never trigger live LLM generation or read target weak areas.
+    // Emit a single deterministic placeholder question so downstream nodes (e.g. ASSIGN_QUIZ)
+    // can validate graph wiring without exposing PII or spending tokens.
+    if (ctx.isSimulation) {
+      return {
+        questionCount: 1,
+        topic: requestedTopic || 'Simulation Dry-Run',
+        syllabusNodeId,
+        questions: [
+          {
+            id: 'sim_q_1',
+            text: '[SIMULATION] Dry-run placeholder question (no student data read, no LLM called).',
+            options: ['Option A', 'Option B', 'Option C', 'Option D'],
+            correctAnswerIndex: 0,
+            explanation: '[SIMULATION] Dry-run placeholder.',
+            syllabusNodeId,
+            identityStatus: 'UNANCHORED',
+          },
+        ],
+      };
+    }
+
     const result = await quizGeneratorService.generateWeakAreaQuiz(studentId, {
       topic: requestedTopic,
       count: config.questionCount ?? 5,

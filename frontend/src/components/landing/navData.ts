@@ -27,19 +27,19 @@ export const PRODUCT_GROUPS: NavGroup[] = [
     icon: MessagesSquare,
     links: [
       { label: 'AI Tutor', href: '/chat', desc: 'Cited answers with a visible reasoning trace' },
-      { label: 'Live Voice Chat', href: '/chat?mode=voice', desc: 'Real-time spoken AI tutor with instant voice responses' },
-      { label: 'Teacher Classrooms', href: '/my-classes', desc: 'Join free & paid classes by verified educators' },
+      { label: 'Live Voice Chat', href: '/chat?mode=voice', desc: 'Real-time spoken AI tutor with voice responses' },
+      { label: 'Teacher Classrooms', href: '/for-teachers', desc: 'Classroom workspace currently being prepared' },
       { label: 'Scan & Solve', href: '/chat', desc: 'Photograph a question, solve it step by step' },
-      { label: 'Notebooks & Notes', href: '/notebooks', desc: 'Upload your PDFs or unlock teacher notes' },
+      { label: 'Notebooks & Notes', href: '/notebooks', desc: 'Upload PDFs and build your own study workspace' },
     ],
   },
   {
     title: 'Practice & Assess',
     icon: ClipboardCheck,
     links: [
-      { label: 'Mock Tests', href: '/tests', desc: 'Full-length papers on the real pattern' },
-      { label: 'Baseline Assessment', href: '/baseline-assessment', desc: 'Adaptive placement in fewer questions' },
-      { label: 'Teacher Assignments', href: '/my-classes', desc: 'Solve homework sets with automated grading' },
+      { label: 'Mock Tests', href: '/tests', desc: 'Topic drills and exam-pattern practice papers' },
+      { label: 'Baseline Assessment', href: '/baseline-assessment', desc: 'Adaptive placement check to spot weak areas' },
+      { label: 'Study Plan', href: '/planner', desc: 'Exam-specific schedule built around weak topics' },
       { label: 'Analytics', href: '/analytics', desc: 'Where you gain and lose marks' },
     ],
   },
@@ -48,9 +48,9 @@ export const PRODUCT_GROUPS: NavGroup[] = [
     icon: Headphones,
     links: [
       { label: 'Podcast Studio', href: '/podcasts', desc: 'Turn any topic into a two-voice explainer' },
-      { label: 'Video Lessons & Lectures', href: '/video-lesson', desc: 'Generated lessons & class video archives' },
+      { label: 'Video Lessons', href: '/video-lesson', desc: 'Generated concept walkthroughs' },
       { label: 'Research', href: '/research', desc: 'Deep dives with sources attached' },
-      { label: 'Exclusive Resources', href: '/documents', desc: 'Teacher study guides, question banks & vault' },
+      { label: 'NCERT & PYQ Library', href: '/documents', desc: 'Browse indexed NCERT chapters and PYQ papers' },
     ],
   },
   {
@@ -60,7 +60,7 @@ export const PRODUCT_GROUPS: NavGroup[] = [
       { label: 'Discussions', href: '/discussions', desc: 'Ask peers, answer others' },
       { label: 'Study Groups', href: '/groups', desc: 'Prepare alongside people on your exam' },
       { label: 'Leaderboard', href: '/leaderboard', desc: 'See where you stand' },
-      { label: 'Help & Live Support', href: '/help', desc: '24/7 AI guide & real helpdesk agent support' },
+      { label: 'Help & Support', href: '/help', desc: 'FAQs, AI guide and email support' },
       { label: 'Teach on Sadhya', href: '/for-teachers', desc: 'For teachers and institutions' },
     ],
   },
@@ -69,50 +69,49 @@ export const PRODUCT_GROUPS: NavGroup[] = [
 /** Dedicated Teacher Product Taxonomy — dynamically shown when browsing /for-teachers */
 export const TEACHER_PRODUCT_GROUPS: NavGroup[] = [
   {
-    title: 'Teaching & Live Classes',
+    title: 'Teaching Workspace',
     icon: Presentation,
     links: [
-      { label: 'Classroom Hub', href: '/teach/classes', desc: 'Manage student cohorts, attendance & invites' },
-      { label: 'Live Video Sessions', href: '/for-teachers', desc: 'Host real-time lectures with screen sharing' },
-      { label: 'Doubts & Homework', href: '/doubts', desc: 'Review and resolve student question queues' },
-      { label: 'Lecture Recordings', href: '/video-lesson', desc: 'Automated video archive for your students' },
+      { label: 'Classroom Hub', href: '/teach/classes', desc: 'Draft classes and manage cohorts (approval-gated)' },
+      { label: 'Live Classes Status', href: '/for-teachers', desc: 'See what is live today vs being built' },
+      { label: 'Doubts', href: '/doubts', desc: 'Track study questions and follow-ups' },
+      { label: 'Video Lessons', href: '/video-lesson', desc: 'Draft visual concept explainers' },
     ],
   },
   {
-    title: 'AI Content Studio',
+    title: 'AI Teaching Tools',
     icon: Sparkles,
     links: [
-      { label: 'Content Pipeline', href: '/content-pipeline', desc: 'Instant slides, worksheets & revision notes' },
-      { label: 'Automation Studio', href: '/admin/automations', desc: 'Build closed-loop remedial DAG workflows' },
-      { label: 'Test & Quiz Builder', href: '/tests', desc: 'Create custom exams with automated grading' },
-      { label: 'Class Podcasts', href: '/podcasts', desc: 'Generate 2-voice audio review explainers' },
-      { label: 'Curriculum Documents', href: '/documents', desc: 'Index and share verified study materials' },
+      { label: 'AI Assistant', href: '/teach/chat', desc: 'Draft lesson outlines and practice prompts' },
+      { label: 'Test Builder', href: '/teach/tests', desc: 'Create practice quizzes and papers' },
+      { label: 'Podcasts', href: '/teach/podcasts', desc: 'Generate 2-voice audio review explainers' },
+      { label: 'Curriculum Library', href: '/documents', desc: 'Browse indexed NCERT chapters and PYQs' },
     ],
   },
   {
-    title: 'Analytics & Grading',
+    title: 'Progress & Reports',
     icon: TrendingUp,
     links: [
-      { label: 'Student Analytics', href: '/analytics', desc: 'Track where cohorts gain and lose marks' },
-      { label: 'Baseline Placement', href: '/baseline-assessment', desc: 'Diagnose student baseline proficiency' },
-      { label: 'Class Leaderboard', href: '/leaderboard', desc: 'Gamify class progress with peer rankings' },
-      { label: 'Assessment Reports', href: '/assessment-report', desc: 'Export student performance summaries' },
+      { label: 'Student Workspace', href: '/for-teachers', desc: 'Cohort analytics coming after class enrolment ships' },
+      { label: 'Baseline Placement', href: '/baseline-assessment', desc: 'See how student diagnostics work' },
+      { label: 'Assessment Reports', href: '/baseline-assessment/report', desc: 'Preview baseline report structure' },
     ],
   },
   {
-    title: 'Earnings & Growth',
+    title: 'Growth & Support',
     icon: Wallet,
     links: [
-      { label: 'Earnings & Payouts', href: '/teach/earnings', desc: 'Direct automated bank payouts via RazorpayX' },
-      { label: 'Teacher Referrals', href: '/teach/referrals', desc: 'Earn recurring bonuses for educator invites' },
-      { label: 'Educator Helpdesk', href: '/help', desc: '24/7 AI guidance & live specialist support' },
-      { label: 'Teacher Community', href: '/discussions', desc: 'Collaborate with verified subject educators' },
+      { label: 'Earnings (Coming next)', href: '/for-teachers', desc: 'Teacher payouts are planned, not live yet' },
+      { label: 'Referrals', href: '/teach/referrals', desc: 'Share Sadhya (7 days Pro reward when eligible)' },
+      { label: 'Educator Helpdesk', href: '/help', desc: 'FAQs, AI guide and email support' },
+      { label: 'How It Works', href: '/how-it-works', desc: 'Walk through what Sadhya does today' },
     ],
   },
 ];
 
 /** Top-level items for student context */
 export const TOP_LINKS = [
+  { label: 'How it works', href: '/how-it-works' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'For teachers', href: '/for-teachers' },
   { label: 'Help', href: '/help' },

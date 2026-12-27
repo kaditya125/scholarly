@@ -105,7 +105,7 @@ const allowedOrigins = env.NODE_ENV === 'development'
 
 app.use(cors({
   origin: allowedOrigins,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-trace-id', 'x-cron-secret']
 }));
 
@@ -186,7 +186,7 @@ interface PublicStatsResponse {
 
 let cachedStatsPayload: PublicStatsResponse | null = null;
 let cacheTimestamp = 0;
-const CACHE_TTL_MS = 5 * 1000; // 5 seconds — matches frontend poll for near-real-time count
+const CACHE_TTL_MS = 60 * 1000; // 60 seconds — avoids repeated listUsers scans on unauthenticated traffic
 const ACTIVE_PRESENCE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 
 app.get('/api/public/stats', async (_req, res) => {
@@ -210,10 +210,7 @@ app.get('/api/public/stats', async (_req, res) => {
     const recentStudentAvatars: string[] = [];
     const recentTeacherAvatars: string[] = [];
 
-    const getFallbackAvatar = (name: string, isTeacher = false) => 
-      `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=${isTeacher ? 'c8e558' : 'random'}&color=000&rounded=true&bold=true`;
-
-    // Sort users by most recently active first, so when someone updates their profile, they appear in the stack
+    // Sort users by most recently active first
     const sortedUsers = list.users.sort((a, b) => {
       const timeA = new Date(a.metadata.lastSignInTime || a.metadata.creationTime || 0).getTime();
       const timeB = new Date(b.metadata.lastSignInTime || b.metadata.creationTime || 0).getTime();
@@ -225,35 +222,29 @@ app.get('/api/public/stats', async (_req, res) => {
       const claims = u.customClaims || {};
       const role = (claims.role as string) || (claims.productRole as string) || '';
       const email = (u.email || '').toLowerCase();
-      
-      if (staffRoles.includes(role) || email.includes('admin@') || email.includes('test') || email.includes('rk8233321')) {
-        continue; // skip platform admin/staff/test accounts
-      }
 
-      const name = u.displayName || email.split('@')[0] || (role === 'teacher' ? 'T' : 'S');
-      const avatarUrl = u.photoURL || getFallbackAvatar(name, role === 'teacher');
+      if (staffRoles.includes(role) || email.includes('admin@') || email.includes('e2e_') || email.includes('+test')) {
+        continue; // skip platform admin/staff/explicit test accounts
+      }
 
       if (claims.productRole === 'teacher' || role === 'teacher') {
         teacherCount++;
-        if (recentTeacherAvatars.length < 4) {
-          recentTeacherAvatars.push(avatarUrl);
+        if (u.photoURL && recentTeacherAvatars.length < 4) {
+          recentTeacherAvatars.push(u.photoURL);
         }
       } else {
-        // Standard registered students in Firebase Auth
         studentCount++;
-        if (recentStudentAvatars.length < 4) {
-          recentStudentAvatars.push(avatarUrl);
+        if (u.photoURL && recentStudentAvatars.length < 4) {
+          recentStudentAvatars.push(u.photoURL);
         }
       }
     }
 
-    studentCount = studentCount || 27;
-    teacherCount = teacherCount || 1;
     const activeStudents = presenceSnap
       ? presenceSnap.docs.filter(d => (d.data().state ?? 'online') !== 'offline').length
       : 0;
 
-    const payload: PublicStatsResponse = { 
+    const payload: PublicStatsResponse = {
       students: studentCount,
       activeStudents,
       teachers: teacherCount,
@@ -268,13 +259,14 @@ app.get('/api/public/stats', async (_req, res) => {
     res.json(payload);
   } catch (err) {
     console.error('Failed to fetch public stats:', err);
-    res.json({ 
-      students: 27,
+    res.status(503).json({
+      error: 'Stats temporarily unavailable',
+      students: null,
       activeStudents: 0,
-      teachers: 1, 
-      totalUsers: 28, 
-      recentStudentAvatars: [], 
-      recentTeacherAvatars: [] 
+      teachers: null,
+      totalUsers: null,
+      recentStudentAvatars: [],
+      recentTeacherAvatars: []
     });
   }
 });

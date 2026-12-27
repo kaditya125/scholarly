@@ -41,9 +41,21 @@ export default function VerifyEmail() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Retrieve stashed signup details (role and referral code)
-  const savedRole = (sessionStorage.getItem('pending_role') as ProductRole) || 'student';
-  const savedRef = sessionStorage.getItem('pending_ref');
+  // Retrieve stashed signup details (role and referral code) across tab boundaries
+  const savedRole = (() => {
+    try {
+      return (sessionStorage.getItem('pending_role') || localStorage.getItem('pending_role')) as ProductRole || 'student';
+    } catch {
+      return 'student';
+    }
+  })();
+  const savedRef = (() => {
+    try {
+      return sessionStorage.getItem('pending_ref') || localStorage.getItem('pending_ref');
+    } catch {
+      return null;
+    }
+  })();
 
   // Cooldown countdown effect
   useEffect(() => {
@@ -67,8 +79,12 @@ export default function VerifyEmail() {
         // If already bootstrapped (409) or warning, continue
         console.warn('[VerifyEmail] Bootstrap status:', err);
       }
-      sessionStorage.removeItem('pending_role');
-      sessionStorage.removeItem('pending_ref');
+      try {
+        sessionStorage.removeItem('pending_role');
+        sessionStorage.removeItem('pending_ref');
+        localStorage.removeItem('pending_role');
+        localStorage.removeItem('pending_ref');
+      } catch {}
       navigate(roleToAssign === 'teacher' ? '/teacher/onboarding' : '/onboarding', { replace: true });
     },
     [navigate, refreshClaims, savedRef]

@@ -5,12 +5,14 @@
 
 import { Router } from 'express';
 import { automationController } from '../controllers/automation.controller';
-import { requireAuth } from '../middlewares/auth';
+import { requireAuth, requireElevatedAdmin } from '../middlewares/auth';
 
 const router = Router();
 
-// Enforce authentication on all automation studio endpoints
-router.use(requireAuth);
+// Enforce authentication + elevated admin RBAC (super_admin | admin) on all
+// Automation Studio endpoints. Students, teachers, support, analytics_viewer,
+// and content_manager cannot access internal automation APIs.
+router.use(requireAuth, requireElevatedAdmin);
 
 // Catalog
 router.get('/nodes/catalog', automationController.getNodeCatalog);

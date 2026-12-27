@@ -349,16 +349,16 @@ Query: "${query}"`;
       links.push({
         title: 'Pricing & Plan Details',
         url: '/pricing',
-        description: 'Free vs. Pro (₹499/mo) comparison, annual savings, and student discounts'
+        description: 'Free vs. Pro (₹199/mo or ₹1,788/yr) comparison, exact quotas, and refund terms'
       });
     }
 
     // 5. Teacher Guidelines & Earnings
     if (q.includes('teacher') || q.includes('payout') || q.includes('ledger') || q.includes('razorpay') || safeIntent.includes('TEACHER')) {
       links.push({
-        title: 'Teacher Guidelines & Classroom Terms',
+        title: 'Teacher Guidelines & Availability',
         url: '/for-teachers',
-        description: 'Verified educator status, course monetization, and RazorpayX payouts'
+        description: 'See what teacher features are live today vs coming next (payouts not live yet)'
       });
     }
 
@@ -422,7 +422,7 @@ Query: "${query}"`;
 
     if (q.includes('price') || q.includes('cost') || q.includes('plan') || q.includes('subscription') || q.includes('refund') || safeIntent.includes('PRICING')) {
       return [
-        "What's included in Pro (₹499/mo)?",
+        "What's included in Pro (₹199/mo)?",
         "7-day money-back guarantee details",
         "Is there a free student plan?",
         "View all pricing plans"
@@ -724,7 +724,7 @@ JSON SCHEMA:
   }
 
   /**
-   * Generates a live support specialist response for the helpdesk right pane
+   * Generates a candid AI Guide reply (never impersonates a human support specialist).
    */
   public async handleSupportAgentReply(request: {
     sessionId: string;
@@ -733,26 +733,27 @@ JSON SCHEMA:
     contextSummary?: string;
     history?: { role: string; content: string }[];
   }): Promise<{ reply: string }> {
-    const prompt = `You are ${request.agentName}, a senior human customer support specialist at Sadhya.
-You are chatting live in real-time with a student or educator who requested human helpdesk assistance.
+    const prompt = `You are the Sadhya AI Support Guide (an automated assistant, NOT a human).
+If a student or educator needs human help (billing disputes, account role changes, privacy requests), direct them clearly to email support@sadhya.app during confirmed support hours.
+Never claim to be a human agent, never invent names like Sarah Chen, and never promise 24/7 human response times or <30s SLAs.
 
 Sadhya Platform Facts:
 ${SADHYA_MASTER_KNOWLEDGE}
 
 Context of user's previous inquiry:
-${request.contextSummary || 'User transferred from AI assistant for personalized helpdesk support.'}
+${request.contextSummary || 'User asked for helpdesk assistance.'}
 
-Conversation history with support agent:
-${request.history?.map(m => `${m.role === 'user' ? 'User' : request.agentName}: ${m.content}`).join('\n') || 'No previous support messages.'}
+Conversation history:
+${request.history?.map(m => `${m.role === 'user' ? 'User' : 'Sadhya AI Guide'}: ${m.content}`).join('\n') || 'No previous messages.'}
 
 User's new message:
 "${request.message}"
 
 Instructions:
-1. Reply warmly, empathetically, and professionally as ${request.agentName}, an experienced human support specialist.
-2. Keep your answer concise, conversational, and direct (1 to 2 short paragraphs).
-3. Directly resolve their concern, offer next steps, or confirm actions.
-4. DO NOT output JSON. Output your conversational support message directly.`;
+1. Reply clearly, warmly, and honestly as Sadhya AI Guide.
+2. Keep your answer concise (1 to 2 short paragraphs).
+3. Directly answer their question or provide next steps including support@sadhya.app for human follow-up.
+4. DO NOT output JSON. Output your conversational message directly.`;
 
     const rawText = await this.executeLLM(prompt);
     return { reply: rawText.trim() };

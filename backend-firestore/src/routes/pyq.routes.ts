@@ -4,7 +4,7 @@
 
 import { Router } from 'express';
 import { pyqController } from '../controllers/pyq.controller';
-import { requireAuth } from '../middlewares/auth';
+import { requireAuth, requirePipelineAdmin } from '../middlewares/auth';
 
 const router = Router();
 
@@ -32,9 +32,9 @@ router.get('/questions/:questionId', requireAuth, (req, res) => pyqController.ge
 router.get('/analytics/:examId', requireAuth, (req, res) => pyqController.getAnalytics(req, res));
 
 // Admin / Pipeline endpoints
-router.post('/discover/:examId', requireAuth, (req, res) => pyqController.discoverSources(req, res));
-router.post('/rights/approve', requireAuth, (req, res) => pyqController.approveRights(req, res));
-router.post('/index', requireAuth, (req, res) => pyqController.indexApprovedQuestions(req, res));
-router.post('/retrieval-test', requireAuth, (req, res) => pyqController.testRetrieval(req, res));
+router.post('/discover/:examId', requireAuth, requirePipelineAdmin, (req, res) => pyqController.discoverSources(req, res));
+router.post('/rights/approve', requireAuth, requirePipelineAdmin, (req, res) => pyqController.approveRights(req, res));
+router.post('/index', requireAuth, requirePipelineAdmin, (req, res) => pyqController.indexApprovedQuestions(req, res));
+router.post('/retrieval-test', requireAuth, requirePipelineAdmin, (req, res) => pyqController.testRetrieval(req, res));
 
 export default router;

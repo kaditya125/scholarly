@@ -1,11 +1,31 @@
 import { Request, Response, NextFunction } from 'express';
-import { paymentsService } from '../services/payments.service';
+import { paymentsService, PLANS } from '../services/payments.service';
+import { PLAN_LIMITS } from '../services/entitlement.service';
+import { REFUND_WINDOW_DAYS } from '../config/monetization';
+import { referralService } from '../services/referral.service';
 import { usageService } from '../services/usage.service';
 
 export class PaymentsController {
   /** Public config so the frontend knows whether payments are enabled + the public key id. */
   public getConfig = (_req: Request, res: Response) => {
     res.json({ enabled: paymentsService.isEnabled(), keyId: paymentsService.publicKeyId || null });
+  };
+
+  /** Single server-authoritative source of truth for plans, prices, quotas, and refund window. */
+  public getPlans = async (_req: Request, res: Response) => {
+    const rewardRule = await referralService.getEffectiveRewardRule().catch(() => ({
+      active: true,
+      referrerRewardDays: 7,
+      referredRewardDays: 7,
+    }));
+    res.json({
+      plans: PLANS,
+      limits: PLAN_LIMITS,
+      refundWindowDays: REFUND_WINDOW_DAYS,
+      referralRule: rewardRule,
+      currency: 'INR',
+      gstRegistered: false,
+    });
   };
 
   /** Creates a Razorpay order for the authenticated user. */

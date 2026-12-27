@@ -306,9 +306,9 @@ export const PassportExperience: React.FC<PassportExperienceProps> = ({ forceDem
 
   if (loading) {
     return (
-      <div className="sp-cutting-mat flex h-dvh w-screen flex-col items-center justify-center text-white">
-        <Loader2 className="h-7 w-7 animate-spin text-white/85" />
-        <p className="sp-font-mono mt-3 text-[11px] uppercase tracking-[0.18em] text-white/80">
+      <div className="sp-cutting-mat flex h-dvh w-screen flex-col items-center justify-center px-6 text-center text-white">
+        <Loader2 className="h-7 w-7 animate-spin text-white/85 shrink-0" />
+        <p className="sp-font-mono mt-3 max-w-xs text-[11px] uppercase tracking-[0.16em] text-white/90">
           Preparing your {yearParam} Student Passport…
         </p>
       </div>

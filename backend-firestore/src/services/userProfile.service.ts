@@ -51,16 +51,27 @@ export class UserProfileService {
         { merge: true }
       );
 
-      // Invalidate any existing unsubmitted baseline assessment session so the student
-      // receives fresh, exam-accurate questions matching their newly saved profile.
-      if (markComplete || patch.targetExam || patch.goal || patch.subjects) {
-        await db
+      // Only invalidate an UNSUBMITTED baseline session when exam/goal/subjects actually changed.
+      // Never delete a completed/submitted baseline assessment during profile or Settings edits.
+      const examChanged =
+        (patch.targetExam !== undefined && patch.targetExam !== existing.targetExam) ||
+        (patch.goal !== undefined && patch.goal !== existing.goal) ||
+        (patch.subjects !== undefined &&
+          JSON.stringify(patch.subjects) !== JSON.stringify(existing.subjects));
+
+      if (examChanged) {
+        const sessionRef = db
           .collection('users')
           .doc(userId)
           .collection('assessments')
-          .doc('baselineSession')
-          .delete()
-          .catch(() => {});
+          .doc('baselineSession');
+        const sessionSnap = await sessionRef.get().catch(() => null);
+        const sessionData = sessionSnap?.exists ? sessionSnap.data() : null;
+        const isAlreadySubmitted =
+          Boolean(sessionData?.isSubmitted) || sessionData?.submissionState === 'COMPLETED';
+        if (sessionSnap?.exists && !isAlreadySubmitted) {
+          await sessionRef.delete().catch(() => {});
+        }
       }
 
       return merged as StudentProfile;
@@ -138,24 +149,28 @@ Rules:
 
       const extracted = JSON.parse(jsonMatch[0]);
 
-      // Filter out empty values
+      // Only fill fields that are NOT already explicitly set on the student profile.
+      // Casual mentions of other exams/years in chat must never overwrite onboarding choices.
       const cleanExtracted: Partial<StudentProfile> = {};
-      if (extracted.targetExam) cleanExtracted.targetExam = extracted.targetExam;
-      if (extracted.targetYear) cleanExtracted.targetYear = extracted.targetYear;
-      if (extracted.dailyStudyHours) cleanExtracted.dailyStudyHours = extracted.dailyStudyHours;
-      if (extracted.preferredLanguage) cleanExtracted.preferredLanguage = extracted.preferredLanguage;
-      if (extracted.preparationLevel) cleanExtracted.preparationLevel = extracted.preparationLevel;
-      if (extracted.subjects && extracted.subjects.length > 0) cleanExtracted.subjects = extracted.subjects;
-      if (extracted.weakAreas && extracted.weakAreas.length > 0) cleanExtracted.weakAreas = extracted.weakAreas;
+      if (extracted.targetExam && !currentProfile?.targetExam) cleanExtracted.targetExam = extracted.targetExam;
+      if (extracted.targetYear && !currentProfile?.targetYear) cleanExtracted.targetYear = String(extracted.targetYear);
+      if (extracted.dailyStudyHours && !currentProfile?.dailyStudyHours) cleanExtracted.dailyStudyHours = extracted.dailyStudyHours;
+      if (extracted.preferredLanguage && !currentProfile?.preferredLanguage) cleanExtracted.preferredLanguage = extracted.preferredLanguage;
+      if (extracted.preparationLevel && !currentProfile?.preparationLevel) cleanExtracted.preparationLevel = extracted.preparationLevel;
+      if (extracted.subjects && extracted.subjects.length > 0 && (!currentProfile?.subjects || currentProfile.subjects.length === 0)) {
+        cleanExtracted.subjects = extracted.subjects;
+      }
+      if (extracted.weakAreas && extracted.weakAreas.length > 0 && (!currentProfile?.weakAreas || currentProfile.weakAreas.length === 0)) {
+        cleanExtracted.weakAreas = extracted.weakAreas;
+      }
 
       // Only save if we actually extracted something
       if (Object.keys(cleanExtracted).length > 0) {
-        // Determine if onboarding is now complete (at least has targetExam)
         const hasExam = cleanExtracted.targetExam || currentProfile?.targetExam;
-        cleanExtracted.isComplete = !!hasExam;
+        cleanExtracted.isComplete = currentProfile?.isComplete ?? Boolean(hasExam);
 
         await this.saveProfile(userId, cleanExtracted);
-        console.log(`📝 Extracted profile data for ${userId}:`, cleanExtracted);
+        console.log(`📝 Extracted missing profile fields for ${userId}:`, cleanExtracted);
       }
     } catch (e) {
       console.error('Failed to extract profile from conversation:', e);

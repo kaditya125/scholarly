@@ -39,7 +39,7 @@ export interface AdaptiveQuestion {
  * budget and not a fallback: running out means the student is told to try again, never that a
  * different source of questions is used.
  */
-const MAX_GENERATION_ATTEMPTS = 3;
+const MAX_GENERATION_ATTEMPTS = 2;
 
 /*
  * ── THE HARDCODED QUESTION BANK IS GONE, DELIBERATELY ─────────────────────────────────────
@@ -106,30 +106,43 @@ export class AdaptiveCatService {
   }> {
     const profile = await this.profileService.getProfile(userId);
     const targetExam = profile?.targetExam || profile?.goal || 'General Exam';
+    const preferredLanguage = String(profile?.preferredLanguage || 'English').trim();
+    const isBilingual = /bilingual|hinglish/i.test(preferredLanguage);
+    const isHindi = /^hindi$/i.test(preferredLanguage);
+    const totalPrevious = previousResponses.length;
 
-    // Infer or select real subjects for this student's exam
+    if (totalPrevious >= 20) {
+      return {
+        questions: [],
+        isComplete: true,
+        unsupportedSubjects: [],
+        offProfile: false,
+      };
+    }
+
+    // Infer or select real subjects with exam-accurate weighting (e.g. NEET 50% Biology / 25% Physics / 25% Chemistry).
     const requested = Array.isArray(profile?.subjects) && profile.subjects.length > 0 ? profile.subjects : [];
-    let subjects = requested;
-
-    if (subjects.length === 0) {
-      const examLower = targetExam.toLowerCase();
-      if (examLower.includes('ssc') || examLower.includes('cgl') || examLower.includes('bank') || examLower.includes('govt')) {
-        subjects = ['Reasoning', 'Quantitative Aptitude', 'General Awareness', 'English'];
-      } else if (examLower.includes('neet') || examLower.includes('medical')) {
-        subjects = ['Biology', 'Physics', 'Chemistry'];
-      } else if (examLower.includes('jee') || examLower.includes('engineering')) {
-        subjects = ['Mathematics', 'Physics', 'Chemistry'];
-      } else if (examLower.includes('upsc') || examLower.includes('civil')) {
-        subjects = ['General Awareness', 'Reasoning', 'Quantitative Aptitude', 'English'];
-      } else if (examLower.includes('class 10') || examLower.includes('cbse') || examLower.includes('icse')) {
-        subjects = ['Mathematics', 'Physics', 'Chemistry', 'Biology'];
-      } else {
-        subjects = ['Quantitative Aptitude', 'Reasoning', 'General Awareness', 'English'];
-      }
+    const examLower = targetExam.toLowerCase();
+    let subjects: string[];
+    if (examLower.includes('neet') || examLower.includes('medical')) {
+      subjects = requested.length > 0 && requested.some((s) => /bio/i.test(s))
+        ? ['Biology', 'Biology', 'Physics', 'Chemistry']
+        : ['Biology', 'Biology', 'Physics', 'Chemistry'];
+    } else if (requested.length > 0) {
+      subjects = requested;
+    } else if (examLower.includes('ssc') || examLower.includes('cgl') || examLower.includes('bank') || examLower.includes('govt')) {
+      subjects = ['Reasoning', 'Quantitative Aptitude', 'General Awareness', 'English'];
+    } else if (examLower.includes('jee') || examLower.includes('engineering')) {
+      subjects = ['Mathematics', 'Physics', 'Chemistry'];
+    } else if (examLower.includes('upsc') || examLower.includes('civil')) {
+      subjects = ['General Studies', 'History', 'Polity', 'Economy'];
+    } else if (examLower.includes('class 10') || examLower.includes('cbse') || examLower.includes('icse')) {
+      subjects = ['Mathematics', 'Physics', 'Chemistry', 'Biology'];
+    } else {
+      subjects = ['Quantitative Aptitude', 'Reasoning', 'General Awareness', 'English'];
     }
 
     const currentSubject = subjects[batchIndex % subjects.length];
-    const totalPrevious = previousResponses.length;
 
     // Determine dynamic difficulty calibration
     let currentDifficulty: 'Easy' | 'Medium' | 'Hard' | 'Challenge' = 'Medium';
@@ -148,18 +161,27 @@ export class AdaptiveCatService {
     const questionCount = 4;
     const startQNum = totalPrevious + 1;
 
+    const languageInstruction = isBilingual
+      ? '- Write EVERY question, all 4 options, and explanation bilingually: English first followed by Hindi in parentheses/newline (e.g. "What is the SI unit of force? / बल की SI इकाई क्या है?").'
+      : isHindi
+        ? '- Write EVERY question, all 4 options, and explanation clearly in Hindi (Devanagari script), retaining standard symbols/units.'
+        : '- Write every question, option, and explanation in clear English.';
+
     const prompt = `Generate exactly ${questionCount} multiple-choice diagnostic test questions for a student.
 Target Exam: ${targetExam}
 Subject: ${currentSubject}
 Difficulty: ${currentDifficulty}
+Preferred Language: ${preferredLanguage}
 Question numbering starts at #${startQNum}.
 
 Rules:
 - Questions must be syllabus-accurate and realistic for ${targetExam}.
-- Each question must have EXACTLY 4 options.
+- Each question must have EXACTLY 4 DISTINCT, unambiguous options (zero duplicates).
 - "correctAnswer" must match one of the 4 options verbatim.
+- Verify your numerical/conceptual calculation twice before setting "correctAnswer".
 - "explanation" must be 1-2 clear, informative sentences.
 - "topic" and "subtopic" should be real curriculum topics.
+${languageInstruction}
 
 Output ONLY a raw JSON array of ${questionCount} objects (no markdown, no formatting fences):
 [
@@ -214,6 +236,8 @@ Output ONLY a raw JSON array of ${questionCount} objects (no markdown, no format
             const text = String(q.question || q.text || '').trim();
             const correct = String(q.correctAnswer ?? '').trim();
             if (opts.length !== 4 || opts.some((o: string) => !o)) return null;
+            // Reject duplicate options (case/whitespace normalized) so answers are never ambiguous.
+            if (new Set(opts.map((o: string) => o.toLowerCase().replace(/\s+/g, ' ').trim())).size !== 4) return null;
             if (!text) return null;
             if (!opts.includes(correct)) return null;
             /*
@@ -273,7 +297,9 @@ Output ONLY a raw JSON array of ${questionCount} objects (no markdown, no format
       );
     }
 
-    const isComplete = startQNum + questionCount - 1 >= 20;
+    // Return isComplete: false when returning questions so the student actually answers
+    // batch 4 (Q17-Q20). Only mark isComplete: true once totalPrevious >= 20 above.
+    const isComplete = false;
     return {
       questions,
       isComplete,

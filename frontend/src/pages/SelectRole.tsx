@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { GraduationCap, Presentation } from 'lucide-react';
 import { auth, reload } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
@@ -35,8 +35,7 @@ export default function SelectRole() {
   // Already resolved (e.g. a second tab finished bootstrap, or the token just refreshed) —
   // don't offer a choice that the backend would reject with 409.
   if (role) {
-    navigate('/dashboard', { replace: true });
-    return null;
+    return <Navigate to={role === 'teacher' ? '/teach' : '/dashboard'} replace />;
   }
 
   const handleConfirm = async () => {
@@ -48,7 +47,18 @@ export default function SelectRole() {
         await reload(auth.currentUser).catch(() => {});
         await auth.currentUser.getIdToken(true).catch(() => {});
       }
-      await identityApi.bootstrap(selected);
+      const savedRef = (() => {
+        try {
+          return sessionStorage.getItem('pending_ref') || localStorage.getItem('pending_ref');
+        } catch {
+          return null;
+        }
+      })();
+      await identityApi.bootstrap(selected, savedRef);
+      try {
+        sessionStorage.removeItem('pending_ref');
+        localStorage.removeItem('pending_ref');
+      } catch {}
       // Custom claims only exist in a newly minted token — without this the app keeps
       // seeing the account as role-less and would bounce straight back here.
       await refreshClaims();

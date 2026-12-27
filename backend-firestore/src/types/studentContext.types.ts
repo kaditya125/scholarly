@@ -45,8 +45,26 @@ export interface StudentProfile {
   dailyStudyHours?: number;
   /** Preferred language for learning (e.g., "English", "Hindi", "Hinglish") */
   preferredLanguage?: string;
-  /** Current self-assessed preparation level */
-  preparationLevel?: 'beginner' | 'intermediate' | 'advanced';
+  /** Current self-assessed or baseline-derived preparation level */
+  preparationLevel?: 'beginner' | 'intermediate' | 'advanced' | 'Foundation' | 'Intermediate' | 'Advanced Mastery';
+  /** Measured baseline completion metadata written by BaselineAssessmentService */
+  baselineCompleted?: boolean;
+  baselineCompletedAt?: number;
+  baselineSummary?: {
+    attemptId?: string;
+    totalQuestions: number;
+    attempted: number;
+    skipped: number;
+    ungradable?: number;
+    correctCount: number;
+    accuracyPct: number | null;
+    preparationLevel: string | null;
+    subjectBreakdown?: { subject: string; total: number; attempted: number; correct: number; accuracyPct: number | null }[];
+    strongTopics?: string[];
+    weakTopics?: string[];
+    weakTopicDetails?: { subject: string; topic: string; attempted: number; correct: number; accuracyPct: number }[];
+    completedAt: number;
+  };
   /** Subjects the student is focusing on */
   subjects?: string[];
   /** Self-identified weak areas */

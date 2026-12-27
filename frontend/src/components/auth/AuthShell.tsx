@@ -264,7 +264,7 @@ export function SubmitButton({
       disabled={loading || props.disabled}
       // Lime primary, matched to the reference template. Dark label rather than white
       // because the lime is light enough that white text fails contrast against it.
-      className="w-full h-11 rounded-xl bg-[#c8e558] hover:bg-[#bcd94c] active:bg-[#b0cd40] disabled:bg-[#c8e558]/50 disabled:cursor-not-allowed text-slate-900 text-[14px] font-semibold transition-colors flex items-center justify-center gap-2"
+      className="w-full h-11 rounded-xl bg-[#c8e558] hover:bg-[#bcd94c] active:bg-[#b0cd40] disabled:bg-slate-200 dark:disabled:bg-white/10 disabled:text-slate-500 dark:disabled:text-gray-400 disabled:cursor-not-allowed text-slate-900 text-[14px] font-semibold transition-colors flex items-center justify-center gap-2"
     >
       {loading && (
         <span className="w-4 h-4 rounded-full border-2 border-slate-900/25 border-t-slate-900 animate-spin" aria-hidden />

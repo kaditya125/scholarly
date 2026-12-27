@@ -203,20 +203,21 @@ export const SendWhatsAppNode: WorkflowNodeHandler = {
       throw new Error('[SendWhatsAppNode] Missing studentId in execution context.');
     }
 
+    // Never read or expose real phone numbers during dry-run simulation.
+    if (ctx.isSimulation) {
+      return {
+        delivered: true,
+        phoneNumber: '[REDACTED_SIMULATION]',
+        simulated: true
+      };
+    }
+
     const userDoc = await db.collection('users').doc(studentId).get();
     const userData = userDoc.data() || {};
     const phone = userData.phoneNumber || userData.phone || userData.whatsappNumber;
 
-    if (!phone && !ctx.isSimulation) {
+    if (!phone) {
       throw new Error(`[SendWhatsAppNode] Student ${studentId} has no phone number on record.`);
-    }
-
-    if (ctx.isSimulation) {
-      return {
-        delivered: true,
-        phoneNumber: phone || '+919999999999',
-        simulated: true
-      };
     }
 
     // WhatsApp Idempotency Check

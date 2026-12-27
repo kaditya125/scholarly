@@ -269,8 +269,8 @@ export default function HowItWorks() {
               className="mt-4 sm:mt-5 text-[15px] sm:text-[16px] text-slate-500 dark:text-gray-400 max-w-[34rem] mx-auto leading-relaxed"
             >
               {activeRole === 'student'
-                ? 'Watch the interactive platform demo below to see how our curriculum-tuned AI, smart notebooks, verified teacher classrooms, and audio podcasts unite in one seamless flow.'
-                : 'See how the Sadhya Educator OS cuts preparation time by 80%, runs crystal-clear interactive live classes, auto-grades assignments, and delivers automated weekly RazorpayX bank payouts.'}
+                ? 'Explore the interactive platform preview below to see how our syllabus-grounded AI, smart notebooks, teacher classrooms, and audio podcasts fit into one workspace.'
+                : 'See how the Sadhya Educator workspace streamlines lesson prep, classroom management, assignment workflows, and student feedback in one place.'}
             </motion.p>
           </div>
         </section>
@@ -379,16 +379,16 @@ export default function HowItWorks() {
                     >
                       <div className="flex items-center justify-between border-b border-white/[0.06] pb-2.5">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-full bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center font-semibold text-indigo-300 text-xs">
-                            VS
+                          <div className="w-7 h-7 rounded-full bg-[#c8e558]/20 border border-[#c8e558]/30 flex items-center justify-center font-semibold text-[#c8e558] text-xs">
+                            CH
                           </div>
                           <div>
-                            <h4 className="text-[12.5px] font-semibold text-white">Advanced Organic Chemistry (Batch 2026)</h4>
-                            <p className="text-[10.5px] text-slate-400">Taught by Prof. Vikram Sen · Verified Faculty</p>
+                            <h4 className="text-[12.5px] font-semibold text-white">Organic Chemistry — Preview Batch</h4>
+                            <p className="text-[10.5px] text-slate-400">Sample Educator Classroom · Demo Layout</p>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 text-[10px] font-semibold flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" /> LIVE (142 Students)
+                        <span className="px-2 py-0.5 rounded-full bg-white/10 text-slate-300 text-[10px] font-semibold flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#c8e558]" /> Preview
                         </span>
                       </div>
 
@@ -396,20 +396,20 @@ export default function HowItWorks() {
                         <div className="bg-white/[0.02] border border-white/[0.05] rounded-lg p-3 space-y-1">
                           <div className="flex items-center gap-1.5 text-[#c8e558] text-[11.5px] font-semibold">
                             <Presentation className="w-3.5 h-3.5" />
-                            <span>Interactive Video Class</span>
+                            <span>Classroom Workspace</span>
                           </div>
                           <p className="text-[11.5px] text-slate-300 leading-snug">
-                            Digital board, live doubt queuing, and instant auto-archived cloud HD recordings.
+                            Structured batch space for announcements, doubt queues, and shared study material.
                           </p>
                         </div>
 
                         <div className="bg-white/[0.02] border border-white/[0.05] rounded-lg p-3 space-y-1">
-                          <div className="flex items-center gap-1.5 text-indigo-300 text-[11.5px] font-semibold">
+                          <div className="flex items-center gap-1.5 text-[#c8e558] text-[11.5px] font-semibold">
                             <BookOpen className="w-3.5 h-3.5" />
-                            <span>Exclusive Teacher Notes</span>
+                            <span>Shared Teacher Notes</span>
                           </div>
                           <p className="text-[11.5px] text-slate-300 leading-snug">
-                            Direct access to curated revision sheets, handwritten mechanisms, and graded tests.
+                            Direct access to curated revision sheets, topic guides, and practice assignments.
                           </p>
                         </div>
                       </div>
@@ -435,7 +435,7 @@ export default function HowItWorks() {
                           <NotebookPen className="w-3.5 h-3.5" />
                           <span className="text-[12.5px] font-semibold text-white">NEET Biology Term 2 Mastery</span>
                         </div>
-                        <span className="text-[10.5px] text-slate-400">3 PDFs & 14 Notes indexed</span>
+                        <span className="text-[10.5px] text-slate-400">Sample notebook preview</span>
                       </div>
 
                       <div className="grid grid-cols-3 gap-2 text-center text-[11.5px]">
@@ -495,7 +495,7 @@ export default function HowItWorks() {
                       <div className="p-3 rounded-lg bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
                         <div>
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">Adaptive Mock Test</span>
-                          <p className="text-[12.5px] font-medium text-white">Accuracy: 88% · +24% speed gain</p>
+                          <p className="text-[12.5px] font-medium text-white">Topic accuracy &amp; time-per-question tracking</p>
                         </div>
                         <Link
                           to="/tests"
@@ -548,7 +548,7 @@ export default function HowItWorks() {
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] pt-0.5">
-                        <span className="text-slate-400">Saved ~3.5 hours of manual preparation.</span>
+                        <span className="text-slate-400">Draft structure ready for teacher review.</span>
                         <button className="px-2.5 py-1 rounded-md bg-[#c8e558] text-slate-900 font-semibold text-[11.5px] hover:bg-[#bcd94c] transition-colors">
                           Export to Class →
                         </button>
@@ -567,37 +567,35 @@ export default function HowItWorks() {
                     >
                       <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
                         <div className="flex items-center gap-2">
-                          <div className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
-                          <span className="font-semibold text-white text-[12.5px]">Live Class Session · Wave Optics</span>
+                          <div className="w-2.5 h-2.5 rounded-full bg-[#c8e558]" />
+                          <span className="font-semibold text-white text-[12.5px]">Class Session Preview · Wave Optics</span>
                         </div>
                         <div className="flex items-center gap-1.5 text-[10.5px] text-slate-300">
-                          <span className="px-1.5 py-0.5 rounded bg-white/10">1080p HD</span>
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Recording</span>
+                          <span className="px-1.5 py-0.5 rounded bg-white/10">Sample UI</span>
                         </div>
                       </div>
 
                       <div className="grid sm:grid-cols-3 gap-2.5">
                         <div className="sm:col-span-2 rounded-lg bg-black/60 border border-white/[0.06] p-3 flex flex-col justify-between min-h-[130px]">
-                          <div className="text-[10px] font-mono text-emerald-400">● Whiteboard Screen Sharing</div>
+                          <div className="text-[10px] font-mono text-[#c8e558]">● Shared Lesson Board Preview</div>
                           <div className="text-center py-3 text-slate-300 font-serif italic text-[14px]">
                             &beta; = &lambda; D / d (Fringe Width)
                           </div>
                           <div className="flex items-center justify-between text-[10px] text-slate-500">
-                            <span>Audio: Noise-Cancelled</span>
-                            <span>Latency: 38ms</span>
+                            <span>Live session features depend on plan &amp; rollout</span>
                           </div>
                         </div>
 
                         <div className="rounded-lg bg-white/[0.02] border border-white/[0.06] p-2.5 space-y-1.5">
                           <div className="text-[10.5px] font-semibold text-white flex items-center justify-between">
-                            <span>Live Doubts (2)</span>
-                            <span className="text-[9.5px] text-[#c8e558]">Priority</span>
+                            <span>Sample Doubts</span>
+                            <span className="text-[9.5px] text-[#c8e558]">Demo</span>
                           </div>
                           <div className="p-1.5 rounded bg-white/5 text-[10.5px] text-slate-300 leading-snug">
-                            <span className="font-semibold text-white">Aditya:</span> Why doesn&rsquo;t central maxima shift?
+                            <span className="font-semibold text-white">Student A:</span> Why doesn&rsquo;t central maxima shift?
                           </div>
                           <div className="p-1.5 rounded bg-white/5 text-[10.5px] text-slate-300 leading-snug">
-                            <span className="font-semibold text-white">Sneha:</span> Path difference &delta; query.
+                            <span className="font-semibold text-white">Student B:</span> Path difference &delta; query.
                           </div>
                         </div>
                       </div>
@@ -618,14 +616,14 @@ export default function HowItWorks() {
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                           <span className="text-[12.5px] font-semibold text-white">Batch Assignments & Auto-Grading</span>
                         </div>
-                        <span className="text-[10.5px] text-slate-400">Target JEE 2026 (48 Students)</span>
+                        <span className="text-[10.5px] text-slate-400">Sample Batch Preview</span>
                       </div>
 
                       <div className="space-y-1.5">
                         {[
-                          { name: 'Kavya Sharma', score: '28 / 30', status: 'Auto-Graded' },
-                          { name: 'Rahul Verma', score: '25 / 30', status: 'Auto-Graded' },
-                          { name: 'Pooja Iyer', score: '30 / 30 (Top)', status: 'Auto-Graded' },
+                          { name: 'Student A', score: '28 / 30', status: 'Example' },
+                          { name: 'Student B', score: '25 / 30', status: 'Example' },
+                          { name: 'Student C', score: '30 / 30', status: 'Example' },
                         ].map((st) => (
                           <div key={st.name} className="p-2 rounded-lg bg-white/[0.02] border border-white/[0.05] flex items-center justify-between text-[11.5px]">
                             <div className="flex items-center gap-2">
@@ -665,33 +663,33 @@ export default function HowItWorks() {
                       <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
                         <div className="flex items-center gap-1.5">
                           <Wallet className="w-3.5 h-3.5 text-[#c8e558]" />
-                          <span className="text-[12.5px] font-semibold text-white">Revenue Ledger & RazorpayX</span>
+                          <span className="text-[12.5px] font-semibold text-white">Educator Tools &amp; Batch Rollout</span>
                         </div>
-                        <span className="text-[10.5px] text-emerald-300 font-medium">● Weekly Bank Settlement</span>
+                        <span className="text-[10.5px] text-slate-400 font-medium">Payout automation pending launch</span>
                       </div>
 
                       <div className="grid grid-cols-3 gap-2 text-center">
                         <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06]">
-                          <span className="text-[10px] text-slate-400 uppercase">This Week</span>
-                          <div className="text-lg font-bold text-white mt-0.5">₹42,800</div>
-                          <span className="text-[9.5px] text-emerald-400">RazorpayX</span>
+                          <span className="text-[10px] text-slate-400 uppercase">Earnings</span>
+                          <div className="text-lg font-bold text-white mt-0.5">—</div>
+                          <span className="text-[9.5px] text-slate-400">Not live yet</span>
                         </div>
                         <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06]">
-                          <span className="text-[10px] text-slate-400 uppercase">Paid Students</span>
-                          <div className="text-lg font-bold text-white mt-0.5">86</div>
-                          <span className="text-[9.5px] text-slate-400">3 Batches</span>
+                          <span className="text-[10px] text-slate-400 uppercase">Batches</span>
+                          <div className="text-lg font-bold text-white mt-0.5">Live</div>
+                          <span className="text-[9.5px] text-slate-400">Classes UI</span>
                         </div>
                         <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06]">
                           <span className="text-[10px] text-slate-400 uppercase">Referrals</span>
-                          <div className="text-lg font-bold text-[#c8e558] mt-0.5">₹8,400</div>
-                          <span className="text-[9.5px] text-slate-400">4 Invites</span>
+                          <div className="text-lg font-bold text-[#c8e558] mt-0.5">Manual</div>
+                          <span className="text-[9.5px] text-slate-400">Contact sales</span>
                         </div>
                       </div>
 
-                      <div className="p-2 rounded bg-emerald-500/10 text-emerald-300 text-[11px] flex items-center justify-between">
-                        <span>✓ Automated settlements to verified bank account.</span>
-                        <Link to="/teach/earnings" className="font-semibold text-white hover:underline">
-                          Ledger →
+                      <div className="p-2 rounded bg-white/[0.04] text-slate-300 text-[11px] flex items-center justify-between">
+                        <span>Automated bank payouts are not enabled yet. Contact sales@sadhya.app for cohorts.</span>
+                        <Link to="/for-teachers" className="font-semibold text-[#c8e558] hover:underline shrink-0 ml-2">
+                          Details →
                         </Link>
                       </div>
                     </motion.div>
@@ -849,21 +847,21 @@ export default function HowItWorks() {
                     },
                     {
                       icon: Presentation,
-                      title: '2. Integrated Live Sessions',
-                      desc: 'Host interactive video classes with digital whiteboard, student doubt queuing, and instant cloud recordings.',
-                      points: ['1080p HD video', 'Digital whiteboard', 'Automatic archiving'],
+                      title: '2. Classroom Management',
+                      desc: 'Organize classes, share study material, and review student doubts in one structured workspace.',
+                      points: ['Batch organization', 'Shared materials', 'Doubt queue'],
                     },
                     {
                       icon: CheckCircle2,
-                      title: '3. Automated Grading',
-                      desc: 'Distribute homework and mock tests. AI pre-evaluates student answers against your custom grading rubric.',
-                      points: ['Rubric-based grading', 'Batch performance', 'Parent PDF reports'],
+                      title: '3. Practice & Review',
+                      desc: 'Draft practice quizzes and review responses with AI-assisted summaries you edit before publishing.',
+                      points: ['Quiz drafts', 'Topic breakdowns', 'Teacher approval'],
                     },
                     {
                       icon: Wallet,
-                      title: '4. RazorpayX Payouts',
-                      desc: 'Collect cohort course fees seamlessly with automated, transparent weekly bank settlements via RazorpayX.',
-                      points: ['Automated payouts', 'Affiliate referral revenue', 'Detailed tax invoices'],
+                      title: '4. Cohort Onboarding',
+                      desc: 'Automated bank payouts are planned for a later release. Institutional or batch billing is handled manually.',
+                      points: ['No automated payouts yet', 'Direct email support', 'Transparent receipts'],
                     },
                   ]
                 : [
@@ -871,19 +869,19 @@ export default function HowItWorks() {
                       icon: Bot,
                       title: '1. Transparent Reasoning',
                       desc: 'Every problem displays its step-by-step logic and formula references before producing the final answer, so you learn how to solve it independently.',
-                      points: ['6-step reasoning trace', 'Formula derivations', 'Common mistake alerts'],
+                      points: ['Step-by-step trace', 'Formula derivations', 'Common mistake alerts'],
                     },
                     {
                       icon: Presentation,
                       title: '2. Teacher Ecosystem',
-                      desc: 'Enroll in verified teacher classrooms, access exclusive lecture recordings, and download curated revision sheets directly.',
-                      points: ['Live screen sharing', 'Exclusive notes vault', 'Auto-graded assignments'],
+                      desc: 'Join teacher classrooms as they roll out, review shared notes, and track class assignments.',
+                      points: ['Structured classrooms', 'Shared notes', 'Assignment tracking'],
                     },
                     {
                       icon: NotebookPen,
-                      title: '3. Vectorized Notebooks',
-                      desc: 'Upload class PDFs and handwritten notes. The AI indexes every paragraph and cites the exact page when solving queries.',
-                      points: ['Exact page citations', 'Cross-PDF search', 'No hallucinated data'],
+                      title: '3. Source-Cited Notebooks',
+                      desc: 'Upload class PDFs and notes. The AI indexes your files and cites matching passages in answers (always verify critical facts).',
+                      points: ['Passage citations', 'Cross-PDF search', 'Grounded retrieval'],
                     },
                     {
                       icon: Headphones,
@@ -949,18 +947,18 @@ export default function HowItWorks() {
               <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                 {(activeRole === 'teacher'
                   ? [
-                      { feature: 'Lesson & Slide Preparation', traditional: 'Manual PowerPoint building (3-4 hrs)', sadhya: 'AI Lesson Studio generates decks in 2 mins' },
-                      { feature: 'Live Class & Recordings', traditional: 'Separate Zoom link & manual Drive uploads', sadhya: 'Integrated live lectures with auto-archived cloud HD' },
-                      { feature: 'Homework & Assignment Grading', traditional: 'Manual PDF checking & message replies', sadhya: 'Automated rubric grading with 1-click publishing' },
-                      { feature: 'Revenue Collection & Payouts', traditional: 'Manual UPI screenshots & followups', sadhya: 'Automated weekly bank settlements via RazorpayX' },
-                      { feature: 'Student Doubt Resolution', traditional: 'Overwhelmed WhatsApp chat groups', sadhya: 'Dedicated doubt queue & 24/7 AI tutor copilot' },
+                      { feature: 'Lesson Preparation', traditional: 'Manual slide building across tools', sadhya: 'AI-assisted drafts you review and edit' },
+                      { feature: 'Classroom Materials', traditional: 'Scattered links & manual Drive folders', sadhya: 'Structured class workspace for notes & assignments' },
+                      { feature: 'Practice & Quizzes', traditional: 'Manual PDF checking & message replies', sadhya: 'Quiz drafts with topic-level accuracy tracking' },
+                      { feature: 'Fees & Payouts', traditional: 'Manual coordination', sadhya: 'Automated payouts not enabled yet (manual via sales)' },
+                      { feature: 'Student Doubt Resolution', traditional: 'Overwhelmed chat groups', sadhya: 'Dedicated doubt queue & AI tutor assistant' },
                     ]
                   : [
-                      { feature: 'Curriculum-Aligned Reasoning', traditional: 'Generic web summaries', sadhya: 'Strict NCERT, NEET & JEE syllabus alignment' },
-                      { feature: 'Source Citations', traditional: 'Unverified or missing links', sadhya: 'Page-level citations from official textbooks' },
-                      { feature: 'Live Teacher Classrooms', traditional: 'No human educators', sadhya: 'Interactive classes & exclusive teacher notes' },
-                      { feature: 'Audio Explainer Generation', traditional: 'Text-to-speech robot monotone', sadhya: 'Dynamic 2-voice conversational podcasts' },
-                      { feature: 'Adaptive Mock Tests', traditional: 'Static text prompts', sadhya: 'Real pattern timer, ranking & marks breakdown' },
+                      { feature: 'Curriculum-Aligned Reasoning', traditional: 'Generic web summaries', sadhya: 'Grounded in NCERT, NEET & JEE syllabus references' },
+                      { feature: 'Source Citations', traditional: 'Unverified or missing links', sadhya: 'Citations shown from indexed study material' },
+                      { feature: 'Teacher Classrooms', traditional: 'No human educators', sadhya: 'Structured classes & shared teacher notes' },
+                      { feature: 'Audio Explainer Generation', traditional: 'Text-to-speech monotone', sadhya: '2-voice conversational study podcasts' },
+                      { feature: 'Adaptive Mock Tests', traditional: 'Static text prompts', sadhya: 'Exam-pattern timer & topic accuracy breakdown' },
                     ]
                 ).map((row) => (
                   <tr key={row.feature} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.01]">

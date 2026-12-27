@@ -39,13 +39,7 @@ const PLANS: Record<string, { name: string; monthly: number; yearlyTotal: number
     name: "Sadhya Pro (Launch Special)",
     monthly: PRO_MONTHLY_INR,
     yearlyTotal: PRO_YEARLY_TOTAL_INR,
-    blurb: "Full access — unlimited AI tutor, adaptive tests, podcast studio & video lessons",
-  },
-  institution: {
-    name: "Institution",
-    monthly: 0,
-    yearlyTotal: 0,
-    blurb: "Bulk seats, admin dashboard & custom curriculum",
+    blurb: "2,000 AI tutor chats/mo, 300 min voice/mo, 1,000 mock tests/mo, 25 podcasts/mo & 50 MB uploads (one-time pass, non-renewing).",
   },
 };
 
@@ -514,43 +508,14 @@ export default function Checkout() {
                 </div>
               )}
               <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                <span>Tax</span>
-                <span>Included</span>
+                <span>GST / Tax</span>
+                <span>Not GST-registered · final amount</span>
               </div>
             </div>
 
-            {/* Discount Code */}
-            {!showDiscount ? (
-              <button
-                onClick={() => setShowDiscount(true)}
-                className="mt-3 text-[12.5px] font-semibold text-[#8ba32b] dark:text-[#c8e558] hover:underline cursor-pointer"
-              >
-                Have a referral or promo code?
-              </button>
-            ) : (
-              <div className="mt-3 flex gap-2">
-                <input
-                  value={discount}
-                  onChange={(e) => setDiscount(e.target.value)}
-                  placeholder="Enter code"
-                  className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#232328] text-[12.5px] outline-none focus:border-slate-400 dark:focus:border-white/30 text-slate-900 dark:text-white"
-                />
-                <button
-                  onClick={() => {
-                    if (discount.trim()) setDiscountApplied(true);
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-[#c8e558] dark:text-slate-900 text-[12px] font-bold cursor-pointer"
-                >
-                  Apply
-                </button>
-              </div>
-            )}
-
-            {discountApplied && (
-              <p className="mt-1.5 text-[11.5px] text-[#8ba32b] dark:text-[#c8e558] font-medium">
-                Promo code applied successfully!
-              </p>
-            )}
+            <p className="mt-3 text-[11.5px] text-slate-500 dark:text-slate-400">
+              One-time pass via Razorpay — does not auto-renew. 7-day refund window applies to eligible first purchases.
+            </p>
 
             {/* Total Amount */}
             <div className="border-t border-slate-100 dark:border-white/[0.08] mt-4 pt-4 flex items-end justify-between">

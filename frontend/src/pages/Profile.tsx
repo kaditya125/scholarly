@@ -428,7 +428,7 @@ export default function Profile() {
                 className="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl text-[13px] font-bold text-red-600 dark:text-red-400 bg-red-50/70 hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/40 border border-red-200/70 dark:border-red-900/30 transition-all cursor-pointer shadow-2xs"
               >
                 <LogOut className="w-4 h-4 shrink-0" />
-                <span className="flex-1 text-left">Keluar (Log out)</span>
+                <span className="flex-1 text-left">Sign out</span>
               </button>
             </div>
           </motion.div>
@@ -454,16 +454,16 @@ export default function Profile() {
                   <div className="h-px w-full bg-slate-100 dark:bg-white/[0.08] mt-3" />
                 </div>
 
-                {/* 1. Full Name (Nama) */}
+                {/* 1. Full Name */}
                 <div className="space-y-1.5">
                   <label className="block text-[13.5px] font-bold text-slate-900 dark:text-slate-200">
-                    Nama (Full Name)
+                    Full Name
                   </label>
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Rizky / Aditya Kumar"
+                    placeholder="Enter your full name"
                     required
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#202025] border border-slate-200/90 dark:border-white/10 text-[13.5px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8ba32b]/20 dark:focus:ring-[#c8e558]/20 focus:border-[#8ba32b] dark:focus:border-[#c8e558] shadow-2xs transition-all"
                   />

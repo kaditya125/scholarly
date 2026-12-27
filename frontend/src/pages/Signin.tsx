@@ -23,8 +23,15 @@ import {
   FlourishLink,
 } from '../components/auth/AuthShell';
 import { Underline } from '../components/landing/Annotate';
+import { useSeo } from '../lib/useSeo';
+import { SITE } from '../lib/siteConfig';
 
 export default function Signin() {
+  useSeo({
+    title: `Sign in — ${SITE.name}`,
+    description: 'Sign in to your Sadhya account to continue preparing for NEET, JEE, UPSC, SSC, and board exams.',
+    url: `${SITE.url}/signin`,
+  });
   const navigate = useNavigate();
   const location = useLocation() as any;
   const { user, role, loading: authLoading } = useAuth();
@@ -160,7 +167,7 @@ export default function Signin() {
               type="checkbox"
               checked={remember}
               onChange={(e) => setRemember(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-indigo-600 focus:ring-indigo-500/30 focus:ring-2"
+              className="w-4 h-4 rounded border-slate-300 dark:border-white/20 accent-[#8ba32b] focus:ring-[#c8e558]/40 focus:ring-2"
             />
             <span className="text-[13px] text-slate-600 dark:text-gray-400">Remember for 30 days</span>
           </label>
@@ -168,7 +175,7 @@ export default function Signin() {
             type="button"
             onClick={handleReset}
             disabled={!!busy}
-            className="text-[13px] font-medium text-slate-700 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors disabled:opacity-60"
+            className="text-[13px] font-medium text-slate-700 dark:text-gray-300 hover:text-[#6b801f] dark:hover:text-[#c8e558] transition-colors disabled:opacity-60"
           >
             Forgot password
           </button>

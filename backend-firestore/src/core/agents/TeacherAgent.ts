@@ -114,10 +114,13 @@ export class TeacherAgent implements IAgent {
       ? `${basePrompt}\n\n## Provided Recommendations\n(Append these under an "## Appendix" heading ONLY IF the query was educational. Ignore them if it was a casual greeting.)\n${recommendations}`
       : basePrompt;
 
-    const messages = [
-      ...context.request.history,
-      { role: 'user' as const, content: context.request.query },
-    ];
+    const lastHistoryMsg = context.request.history[context.request.history.length - 1];
+    const alreadyHasTrailingQuery =
+      lastHistoryMsg?.role === 'user' &&
+      String(lastHistoryMsg.content || '').trim() === String(context.request.query || '').trim();
+    const messages = alreadyHasTrailingQuery
+      ? [...context.request.history]
+      : [...context.request.history, { role: 'user' as const, content: context.request.query }];
 
     const anyProvider = aiProvider as any;
     if (typeof anyProvider.generateStreamResponse === 'function') {

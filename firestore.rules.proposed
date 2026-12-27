@@ -1,0 +1,316 @@
+rules_version = '2';
+
+// ============================================================================
+// PROPOSED HARDENED FIRESTORE SECURITY RULES — DO NOT DEPLOY WITHOUT APPROVAL
+//
+// Original production rules (UNMODIFIED): backend-firestore/firestore.rules
+// Revision 2 (27 Dec 2026) — tightened after schema audit:
+//   1. users/{userId}: switched from deny-list to strict ALLOWLIST (`hasOnly`)
+//      matching the ONLY browser Web SDK write (`frontend/src/lib/api/avatar.ts:131`:
+//      `avatarUrl`, `avatarStoragePath`, `avatarUpdatedAt`). Blocks `plan`,
+//      `isPro`, `proSince`, `subscription` (and all nested keys: `status`,
+//      `plan`, `planName`, `billing`, `orderId`, `paymentId`, `method`,
+//      `amountRupees`, `activatedAt`, `currentPeriodEnd`, `provider`, `source`,
+//      `refundedAt`, `cancelledAt`, `refundId`), `role`, `productRole`,
+//      `organizationId`, `uid`, `email`, `createdAt`, `updatedAt`,
+//      `onboardingStatus`, `entitlements`, `referralReward`, `referredBy`,
+//      `teacherStatus`, `isApproved`, and any future billing/privilege field.
+//   2. notebooks/{notebookId}: strict ALLOWLIST (`hasOnly`) on `update` matching
+//      `notebook.repository.ts:57-65` (`title`, `color`, `isPinned`, `isFavorite`,
+//      `isArchived`, `lastOpenedAt`, `learningGoals`, `updatedAt`). Neither
+//      owners NOR editors may modify `owner`, `userId`, `editors`, `viewers`,
+//      `stats`, or `auditLogs` via client Web SDK (all sharing/ACL changes go
+//      through backend Admin SDK). Also constrains `create` so clients cannot
+//      spoof `userId`, `editors`, `viewers`, `stats`, or `auditLogs`.
+//   3. /exams/*, /exam_official_sources, /exam_syllabi: write access narrowed
+//      from `hasAdminRole()` (6 roles) to `canManageContent()`
+//      (`super_admin`, `admin`, `content_manager` ONLY — explicitly excludes
+//      `support`, `analytics_viewer`, and `moderator`).
+//   4. Defense-in-depth explicit denies for `runtime_secrets`, `payments`,
+//      `cost_records`, `automation_workflows`, `automation_executions`, and
+//      `user_feedback` note (see FIRESTORE_SECURITY_FINAL_REVIEW.md).
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() { return request.auth != null; }
+    function isSelf(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function hasAdminRole() {
+      return isSignedIn() && request.auth.token.role in
+        ['super_admin', 'admin', 'moderator', 'content_manager', 'support', 'analytics_viewer'];
+    }
+    // Only these 3 roles may mutate canonical exam/source/syllabus documents.
+    // Explicitly excludes `support`, `analytics_viewer`, and `moderator`.
+    function canManageContent() {
+      return isSignedIn() && request.auth.token.role in
+        ['super_admin', 'admin', 'content_manager'];
+    }
+
+    // ---- Users: canonical profile (HARDENED ALLOWLIST) ----
+    match /users/{userId} {
+      allow read: if isSelf(userId);
+      allow create: if false;
+
+      // Only the 3 fields written by `frontend/src/lib/api/avatar.ts:131-135`
+      // are client-writable. Every privilege, identity, onboarding, referral,
+      // payment, and subscription field (including any future field) is blocked.
+      allow update: if isSelf(userId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['avatarUrl', 'avatarStoragePath', 'avatarUpdatedAt'])
+        && request.resource.data.avatarUrl is string
+        && request.resource.data.avatarStoragePath == ('public/avatars/' + userId + '/avatar.jpg');
+
+      allow delete: if false;
+    }
+
+    // ---- Gamification stats ----
+    match /user_stats/{userId} {
+      allow read: if isSelf(userId) || hasAdminRole();
+      allow write: if false;
+    }
+
+    // ---- Presence ----
+    match /presence/{uid} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ---- Teacher profiles & verification ----
+    match /teacherProfiles/{userId} {
+      allow read: if isSelf(userId) || hasAdminRole();
+      allow write: if false;
+    }
+    match /teacherVerificationEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    // ---- Classes, enrolments, invitations, resources, assignments, posts, sessions ----
+    match /classes/{classId} {
+      allow read: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        resource.data.status in ['published', 'active']
+      );
+      allow write: if false;
+    }
+    match /classEnrollments/{edgeId} {
+      allow read: if isSignedIn() && (
+        resource.data.studentUid == request.auth.uid ||
+        resource.data.teacherUid == request.auth.uid
+      );
+      allow write: if false;
+    }
+    match /classInvitations/{code} {
+      allow read, write: if false;
+    }
+    match /classResources/{resourceId} {
+      allow read: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        get(/databases/$(database)/documents/classEnrollments/$(resource.data.classId + '_' + request.auth.uid)).data.state == 'ACTIVE'
+      );
+      allow write: if false;
+    }
+    match /classAssignments/{assignmentId} {
+      allow read: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        (
+          resource.data.status in ['published', 'closed'] &&
+          get(/databases/$(database)/documents/classEnrollments/$(resource.data.classId + '_' + request.auth.uid)).data.state == 'ACTIVE'
+        )
+      );
+      allow write: if false;
+    }
+    match /classAssignmentAttempts/{pointerId} {
+      allow read: if isSignedIn() && (
+        resource.data.studentUid == request.auth.uid ||
+        resource.data.teacherUid == request.auth.uid
+      );
+      allow write: if false;
+    }
+    match /classPosts/{postId} {
+      allow read: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        get(/databases/$(database)/documents/classEnrollments/$(resource.data.classId + '_' + request.auth.uid)).data.state == 'ACTIVE'
+      );
+      allow write: if false;
+    }
+    match /classSessions/{sessionId} {
+      allow read: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        get(/databases/$(database)/documents/classEnrollments/$(resource.data.classId + '_' + request.auth.uid)).data.state == 'ACTIVE'
+      );
+      allow write: if false;
+    }
+
+    // ---- Teacher earnings, payouts, referrals ----
+    match /teacherEarnings/{entryId} {
+      allow read: if isSignedIn() && resource.data.teacherUid == request.auth.uid;
+      allow write: if false;
+    }
+    match /teacherPayouts/{payoutId} {
+      allow read: if isSignedIn() && resource.data.teacherUid == request.auth.uid;
+      allow write: if false;
+    }
+    match /referrals/{referralId} {
+      allow read: if isSignedIn() && (
+        resource.data.referrerUid == request.auth.uid ||
+        resource.data.referredUid == request.auth.uid
+      );
+      allow write: if false;
+    }
+    match /entitlementGrants/{grantId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+    match /rewardRules/{ruleId} {
+      allow read, write: if false;
+    }
+
+    // ---- Payments & billing records (Admin SDK write-only; owner read-only) ----
+    match /payments/{orderId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // ---- Notebooks + subcollections (HARDENED ALLOWLIST — NO CLIENT ACL CHANGES) ----
+    match /notebooks/{notebookId} {
+      function nb() { return resource.data; }
+      function isNbOwner() {
+        return isSignedIn() && (nb().owner == request.auth.uid || nb().userId == request.auth.uid);
+      }
+      function canRead() {
+        return isSignedIn() && (
+          isNbOwner() ||
+          request.auth.uid in nb().get('editors', []) ||
+          request.auth.uid in nb().get('viewers', [])
+        );
+      }
+      function canWrite() {
+        return isSignedIn() && (isNbOwner() || request.auth.uid in nb().get('editors', []));
+      }
+
+      allow read: if canRead();
+
+      // Prevent spoofing `userId`, sharing arrays, stats, or auditLogs on client create.
+      allow create: if isSignedIn()
+        && request.resource.data.owner == request.auth.uid
+        && (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid)
+        && request.resource.data.get('editors', []).size() == 0
+        && request.resource.data.get('viewers', []).size() == 0
+        && !('auditLogs' in request.resource.data && request.resource.data.auditLogs.size() > 0);
+
+      // Strict allowlist matching `notebook.repository.ts:57-65`.
+      // Neither owners NOR editors may modify `owner`, `userId`, `editors`,
+      // `viewers`, `stats`, or `auditLogs` via client Web SDK.
+      // All sharing/ACL/stat/audit mutations must go through the backend Admin SDK.
+      allow update: if canWrite()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly([
+               'title', 'color', 'isPinned', 'isFavorite',
+               'isArchived', 'lastOpenedAt', 'learningGoals', 'updatedAt'
+             ]);
+
+      allow delete: if isNbOwner();
+
+      match /{sub=**} {
+        function parent() {
+          return get(/databases/$(database)/documents/notebooks/$(notebookId)).data;
+        }
+        allow read: if isSignedIn() && (
+          parent().owner == request.auth.uid ||
+          parent().userId == request.auth.uid ||
+          request.auth.uid in parent().get('editors', []) ||
+          request.auth.uid in parent().get('viewers', [])
+        );
+        allow write: if false;
+      }
+    }
+
+    // ---- Chat sessions ----
+    match /chat_sessions/{sessionId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+      match /messages/{messageId} {
+        allow read: if isSignedIn() &&
+          get(/databases/$(database)/documents/chat_sessions/$(sessionId)).data.userId == request.auth.uid;
+        allow write: if false;
+      }
+    }
+
+    // ---- Reference / community read-only ----
+    match /questions/{doc}        { allow read: if isSignedIn(); allow write: if false; }
+    match /rooms/{doc}            { allow read: if isSignedIn(); allow write: if false; }
+    match /discussions/{doc}      { allow read: if isSignedIn(); allow write: if false; }
+    match /published_assets/{doc} { allow read: if isSignedIn(); allow write: if false; }
+    match /leaderboard/{doc}      { allow read: if isSignedIn(); allow write: if false; }
+
+    // ---- Exam Intelligence (HARDENED: super_admin, admin, content_manager ONLY) ----
+    match /exams/{examId} {
+      allow read: if isSignedIn();
+      allow write: if canManageContent();
+      match /cycles/{cycleId} {
+        allow read: if isSignedIn();
+        allow write: if canManageContent();
+      }
+    }
+    match /exam_official_sources/{sourceId} {
+      allow read: if isSignedIn();
+      allow write: if canManageContent();
+    }
+    match /exam_syllabi/{syllabusId} {
+      allow read: if isSignedIn();
+      allow write: if canManageContent();
+    }
+    match /exam_audit_logs/{logId} {
+      allow read: if hasAdminRole();
+      allow write: if false;
+    }
+
+    // ---- Study groups ----
+    match /studyGroups/{groupId} {
+      function group() { return resource.data; }
+      allow read: if isSignedIn() && request.auth.uid in group().get('memberIds', []);
+      allow write: if false;
+      match /{sub=**} {
+        function parent() {
+          return get(/databases/$(database)/documents/studyGroups/$(groupId)).data;
+        }
+        allow read: if isSignedIn() && request.auth.uid in parent().get('memberIds', []);
+        allow write: if false;
+      }
+    }
+
+    // ---- Admin / config / telemetry / secrets / automation (backend only) ----
+    match /feature_flags/{doc}            { allow read, write: if false; }
+    match /prompt_experiments/{doc}       { allow read, write: if false; }
+    match /system_config/{doc}            { allow read, write: if false; }
+    match /feedback/{doc}                 { allow read, write: if false; }
+    match /runtime_secrets/{doc}          { allow read, write: if false; }
+    match /automation_workflows/{doc}     { allow read, write: if false; }
+    match /automation_executions/{doc}    { allow read, write: if false; }
+    match /cost_records/{doc}             { allow read, write: if false; }
+
+    // ---- Private reference-book bank ----
+    match /books/{doc}               { allow read, write: if false; }
+    match /book_ingestion_jobs/{doc} { allow read, write: if false; }
+    match /book_questions/{doc}      { allow read, write: if false; }
+    match /book_chapters/{doc}       { allow read, write: if false; }
+
+    // ---- Student Passport ----
+    match /studentPassports/{docId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+    match /passportShares/{tokenHash} {
+      allow read, write: if false;
+    }
+    match /passportGenerationJobs/{jobId} {
+      allow read, write: if false;
+    }
+
+    // ---- Default deny ----
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

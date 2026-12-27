@@ -93,7 +93,12 @@ function useChecklistCompletion() {
   const completedSteps = useMemo<Record<string, boolean>>(() => {
     const profileDone = !!profile?.isComplete;
     const notebookDone = (stats?.completionPercentage ?? 0) > 0;
-    const assessmentDone = (stats?.examReadiness ?? 0) > 0 || (profile?.weakAreas?.length ?? 0) > 0;
+    const assessmentDone =
+      Boolean((profile as any)?.baselineCompleted) ||
+      Boolean((profile as any)?.baselineSummary?.completedAt) ||
+      Boolean((stats as any)?.baselineCompleted) ||
+      (typeof stats?.examReadiness === 'number' && stats.examReadiness > 0) ||
+      (profile?.weakAreas?.length ?? 0) > 0;
     const chatDone = (stats?.gamification?.studyStreakDays ?? 0) > 0 ||
                      (stats?.performanceHistory?.length ?? 0) > 0;
     const exploreDone = (stats?.gamification?.xp ?? 0) > 100;

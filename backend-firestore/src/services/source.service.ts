@@ -58,9 +58,24 @@ const STATUS_FOR_ASSET: Record<string, string> = {
 };
 
 export class SourceService {
+  private static readonly ALLOWED_EXTENSIONS = new Set([
+    'pdf', 'txt', 'md', 'csv', 'docx', 'doc', 'pptx', 'ppt', 'png', 'jpg', 'jpeg', 'webp',
+  ]);
+
+  private static sanitizeFilename(rawName: string): string {
+    const base = rawName.split(/[\\/]/).pop() || 'upload';
+    return base.replace(/[^\w.\- ]+/g, '_').replace(/\.{2,}/g, '.').slice(0, 140) || 'upload';
+  }
+
   async processUpload(notebookId: string, userId: string, file: Express.Multer.File): Promise<DocumentSource> {
     await notebookService.getNotebookById(notebookId, userId);
-    
+
+    const safeName = SourceService.sanitizeFilename(file.originalname || 'upload');
+    const ext = safeName.includes('.') ? safeName.split('.').pop()?.toLowerCase() || '' : '';
+    if (!ext || !SourceService.ALLOWED_EXTENSIONS.has(ext)) {
+      throw new Error(`Unsupported file type ".${ext || 'unknown'}". Allowed: PDF, DOCX, PPTX, TXT, MD, CSV, images.`);
+    }
+
     // Duplicate Detection
     const checksum = crypto.createHash('sha256').update(file.buffer).digest('hex');
     const existingSources = await sourceRepository.getSourcesByNotebook(notebookId);
@@ -74,11 +89,11 @@ export class SourceService {
       id: uuidv4(),
       notebookId,
       userId,
-      title: file.originalname,
-      originalName: file.originalname,
-      type: file.originalname.split('.').pop()?.toUpperCase() || 'UNKNOWN',
+      title: safeName,
+      originalName: safeName,
+      type: ext.toUpperCase() || 'UNKNOWN',
       mimeType: file.mimetype,
-      extension: file.originalname.split('.').pop()?.toLowerCase(),
+      extension: ext,
       sizeBytes: file.size,
       status: 'UPLOADING',
       chunksExtracted: 0,
@@ -103,10 +118,11 @@ export class SourceService {
     const startTime = Date.now();
     try {
       await sourceRepository.updateSource(source.notebookId, source.id, { status: 'PROCESSING' });
-      // 0. Upload to Storage
+      // 0. Upload to Storage (sanitized object key prevents path traversal)
       if (env.FIREBASE_STORAGE_BUCKET) {
         const bucket = firebaseApp.storage().bucket(env.FIREBASE_STORAGE_BUCKET);
-        const storagePath = `users/${source.userId}/uploads/${source.notebookId}/original/${file.originalname}`;
+        const safeName = SourceService.sanitizeFilename(source.originalName || file.originalname || 'upload');
+        const storagePath = `users/${source.userId}/uploads/${source.notebookId}/original/${source.id}-${safeName}`;
         const fileRef = bucket.file(storagePath);
         await fileRef.save(file.buffer, { contentType: file.mimetype });
         const gcsPath = `gs://${env.FIREBASE_STORAGE_BUCKET}/${storagePath}`;

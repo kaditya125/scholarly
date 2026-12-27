@@ -22,7 +22,7 @@ import { NotificationsPanel } from '../components/settings/NotificationsPanel';
 import { LearningProfileSettings } from '../components/settings/LearningProfileSettings';
 import { usePolicyConsent } from '../lib/hooks/usePolicyConsent';
 import { CURRENT_POLICY_METADATA } from '../content/policies/policyData';
-import { SITE } from '../lib/siteConfig';
+import { SITE, PRO_MONTHLY_INR, PRO_YEARLY_PER_MONTH_INR, PRO_YEARLY_TOTAL_INR } from '../lib/siteConfig';
 
 type TabId = 'profile' | 'learning' | 'analytics' | 'general' | 'billing' | 'notifications' | 'apps' | 'security' | 'policies';
 
@@ -157,24 +157,21 @@ export default function Settings() {
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const isPro = !!sub?.isPro;
   const subInfo = sub?.subscription || null;
+  const isReferralPro = isPro && (subInfo?.provider === 'referral' || subInfo?.source === 'referral');
   const fmtDate = (ms?: number | null) =>
     ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-  const planPrice = subInfo?.amountRupees != null ? `₹${Number(subInfo.amountRupees).toLocaleString('en-IN')}` : '₹499';
+  const planPrice = isReferralPro
+    ? '₹0'
+    : subInfo?.amountRupees != null
+      ? `₹${Number(subInfo.amountRupees).toLocaleString('en-IN')}`
+      : '—';
 
-  // Invoice rows: real payments when available, otherwise synthesize one from the active
-  // subscription so a Pro user always sees their purchase even if /payments/history isn't up.
-  const historyRows: any[] = payments.length > 0
-    ? payments
-    : (isPro && subInfo ? [{
-        orderId: subInfo.orderId, planId: subInfo.plan, planName: subInfo.planName || 'Sadhya Pro',
-        billing: subInfo.billing, amountRupees: subInfo.amountRupees, currency: 'INR',
-        status: 'paid', method: subInfo.method, paymentId: subInfo.paymentId,
-        createdAt: subInfo.activatedAt, paidAt: subInfo.activatedAt,
-      }] : []);
+  // Invoice rows: real paid/gateway orders only (never synthesize fake paid Razorpay rows for referral grants).
+  const historyRows: any[] = payments;
 
   // 7-day money-back guarantee calculation
   const isEligibleFor7DayRefund = useMemo(() => {
-    if (!isPro || !subInfo) return false;
+    if (!isPro || !subInfo || isReferralPro) return false;
     // If order was already refunded or is an admin manual grant, do not show refund request button
     if (subInfo.status === 'refunded' || subInfo.refundId) return false;
     const matchingPayment = historyRows.find((h) => h.orderId === subInfo.orderId || h.paymentId === subInfo.paymentId);
@@ -278,7 +275,7 @@ export default function Settings() {
           </div>
         </div>
         <div class="inv-title">
-          <h2>Tax Invoice</h2>
+          <h2>Payment Receipt</h2>
           <div class="no">#${esc(invNo)}</div>
           <div><span class="badge">${p.status === 'paid' ? 'PAID' : esc(String(p.status || '').toUpperCase())}</span></div>
         </div>
@@ -290,16 +287,16 @@ export default function Settings() {
       </div>
       <table>
         <thead><tr><th>Description</th><th class="right">Billing</th><th class="right">Amount</th></tr></thead>
-        <tbody><tr><td><strong style="color:#0f172a">${esc(p.planName || 'Sadhya Pro')}</strong>${p.orderType === 'class_purchase' ? '' : ' Subscription'}</td><td class="right" style="text-transform:capitalize">${billing}</td><td class="right"><strong style="color:#0f172a">${amount}</strong></td></tr></tbody>
+        <tbody><tr><td><strong style="color:#0f172a">${esc(p.planName || 'Sadhya Pro')}</strong>${p.orderType === 'class_purchase' ? '' : ' Pass'}</td><td class="right" style="text-transform:capitalize">${billing}</td><td class="right"><strong style="color:#0f172a">${amount}</strong></td></tr></tbody>
       </table>
       <div class="totals">
         <div class="row"><span>Subtotal</span><span>${amount}</span></div>
-        <div class="row"><span>Tax</span><span>Inclusive</span></div>
+        <div class="row"><span>GST / Tax</span><span>Not GST-registered</span></div>
         <div class="row grand"><span>Total paid</span><span>${amount}</span></div>
       </div>
       <div class="foot">
         <strong>${esc(SITE.legalEntity)}</strong> · ${esc([SITE.address.line1, SITE.address.line2, SITE.address.city, SITE.address.state, SITE.address.postalCode, SITE.address.country].filter(Boolean).join(', '))}<br/>
-        This is a computer-generated tax invoice and receipt. For any billing inquiries, contact <a href="mailto:support@sadhya.app" style="color:#0f172a;font-weight:600">support@sadhya.app</a>.
+        This is a computer-generated payment receipt. For any billing inquiries, contact <a href="mailto:support@sadhya.app" style="color:#0f172a;font-weight:600">support@sadhya.app</a>.
       </div>
       <script>window.onload=function(){window.print();}</script>
       </body></html>`);
@@ -441,7 +438,7 @@ export default function Settings() {
                     <span className="w-2 h-2 rounded-full bg-emerald-500" title="Online" />
                   </div>
                   <p className="text-[14px] text-slate-500 dark:text-gray-400 mt-0.5">
-                    {bio ? bio.split('\n')[0].slice(0, 90) : isTeacher ? `Educator${location ? ` based in ${location}` : ''}` : `TRE aspirant${location ? ` based in ${location}` : ''}`}
+                    {bio ? bio.split('\n')[0].slice(0, 90) : isTeacher ? `Educator${location ? ` based in ${location}` : ''}` : `Sadhya student${location ? ` based in ${location}` : ''}`}
                   </p>
                 </div>
 
@@ -556,7 +553,7 @@ export default function Settings() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
                 { label: 'Member since', value: meta.joinLong },
-                { label: 'Plan', value: 'Free' },
+                { label: 'Plan', value: isPro ? (isReferralPro ? 'Pro (Referral)' : 'Pro') : 'Free' },
                 { label: 'Sign-in', value: providerLabel(meta.primary) },
                 { label: 'Email', value: meta.emailVerified ? 'Verified' : 'Unverified' },
               ].map((f) => (
@@ -683,15 +680,23 @@ export default function Settings() {
                   <div className="flex items-center gap-4">
                     <div className={cn('w-14 h-14 rounded-full border-4 -rotate-45', isPro ? 'border-[#8ba32b] dark:border-[#c8e558] border-t-transparent' : 'border-slate-300 dark:border-white/20 border-t-transparent')} />
                     <div>
-                      <div className="text-2xl font-bold text-slate-900 dark:text-white leading-tight">{isPro ? 'Sadhya Pro' : 'Free plan'}</div>
+                      <div className="text-2xl font-bold text-slate-900 dark:text-white leading-tight">
+                        {isPro ? (isReferralPro ? 'Sadhya Pro (Referral)' : 'Sadhya Pro') : 'Free plan'}
+                      </div>
                       <div className="text-[13px] text-slate-500 dark:text-gray-400">
-                        {isPro ? 'Unlimited GraphRAG tutor, AI studio & adaptive mock tests' : 'Unlimited AI chat & practice within fair use'}
+                        {isPro
+                          ? '2,000 AI chats/mo, 300 min voice/mo, 1,000 mock tests/mo & 50 MB uploads'
+                          : '100 AI chats/mo, 15 min voice/mo, 3 mock tests/mo & 10 MB uploads'}
                       </div>
                     </div>
                   </div>
                   <div className="text-right">
                     <div className="text-3xl font-bold text-slate-900 dark:text-white">{isPro ? planPrice : '₹0'}</div>
-                    {isPro && <div className="text-[12px] text-slate-400">{subInfo?.billing === 'yearly' ? 'per year' : 'per month'}</div>}
+                    {isPro && (
+                      <div className="text-[12px] text-slate-400">
+                        {isReferralPro ? 'free referral reward' : (subInfo?.billing === 'yearly' ? 'one-time yearly pass' : 'one-time monthly pass')}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -728,9 +733,15 @@ export default function Settings() {
 
                 <div className="mt-5 pt-4 border-t border-slate-100 dark:border-white/10 flex items-center justify-between gap-3">
                   <span className="text-[13px] text-slate-500 dark:text-gray-400">
-                    {isPro
-                      ? <>Renews on {fmtDate(subInfo?.currentPeriodEnd)} · billed {subInfo?.billing === 'yearly' ? 'yearly' : 'monthly'}</>
-                      : <>Questions? Check out the <button onClick={() => navigate('/pricing')} className="text-[#8ba32b] dark:text-[#c8e558] font-medium hover:underline">Billing FAQ</button></>}
+                    {isPro ? (
+                      isReferralPro ? (
+                        <>Expires on {fmtDate(subInfo?.currentPeriodEnd)} · Free, non-renewing referral reward</>
+                      ) : (
+                        <>Active until {fmtDate(subInfo?.currentPeriodEnd)} · Non-renewing {subInfo?.billing === 'yearly' ? 'yearly' : 'monthly'} pass</>
+                      )
+                    ) : (
+                      <>Questions? Check out the <button onClick={() => navigate('/pricing')} className="text-[#8ba32b] dark:text-[#c8e558] font-medium hover:underline">Billing FAQ</button></>
+                    )}
                   </span>
                   {!isPro && (
                     <button onClick={() => navigate('/checkout?plan=pro')} className="shrink-0 px-4 py-2 text-[12.5px] font-semibold text-white bg-neutral-900 hover:bg-neutral-800 dark:bg-[#c8e558] dark:text-neutral-950 rounded-lg transition-colors">Upgrade to Pro</button>
@@ -743,8 +754,8 @@ export default function Settings() {
             {!promoDismissed && !isPro && (
               <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1a1b] p-5 flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-[15px] font-bold text-slate-900 dark:text-white">Get 1 month FREE</div>
-                  <div className="text-[13px] text-slate-500 dark:text-gray-400">Pay annually and get more credits</div>
+                  <div className="text-[15px] font-bold text-slate-900 dark:text-white">Save 25% with yearly billing</div>
+                  <div className="text-[13px] text-slate-500 dark:text-gray-400">₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year (₹{PRO_YEARLY_PER_MONTH_INR}/mo equivalent) vs ₹{PRO_MONTHLY_INR}/mo</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button onClick={() => navigate('/pricing')} className="px-4 py-2 text-[13px] font-semibold text-white bg-neutral-900 dark:bg-white dark:text-neutral-900 rounded-lg hover:opacity-90 transition-opacity">View Details</button>
@@ -877,18 +888,22 @@ export default function Settings() {
                 <button onClick={() => navigate('/pricing')} className="text-[13px] font-semibold text-[#8ba32b] dark:text-[#c8e558] hover:underline cursor-pointer">Edit</button>
               </div>
               <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1a1b] divide-y divide-slate-100 dark:divide-white/10">
+                {!isReferralPro && (
+                  <div className="flex items-center justify-between px-5 py-4">
+                    <span className="text-[13px] text-slate-500 dark:text-gray-400">Payment method</span>
+                    <span className="flex items-center gap-2 text-[13px] text-slate-700 dark:text-gray-200">
+                      <CreditCard className="w-4 h-4 text-slate-400" />
+                      {isPro && subInfo?.provider === 'razorpay'
+                        ? `Razorpay${subInfo?.method ? ` · ${String(subInfo.method).toUpperCase()}` : ''}`
+                        : 'No payment method on file'}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between px-5 py-4">
-                  <span className="text-[13px] text-slate-500 dark:text-gray-400">Payment method</span>
-                  <span className="flex items-center gap-2 text-[13px] text-slate-700 dark:text-gray-200">
-                    <CreditCard className="w-4 h-4 text-slate-400" />
-                    {isPro ? `Razorpay${subInfo?.method ? ` · ${String(subInfo.method).toUpperCase()}` : ''}` : 'No card on file'}
-                  </span>
+                  <span className="text-[13px] text-slate-500 dark:text-gray-400">{isReferralPro ? 'Access source' : 'Billing email'}</span>
+                  <span className="text-[13px] text-slate-700 dark:text-gray-200">{isReferralPro ? 'Free referral reward (non-renewing)' : (user?.email || '—')}</span>
                 </div>
-                <div className="flex items-center justify-between px-5 py-4">
-                  <span className="text-[13px] text-slate-500 dark:text-gray-400">Billing email</span>
-                  <span className="text-[13px] text-slate-700 dark:text-gray-200">{user?.email || '—'}</span>
-                </div>
-                {isPro && subInfo?.paymentId && (
+                {isPro && !isReferralPro && subInfo?.paymentId && (
                   <div className="flex items-center justify-between px-5 py-4">
                     <span className="text-[13px] text-slate-500 dark:text-gray-400">Last payment ID</span>
                     <span className="text-[13px] text-slate-700 dark:text-gray-200 font-mono">{subInfo.paymentId}</span>
@@ -907,7 +922,11 @@ export default function Settings() {
                 {historyRows.length > 0 ? (
                   historyRows.map((p) => {
                     const rowPaidAt = Number(p.paidAt || p.createdAt || 0);
-                    const rowEligibleForRefund = p.status === 'paid' && rowPaidAt > 0 && (Date.now() - rowPaidAt <= 7 * 24 * 60 * 60 * 1000);
+                    const rowEligibleForRefund =
+                      p.status === 'paid' &&
+                      p.orderType === 'subscription' &&
+                      rowPaidAt > 0 &&
+                      (Date.now() - rowPaidAt <= 7 * 24 * 60 * 60 * 1000);
                     return (
                       <div key={p.orderId || p.paymentId} className="grid grid-cols-6 px-5 py-4 text-[13px] text-slate-700 dark:text-gray-200 items-center border-t border-slate-100 dark:border-white/5">
                         <span className="col-span-2 font-medium truncate pr-2">
@@ -954,7 +973,7 @@ export default function Settings() {
                 )}
               </div>
               <p className="text-[12px] text-slate-400 mt-2 flex items-center justify-between">
-                <span>{historyRows.length > 0 ? 'Showing your Razorpay payments. Click Print to download an invoice.' : "You're on the Free plan — no paid invoices yet."}</span>
+                <span>{historyRows.length > 0 ? 'Showing your Razorpay payments. Click Print to download a payment receipt.' : (isReferralPro ? 'Active via free referral reward — no paid invoices yet.' : "You're on the Free plan — no paid invoices yet.")}</span>
                 <span>7-Day Return Policy: Contact <a href="mailto:support@sadhya.app" className="underline hover:text-slate-600 dark:hover:text-slate-200">support@sadhya.app</a></span>
               </p>
             </div>
@@ -969,47 +988,41 @@ export default function Settings() {
 
             <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white mb-2">Pricing plans</h3>
             <div className="text-[13px] text-slate-500 dark:text-gray-400 space-y-1 mb-6">
-              <p>Your current plan is <span className="font-semibold text-slate-700 dark:text-gray-200">{isPro ? 'Pro' : 'Free'}</span>.</p>
+              <p>Your current plan is <span className="font-semibold text-slate-700 dark:text-gray-200">{isPro ? (isReferralPro ? 'Pro (Referral)' : 'Pro') : 'Free'}</span>.</p>
               <p>Upgrade any time — your progress, notebooks and history carry over.</p>
-              <p>Want to compare features in plans? <button onClick={() => navigate('/pricing')} className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline">Check out our Pricing page</button></p>
+              <p>Want to compare features in plans? <button onClick={() => navigate('/pricing')} className="text-[#8ba32b] dark:text-[#c8e558] font-medium hover:underline">Check out our Pricing page</button></p>
             </div>
 
             <div className="space-y-3">
-              <PlanRow current={!isPro} name="Free plan" note={!isPro ? '(current)' : undefined} desc="Everything you need to start preparing with AI — tutoring, quizzes and flashcards." priceBig="Free" priceSub="forever" />
+              <PlanRow current={!isPro} name="Free plan" note={!isPro ? '(current)' : undefined} desc="100 AI chats/mo, 15 min voice/mo, 3 mock tests/mo, and 10 MB uploads." priceBig="Free" priceSub="forever" />
               {isPro ? (
-                <PlanRow current name="Pro" note="(current)" desc="Unlimited GraphRAG AI tutor, video & image studio, and adaptive weak-area mock tests." priceBig="₹499" priceSub="per month" />
+                <PlanRow current name="Pro" note="(current)" desc="2,000 AI chats/mo, 300 min voice/mo, 1,000 mock tests/mo, and 50 MB uploads." priceBig={`₹${PRO_MONTHLY_INR}`} priceSub={`per month (or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/yr)`} />
               ) : (
                 <PlanRow
                   selectable id="pro" name="Pro"
-                  desc="Unlimited GraphRAG AI tutor, video & image studio, and adaptive weak-area mock tests."
-                  priceBig="₹499" priceSub="per month"
+                  desc="2,000 AI chats/mo, 300 min voice/mo, 1,000 mock tests/mo, and 50 MB uploads."
+                  priceBig={`₹${PRO_MONTHLY_INR}`} priceSub={`per month (or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/yr)`}
                   selected={selectedPlan === 'pro'} onSelect={() => setSelectedPlan('pro')}
                 />
               )}
-              <PlanRow
-                selectable id="institution" name="Institution"
-                desc="Everything in Pro plus an admin dashboard, bulk seats and custom curriculum ingestion."
-                priceBig="₹2,499" priceSub="per month"
-                selected={selectedPlan === 'institution'} onSelect={() => setSelectedPlan('institution')}
-              />
 
-              {/* Enterprise dark card */}
+              {/* Institution / Custom card */}
               <div className="rounded-2xl bg-neutral-900 text-white p-5 flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-[15px] font-bold">Enterprise</div>
-                  <p className="text-[13px] text-neutral-300 mt-1 max-w-md leading-snug">Ideal for large institutions & networks. Volume discounts, custom onboarding, SSO and unlimited seats.</p>
+                  <div className="text-[15px] font-bold">Institution &amp; Schools</div>
+                  <p className="text-[13px] text-neutral-300 mt-1 max-w-md leading-snug">Custom per-seat pricing, onboarding support, and institutional curriculum setup.</p>
                 </div>
-                <a href="mailto:support@sadhya.app" className="shrink-0 px-4 py-2 rounded-lg bg-white text-neutral-900 text-[11px] font-bold uppercase tracking-wide hover:opacity-90 transition-opacity">Talk to sales</a>
+                <Link to="/contact" className="shrink-0 px-4 py-2 rounded-lg bg-white text-neutral-900 text-[11px] font-bold uppercase tracking-wide hover:opacity-90 transition-opacity">Talk to us</Link>
               </div>
             </div>
 
             <div className="flex justify-end mt-6">
               <button
-                onClick={() => { if (selectedPlan) showToast('ok', `${selectedPlan === 'pro' ? 'Pro' : 'Institution'} selected — billing isn't enabled yet. Contact support to upgrade.`); }}
+                onClick={() => { if (selectedPlan === 'pro') navigate('/checkout?plan=pro'); }}
                 disabled={!selectedPlan}
-                className="px-5 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wide bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
+                className="px-5 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wide bg-neutral-900 dark:bg-[#c8e558] text-white dark:text-neutral-900 disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
               >
-                Choose plan
+                Continue to checkout
               </button>
             </div>
           </div>

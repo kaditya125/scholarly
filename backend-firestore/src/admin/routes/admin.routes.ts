@@ -203,10 +203,9 @@ router.get('/teacher/queue', teacherVerificationCtrl.listQueue);
 router.get('/teacher/:uid/verification', teacherVerificationCtrl.getVerification);
 router.post('/teacher/:uid/status', teacherVerificationCtrl.setStatus);
 
-// Manual payouts (Phase 3J-lite). See payout.controller.ts — this records a payout the admin
-// already made outside the platform; it never moves money itself.
-router.get('/payouts/queue', payoutController.listQueue);
-router.post('/payouts', payoutController.record);
+// Manual payouts (Phase 3J-lite). Financial operation: requireFinanceAdmin (super_admin | admin).
+router.get('/payouts/queue', requireFinanceAdmin, payoutController.listQueue);
+router.post('/payouts', requireFinanceAdmin, payoutController.record);
 
 // Admin Controllers will be imported and mounted here in later phases
 

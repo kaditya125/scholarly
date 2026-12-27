@@ -28,7 +28,7 @@ const FAQS: { q: string; a: ReactNode }[] = [
     q: 'What exactly changes when I go Pro?',
     a: (
       <>
-        Sadhya Pro expands your monthly allowance to <strong>up to 2,000 AI Chat messages</strong>, <strong>up to 300 minutes (5 full hours) of Realtime Voice Tutoring</strong>, <strong>up to 100 Document uploads</strong> (up to 50MB/file with full OCR), <strong>25 dual-voice AI Podcast Studio episodes</strong> with MP3 export, and <strong>up to 1,000 adaptive mock tests</strong> with deep diagnostic heatmaps. You also get GPU priority fast-lane routing and priority human support.
+        Sadhya Pro expands your monthly allowance to <strong>up to 2,000 AI Chat messages</strong>, <strong>up to 300 minutes (5 full hours) of Realtime Voice Tutoring</strong>, <strong>up to 100 Document uploads</strong> (up to 50MB/file), <strong>25 dual-voice AI Podcast Studio episodes</strong>, and <strong>up to 1,000 adaptive mock tests</strong>.
       </>
     ),
   },
@@ -36,24 +36,24 @@ const FAQS: { q: string; a: ReactNode }[] = [
     q: 'How does yearly billing work?',
     a: (
       <>
-        Yearly is charged once up front at ₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')} (just ₹149/mo) — save ₹600/year against regular launch annual pricing. It covers twelve months of Pro access from the day you pay, backed by our 7-Day 100% Refund Policy.
+        Yearly is charged once up front at ₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')} (₹149/mo equivalent) — save ₹600/year vs paying ₹{PRO_MONTHLY_INR}/month for 12 months (25% off launch monthly, ~70% off ₹499/mo standard reference). It is a one-time, non-renewing pass for 12 months backed by our 7-Day Refund Policy.
       </>
     ),
   },
   {
-    q: 'Can I cancel whenever I want?',
+    q: 'Does my pass auto-renew?',
     a: (
       <>
-        Yes, directly from Settings → Plan &amp; Billing with a single click — zero emails or calls needed. Cancelling stops future renewals and you keep your Pro entitlements until the end of your paid billing period. All your notebooks, study history, and test analytics remain 100% safe on your Free account. Read our full{' '}
+        No. Both monthly (₹{PRO_MONTHLY_INR}) and yearly (₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}) Pro passes are one-time payments via Razorpay — nothing auto-renews or charges your card again automatically. You can request a refund for eligible purchases within 7 days from <code>Settings → Plan &amp; Billing</code>. Read our full{' '}
         <Link to="/refunds" className="underline underline-offset-2">refunds &amp; cancellation policy</Link>.
       </>
     ),
   },
   {
-    q: 'What is the Launch Event Grandfathered Rate Guarantee?',
+    q: 'Are taxes / GST included?',
     a: (
       <>
-        When you subscribe during the Sadhya 1.0 Launch Event, you lock in the promotional launch price (₹199/mo or ₹1,788/yr) for as long as your subscription remains active. Even when public prices revert to standard rates (₹499/mo), your renewal price will never increase.
+        The listed price is the final payable amount. TechLoom Innovations is not currently GST-registered; invoices are issued as payment receipts rather than GST tax invoices.
       </>
     ),
   },
@@ -132,7 +132,7 @@ function Faq({ q, a }: { q: string; a: ReactNode }) {
 export default function Pricing() {
   useSeo({
     title: `Pricing — ${SITE.name}`,
-    description: `${SITE.name} pricing: a free tier to try the AI tutor, and Pro at ₹${PRO_MONTHLY_INR}/month for unlimited use across every exam we cover.`,
+    description: `${SITE.name} pricing: a Free plan to start, and Pro at ₹${PRO_MONTHLY_INR}/month or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year with transparent monthly quotas.`,
     url: `${SITE.url}/pricing`,
   });
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -153,7 +153,7 @@ export default function Pricing() {
                   Before you pay.
                 </h2>
                 <p className="mt-3 sm:mt-4 text-[14px] sm:text-[15px] leading-relaxed text-slate-500 dark:text-gray-400">
-                  Still unsure? Ask our 24/7 AI guide, chat live with a support specialist, or write to{' '}
+                  Still unsure? Ask our AI guide anytime, or write to human support at{' '}
                   <a
                     href={`mailto:${SITE.email.support}`}
                     className="font-medium text-slate-900 dark:text-white underline underline-offset-2"

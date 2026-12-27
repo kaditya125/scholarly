@@ -50,8 +50,8 @@ const TIERS: Tier[] = [
   {
     id: 'pro',
     name: 'Sadhya Pro',
-    badge: 'Launch Special · 60% Off',
-    tagline: 'Uncapped intelligence & creative studios for serious aspirants.',
+    badge: 'Launch Offer',
+    tagline: 'Higher monthly limits and creative studios for serious aspirants.',
     priceMonthly: PRO_MONTHLY_INR,
     regularPriceMonthly: PRO_REGULAR_MONTHLY_INR,
     features: [
@@ -60,12 +60,12 @@ const TIERS: Tier[] = [
       'Up to 100 Document / PDF uploads (up to 50MB per file with OCR)',
       '25 AI Podcast Studio episodes with dual-voice cinematic mix & SFX',
       'Up to 1,000 AI adaptive mock tests with weakness heatmaps',
-      'Priority fast-lane processing with flagship AI routing',
-      'Priority human support · 7-Day 100% Refund Policy',
+      'Priority queue routing when capacity is high',
+      'Email support (support@sadhya.app) · 7-day refund policy',
     ],
     cta: { label: 'Get Pro (Launch Offer)', to: '/checkout?plan=pro' },
     featured: true,
-    footnote: 'Lock in this launch rate. 7-Day 100% Refund Policy — see applicable terms.',
+    footnote: 'One-time non-renewing pass. 7-day refund policy — see applicable terms.',
   },
   {
     id: 'institution',
@@ -74,11 +74,11 @@ const TIERS: Tier[] = [
     priceMonthly: null,
     features: [
       'Bulk student seats with central license management',
-      'Full Teacher LMS Workspace with live classes & student tracking',
+      'Educator workspace with curriculum upload & class tools (live classes in rollout)',
       'Custom question banks & canonical institutional curriculum upload',
-      'Automated assessment grading & cohort performance heatmaps',
-      'Custom institutional branding on podcasts, notes & video lessons',
-      'Dedicated Account Manager, invoicing & PO support',
+      'Practice quiz workflows & cohort progress tracking',
+      'Custom institutional branding on study material',
+      'Custom invoicing & purchase-order support',
     ],
     cta: { label: 'Talk to us', href: `mailto:${SITE.email.sales}?subject=Sadhya%20for%20Institutions%20%E2%80%94%20Launch%20Inquiry` },
     footnote: 'Priced per seat, based on cohort size.',
@@ -270,18 +270,11 @@ const COMPARISON_CATEGORIES: ComparisonCategory[] = [
         institution: 'Custom Cohort Circles',
       },
       {
-        feature: 'Automation Studio Revision Workflows',
-        hint: 'Scheduled daily spaced-repetition quizzes delivered automatically to your dashboard',
-        free: false,
-        pro: true,
-        institution: 'Institute Automation',
-      },
-      {
         feature: 'Dynamic AI Study Planner',
-        hint: 'Self-adjusting exam timeline based on your real test scores and syllabus deadlines',
-        free: 'Static plan',
-        pro: 'Adaptive Real-Time',
-        institution: 'Batch Calendar Sync',
+        hint: 'Exam-specific schedule built around your target year, study hours, and weak topics',
+        free: 'Included',
+        pro: 'Included',
+        institution: 'Custom Setup',
       },
     ],
   },
@@ -347,10 +340,10 @@ function Price({ tier, billing }: { tier: Tier; billing: Billing }) {
       <p className="mt-1.5 text-[12.5px] text-slate-500 dark:text-gray-400 min-h-[1.25rem]">
         {billing === 'yearly' ? (
           <span>
-            ₹{yearlyTotal.toLocaleString('en-IN')} billed once a year <span className="text-[#7d9a1f] dark:text-[#c8e558] font-medium">(Save 70%)</span>
+            ₹{yearlyTotal.toLocaleString('en-IN')} one-time yearly pass <span className="text-[#7d9a1f] dark:text-[#c8e558] font-medium">(~70% off ₹499/mo · 25% off monthly)</span>
           </span>
         ) : (
-          'Billed monthly · Cancel anytime'
+          '₹199 one-time monthly pass · 60% off ₹499 · Non-renewing'
         )}
       </p>
     </div>
@@ -397,7 +390,9 @@ export default function PricingSection({
             Launch Special
           </span>
           <p className="text-[13px] text-slate-600 dark:text-gray-300">
-            Flat <strong>60% off</strong> on Pro for early adopters. Grandfathered rate locked in for life.
+            {billing === 'yearly'
+              ? <>Launch offer: <strong>~70% off</strong> standard ₹499/mo (₹1,788/year, non-renewing).</>
+              : <>Launch offer: <strong>60% off</strong> standard ₹499/mo (₹199/month, non-renewing).</>}
           </p>
         </div>
 

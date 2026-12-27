@@ -111,14 +111,16 @@ export class AutomationTriggerDispatcher {
         `[AutomationTriggerDispatcher] Processing event "${eventType}" (Identity: ${eventIdentity}) for user ${p.userId}`
       );
 
-      // Query active workflows
+      // Query active workflows and enforce strict tenant boundary for ORGANIZATION scope
       const activeWorkflows = await automationExecutionRepository.listWorkflows();
-      const matching = activeWorkflows.filter(
-        w =>
-          w.status === 'ACTIVE' &&
-          w.trigger.type === 'EVENT' &&
-          w.trigger.eventType === eventType
-      );
+      const eventOrg = typeof p.organizationId === 'string' ? p.organizationId : undefined;
+      const matching = activeWorkflows.filter(w => {
+        if (w.status !== 'ACTIVE' || w.trigger.type !== 'EVENT' || w.trigger.eventType !== eventType) {
+          return false;
+        }
+        if (w.scope === 'SYSTEM') return true;
+        return Boolean(w.organizationId && eventOrg && w.organizationId === eventOrg);
+      });
 
       logger.info(
         `[AutomationTriggerDispatcher] Found ${matching.length} active workflow(s) matching event "${eventType}"`

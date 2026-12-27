@@ -244,10 +244,9 @@ export default function Explore() {
 
           {/* Quick Metrics */}
           <div className="flex items-center gap-2">
-            <div className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] shadow-2xs flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#8ba32b] dark:text-[#c8e558]" />
-              <span className="text-[12px] font-medium text-slate-500 dark:text-slate-400">Community Assets:</span>
-              <span className="text-[12.5px] font-bold text-slate-900 dark:text-white">2,400+</span>
+            <div className="px-3.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 shadow-2xs flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span className="text-[12px] font-medium text-amber-800 dark:text-amber-300">Sample catalog preview — live community publishing coming soon</span>
             </div>
           </div>
         </div>
@@ -375,16 +374,10 @@ export default function Explore() {
 
                   {/* Card Footer */}
                   <div className="px-5 py-3.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-[#161619]/50 flex items-center justify-between">
-                    <div className="flex items-center gap-3.5 text-[12.5px] text-slate-500 font-medium">
-                      <div className="flex items-center gap-1">
-                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                        <span className="font-bold text-slate-800 dark:text-slate-200">{asset.rating.toFixed(1)}</span>
-                        <span className="text-slate-400 dark:text-slate-500 text-[11.5px]">({asset.ratingCount})</span>
-                      </div>
-                      <div className="flex items-center gap-1 text-[12px]">
-                        <Download className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{asset.downloads + (isDownloaded ? 1 : 0)}</span>
-                      </div>
+                    <div className="flex items-center gap-2 text-[12px] text-slate-500 font-medium">
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.06] text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Sample preview
+                      </span>
                     </div>
 
                     <button
@@ -399,12 +392,12 @@ export default function Explore() {
                       {isDownloaded ? (
                         <>
                           <Check className="w-3.5 h-3.5" />
-                          <span>Saved to Library</span>
+                          <span>Bookmarked locally</span>
                         </>
                       ) : (
                         <>
                           <Download className="w-3.5 h-3.5" />
-                          <span>Get Asset</span>
+                          <span>Save Preview</span>
                         </>
                       )}
                     </button>

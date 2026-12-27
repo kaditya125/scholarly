@@ -118,6 +118,7 @@ export default function Onboarding() {
 
   const goBack = () => {
     if (index === 0) return;
+    persist();
     setDir(-1);
     setIndex((i) => i - 1);
   };
@@ -130,29 +131,27 @@ export default function Onboarding() {
 
   const finish = async (extra?: Partial<LearningProfile>) => {
     setPhase('generating');
-    const startedAt = Date.now();
-    // Real backend profile creation happens here (not fake loading) — mark onboarding complete.
     try {
       await updateProfile({ ...profile, ...extra, markComplete: true });
       if (user?.uid) {
-        await baselineAssessmentApi.resetAssessment(user.uid).catch(() => {});
-        // Send real welcome notification with target goal
+        // Never wipe a completed baseline assessment on onboarding finish.
+        if (!(saved as any)?.baselineCompleted) {
+          await baselineAssessmentApi.resetAssessment(user.uid).catch(() => {});
+        }
         sendRealNotification({
           userId: user.uid,
           type: 'welcome',
           category: 'system',
-          title: `Welcome to Sadhya, ${firstName}! 🎉`,
-          body: `Your academic profile is ready for ${profile.goal || 'your target exam'}. Take the AI Baseline Assessment to calibrate your Digital Twin.`,
+          title: `Welcome to Sadhya, ${firstName}!`,
+          body: `Your academic profile is ready for ${profile.goal || 'your target exam'}. Take the Baseline Assessment to establish your starting level and weak areas.`,
           actionUrl: '/baseline-assessment',
           priority: 'high',
         }).catch(() => {});
       }
-    } catch { /* non-fatal — the partial autosaves already persisted their data */ }
-    // Mark onboarding completed for first-time celebration trigger on dashboard
+    } catch { /* non-fatal — partial autosaves already persisted their data */ }
     sessionStorage.setItem('onboarding_completed', 'true');
-    const elapsed = Date.now() - startedAt;
-    const wait = Math.max(0, 2400 - elapsed);
-    setTimeout(() => navigate('/baseline-assessment', { replace: true }), wait);
+    // Navigate immediately once the profile save completes (no fake 2.4s loading theatre).
+    navigate('/baseline-assessment', { replace: true });
   };
 
   // Single-select choice: set + auto-advance for a snappy, non-form feel.
