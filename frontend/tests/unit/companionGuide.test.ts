@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calmMood, momentSpeech, nextSurpriseHint, notificationSpeech, pointTowards, readSurprises, saveSurprises,
+  calmMood, lookPointFor, noticeableAt, momentSpeech, nextSurpriseHint, notificationSpeech, pointTowards, readSurprises, saveSurprises,
   SURPRISES, touchReply, type SurpriseId, type TouchMood,
 } from '../../src/lib/companionGuide';
 
@@ -27,7 +27,7 @@ test('slow touches never make it angry, and each zone answers differently', () =
     mood = r.mood;
     assert.equal(r.reply?.clips[0], 'Smile');
   }
-  assert.equal(touchReply(calmMood, 'feet', 0).reply?.clips[0], 'Trip');
+  assert.equal(touchReply(calmMood, 'feet', 0).reply?.clips[0], 'Fall_And_Rise');
 });
 
 test('points in the direction of the thing', () => {
@@ -37,6 +37,19 @@ test('points in the direction of the thing', () => {
   assert.equal(at(380, 600), 'Point_Down');
   assert.equal(at(900, 600), 'Point_Down_Right');
   assert.equal(at(1100, 10), 'Point_Right');
+});
+
+test('notices controls and cards, never blank space or itself', () => {
+  const el = (hits: Record<string, string>) => ({ closest: (q: string) => (q in hits ? hits[q] : q.includes('button') ? hits.control ?? null : null) }) as unknown as Element;
+  assert.equal(noticeableAt(null), null);
+  assert.equal(noticeableAt(el({})), null);
+  assert.equal(noticeableAt(el({ control: 'card' })), 'card' as unknown as Element);
+  assert.equal(noticeableAt(el({ '[data-companion]': 'me', control: 'card' })), null);
+});
+
+test('looks at the middle of a card, but at the near part of a wide panel', () => {
+  assert.deepEqual(lookPointFor({ left: 100, right: 300, top: 0, bottom: 100 }, { x: 290, y: 5 }), { x: 200, y: 50 });
+  assert.deepEqual(lookPointFor({ left: 0, right: 1000, top: 0, bottom: 100 }, { x: 990, y: 5 }), { x: 960, y: 50 });
 });
 
 test('messages are announced plainly and long titles are shortened', () => {

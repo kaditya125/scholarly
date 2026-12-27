@@ -9,8 +9,8 @@ export type CompanionId = 'male' | 'female';
 
 // ?v= makes returning browsers fetch a replaced model instead of a cached one; bump it with the files.
 export const COMPANION_MODELS: Record<CompanionId, string> = {
-  male: '/models/sadhya-male-companion.glb?v=5',
-  female: '/models/sadhya-female-companion.glb?v=5',
+  male: '/models/sadhya-male-companion.glb?v=6',
+  female: '/models/sadhya-female-companion.glb?v=6',
 };
 
 export type MascotActionName =
@@ -39,7 +39,8 @@ export type MascotActionName =
   | 'Stumble'
   | 'Trip'
   | 'Angry'
-  | 'Dizzy';
+  | 'Dizzy'
+  | 'Fall_And_Rise';
 
 export interface StudentMascotHandle {
   playGreeting: () => void;
@@ -51,8 +52,13 @@ export interface StudentMascotHandle {
   playPoint: (direction: 'left' | 'right') => void;
   playThinking: () => void;
   playCelebrate: () => void;
-  /** Walks out of frame; `onGone` runs once the companion has left. */
-  playWalkAway: (onGone?: () => void) => void;
+  /**
+   * Waves goodbye, walks off to the right and fades out. `onLeaving` runs at the first step, when the
+   * other companion can set off; `onGone` once this one has left. Waits for a fall or an entrance to end.
+   */
+  playWalkAway: (onGone?: () => void, onLeaving?: () => void) => void;
+  /** Turns eyes, then head, then shoulders to a point on screen; null looks back at the student. */
+  lookAt: (point: { x: number; y: number } | null) => void;
   playHoverAck: () => void;
   /**
    * Plays clips one after another. `afterCurrent` lets an entrance or gesture finish first.
@@ -65,6 +71,24 @@ export interface StudentMascotHandle {
 export const preloadCompanion = (id: CompanionId) => useGLTF.preload(COMPANION_MODELS[id]);
 
 const RESTING: MascotActionName[] = ['Idle_Breathing', 'Look_Around', 'Blink', 'Smile'];
+/** The body travels in these: cutting in would drag the planted feet across the floor. */
+const TRAVELLING: MascotActionName[] = ['Walk_In', 'Walk_Away', 'Fall_And_Rise', 'Stumble'];
+/** Seconds into the walk clips; the first step of Walk_Away is at 1.4 s. */
+const FADE_IN = [0.15, 1.0] as const;
+const LEAVING_AT = 1.5;
+const FADE_OUT = [1.65, 3.0] as const;
+
+/** Critically damped spring: starts and stops gently and never overshoots. */
+type Spring = { x: number; v: number };
+const spring = (s: Spring, target: number, omega: number, dt: number) => {
+  // Exact solution, so a slow frame cannot make it jump
+  const d = s.x - target;
+  const c = s.v + omega * d;
+  const e = Math.exp(-omega * dt);
+  s.x = target + (d + c * dt) * e;
+  s.v = (s.v - omega * c * dt) * e;
+};
+const newSpring = (): Spring => ({ x: 0, v: 0 });
 const GREETED_KEY = 'sadhya_mascot_greeted_v1';
 
 export interface MascotTouchHandlers {
@@ -82,6 +106,10 @@ interface SceneProps extends MascotTouchHandlers {
   initialClip: 'Walk_In' | 'Wave_Greeting' | 'Idle_Breathing';
   onReady?: () => void;
   onActionChange?: (clip: MascotActionName) => void;
+  /** Loaded and waiting out of sight until the other companion sets off. */
+  held?: boolean;
+  /** Receives taps and drags; the canvas itself is wider than the companion and lets them through. */
+  hitArea?: HTMLElement | null;
 }
 
 function StudentRigActor({
@@ -92,7 +120,13 @@ function StudentRigActor({
   onActionChange,
   onTouch,
   onSpin,
+  held = false,
+  hitArea,
+  shadowRef,
 }: MascotTouchHandlers & {
+  held?: boolean;
+  hitArea?: HTMLElement | null;
+  shadowRef: React.RefObject<THREE.Mesh | null>;
   modelUrl: string;
   controllerRef: React.MutableRefObject<StudentMascotHandle | null>;
   initialClip: 'Walk_In' | 'Wave_Greeting' | 'Idle_Breathing';
@@ -108,6 +142,11 @@ function StudentRigActor({
   const queueRef = useRef<{ clip: MascotActionName; hint: boolean }[]>([]);
   const playingHintRef = useRef(false);
   const onGoneRef = useRef<(() => void) | null>(null);
+  const onLeavingRef = useRef<(() => void) | null>(null);
+  /** Asked to leave while falling or walking in: goes as soon as it stands. */
+  const leaveNextRef = useRef(false);
+  const heldRef = useRef(held);
+  heldRef.current = held;
   const idleTimerRef = useRef<number | null>(null);
   const startedUrlRef = useRef<string | null>(null);
   const readyFiredRef = useRef(false);
@@ -160,15 +199,29 @@ function StudentRigActor({
     return c;
   }, [scene, gl]);
 
-  /** Bones that follow the pointer, plus the root that carries a walk. */
+  /** Bones that turn towards what the student is looking at, plus the ones that carry the body. */
   const bones = useMemo(() => {
     const get = (n: string) => clonedScene.getObjectByName(n) ?? null;
-    return { root: get('Root'), neck: get('Neck'), head: get('Head'), eyes: [get('Eye_L'), get('Eye_R')] };
+    return {
+      root: get('Root'),
+      hips: get('Hips'),
+      spine: get('Spine'),
+      chest: get('Chest'),
+      neck: get('Neck'),
+      head: get('Head'),
+      eyes: [get('Eye_L'), get('Eye_R')],
+    };
   }, [clonedScene]);
   /** A walk interrupted by a trip, resumed from the same step afterwards. */
   const walkRef = useRef<{ clip: MascotActionName; time: number; pos: THREE.Vector3; quat: THREE.Quaternion; holdUntil: number } | null>(null);
   const trippedRef = useRef(false);
-  const lookRef = useRef({ yaw: 0, pitch: 0, weight: 0, targetYaw: 0, targetPitch: 0, movedAt: -1e9 });
+  const lookPointRef = useRef<{ x: number; y: number } | null>(null);
+  const lookRef = useRef({
+    eyes: [newSpring(), newSpring()],
+    head: [newSpring(), newSpring()],
+    neck: [newSpring(), newSpring()],
+    chest: newSpring(),
+  });
   const poseRef = useRef(new Map<THREE.Object3D, THREE.Quaternion>());
   const spinRef = useRef({ yaw: 0, velocity: 0, dragging: false });
 
@@ -196,7 +249,7 @@ function StudentRigActor({
         return;
       }
       const r = Math.random();
-      const next: MascotActionName = r < 0.42 ? 'Look_Around' : r < 0.78 ? 'Smile' : 'Blink';
+      const next: MascotActionName = r < 0.42 && !lookPointRef.current ? 'Look_Around' : r < 0.78 ? 'Smile' : 'Blink';
       playClip(next, false);
     }, delay);
   };
@@ -260,6 +313,18 @@ function StudentRigActor({
         walk.holdUntil = performance.now() + 320;
         return;
       }
+      if (leaveNextRef.current && finishedName !== 'Walk_Away') {
+        leaveNextRef.current = false;
+        queueRef.current = [];
+        playClip('Walk_Away', false, 0.3);
+        return;
+      }
+      if (finishedName === 'Walk_In' && actionsRef.current.Wave_Greeting) {
+        // Arrived: say hello before anything that was waiting
+        playingHintRef.current = false;
+        playClip('Wave_Greeting', false, 0.3);
+        return;
+      }
       if (finishedName === 'Walk_Away') {
         const onGone = onGoneRef.current;
         onGoneRef.current = null;
@@ -299,11 +364,10 @@ function StudentRigActor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clonedScene, animations, modelUrl]);
 
-  /** Never cut a walk: any other clip would teleport the body to the centre. */
-  const isWalking = () =>
-    currentClipRef.current === 'Walk_In' || currentClipRef.current === 'Walk_Away' || walkRef.current !== null;
+  const isTravelling = () =>
+    walkRef.current !== null || (currentClipRef.current !== null && TRAVELLING.includes(currentClipRef.current));
   const gesture = (name: MascotActionName, fadeSec: number) => {
-    if (isWalking()) return;
+    if (isTravelling()) return;
     playingHintRef.current = false;
     playClip(name, false, fadeSec);
   };
@@ -328,12 +392,13 @@ function StudentRigActor({
 
   // Tap, drag to turn, and catching the feet mid-walk
   useEffect(() => {
-    const el = gl.domElement;
+    const el = hitArea;
+    if (!el) return;
     el.style.touchAction = 'pan-y'; // phones can still scroll the page from here
     let start: { x: number; y: number; lastX: number; lastT: number; turned: number } | null = null;
 
     const zoneAt = (e: PointerEvent): TouchZone | null => {
-      const r = el.getBoundingClientRect();
+      const r = gl.domElement.getBoundingClientRect();
       const half = Math.tan(THREE.MathUtils.degToRad(35 / 2)) * 2.58;
       const x = ((e.clientX - r.left) / r.width * 2 - 1) * half * (r.width / r.height);
       const y = (1 - (e.clientY - r.top) / r.height * 2) * half + 0.02;
@@ -342,20 +407,20 @@ function StudentRigActor({
       return y > 0.32 ? 'head' : y < -0.46 ? 'feet' : 'body';
     };
     const down = (e: PointerEvent) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || heldRef.current) return;
       start = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastT: e.timeStamp, turned: 0 };
       el.setPointerCapture?.(e.pointerId);
     };
     const move = (e: PointerEvent) => {
       if (!start) {
-        if (e.pointerType === 'mouse' && !trippedRef.current && isWalking() && zoneAt(e) === 'feet' && tripWalk()) {
+        if (e.pointerType === 'mouse' && !trippedRef.current && isTravelling() && zoneAt(e) === 'feet' && tripWalk()) {
           onTouchRef.current?.('feet', true);
         }
         return;
       }
       const spin = spinRef.current;
       if (!spin.dragging) {
-        if (Math.abs(e.clientX - start.x) < 8 || isWalking()) return;
+        if (Math.abs(e.clientX - start.x) < 8 || isTravelling()) return;
         spin.dragging = true;
         start.lastX = e.clientX;
         el.style.cursor = 'grabbing';
@@ -384,34 +449,25 @@ function StudentRigActor({
       if (e.type === 'pointercancel' || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) return;
       const zone = zoneAt(e);
       if (!zone) return;
-      if (isWalking()) {
+      if (isTravelling()) {
         if (zone === 'feet' && tripWalk()) onTouchRef.current?.('feet', true);
         return;
       }
       onTouchRef.current?.(zone, false);
-    };
-    const look = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      const l = lookRef.current;
-      l.targetYaw = THREE.MathUtils.clamp(Math.atan2(e.clientX - (r.left + r.width / 2), 420), -0.8, 0.8);
-      l.targetPitch = THREE.MathUtils.clamp(Math.atan2(e.clientY - (r.top + r.height * 0.28), 620), -0.32, 0.42);
-      l.movedAt = performance.now();
     };
     el.style.cursor = 'grab';
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    window.addEventListener('pointermove', look, { passive: true });
     return () => {
       el.removeEventListener('pointerdown', down);
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
-      window.removeEventListener('pointermove', look);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gl, bones]);
+  }, [gl, bones, hitArea]);
 
   /** Turns a bone in the companion's own frame, on top of the running clip. */
   const turnBone = (bone: THREE.Object3D | null, yaw: number, pitch: number) => {
@@ -425,8 +481,10 @@ function StudentRigActor({
   };
 
   useImperativeHandle(controllerRef, () => ({
-    playGreeting: () => playClip(actionsRef.current.Walk_In ? 'Walk_In' : 'Wave_Greeting', false, 0.15),
-    playIdle: () => playClip('Idle_Breathing', true, 0.32),
+    playGreeting: () => gesture('Wave_Greeting', 0.25),
+    playIdle: () => {
+      if (!isTravelling()) playClip('Idle_Breathing', true, 0.32);
+    },
     playWave: () => gesture('Wave_Greeting', 0.25),
     playSmile: () => gesture('Smile', 0.28),
     playBlink: () => gesture('Blink', 0.08),
@@ -434,14 +492,20 @@ function StudentRigActor({
     playPoint: (dir) => gesture(dir === 'left' ? 'Point_Left' : 'Point_Right', 0.24),
     playThinking: () => gesture('Thinking', 0.26),
     playCelebrate: () => gesture('Celebrate', 0.22),
-    playWalkAway: (onGone) => {
+    playWalkAway: (onGone, onLeaving) => {
       if (!actionsRef.current.Walk_Away) {
+        onLeaving?.();
         onGone?.();
         return;
       }
       onGoneRef.current = onGone ?? null;
+      onLeavingRef.current = onLeaving ?? null;
       queueRef.current = [];
-      playClip('Walk_Away', false, 0.28);
+      if (isTravelling()) leaveNextRef.current = true;
+      else playClip('Walk_Away', false, 0.28);
+    },
+    lookAt: (point) => {
+      lookPointRef.current = point;
     },
     playHoverAck: () => {
       const cur = currentClipRef.current;
@@ -458,7 +522,9 @@ function StudentRigActor({
       // Only the latest hint matters: the pointer has moved on from the previous one
       if (hint) queueRef.current = queueRef.current.filter((q) => !q.hint);
       const busyWithReaction = hint && cur !== null && !RESTING.includes(cur) && !playingHintRef.current;
-      if (isWalking() || busyWithReaction || (opts?.afterCurrent && cur && cur !== 'Idle_Breathing')) {
+      // A pointer hint is about right now; it would make no sense after a fall
+      if (hint && isTravelling() && cur !== 'Walk_In') return;
+      if (isTravelling() || busyWithReaction || (opts?.afterCurrent && cur && cur !== 'Idle_Breathing')) {
         queueRef.current.push(...items.filter((i) => !queueRef.current.some((q) => q.clip === i.clip)));
         return;
       }
@@ -471,6 +537,11 @@ function StudentRigActor({
 
   useFrame((_, delta) => {
     if (document.hidden || !mixerRef.current) return;
+    if (heldRef.current) {
+      // Draw one frame out of sight, so shaders and textures are ready before the first step
+      gl.domElement.style.opacity = '0';
+      return;
+    }
     const dt = Math.min(delta, 0.05);
     // The mixer skips bones whose value did not change, so take last frame's extra turn off first
     poseRef.current.forEach((q, bone) => bone.quaternion.copy(q));
@@ -503,20 +574,65 @@ function StudentRigActor({
     }
     if (groupRef.current) groupRef.current.rotation.y = spin.yaw;
 
-    // Watch the pointer while resting, and look back at the student when it stops
+    // Turn to the thing being pointed at: eyes first, then head and neck, shoulders only for a wide turn
     const l = lookRef.current;
-    const active = performance.now() - l.movedAt < 3500;
-    const resting = cur !== null && RESTING.includes(cur) && Math.cos(spin.yaw) > 0.5;
-    l.weight = THREE.MathUtils.damp(l.weight, resting ? (cur === 'Look_Around' ? 0.35 : 1) : 0, 6, dt);
-    l.yaw = THREE.MathUtils.damp(l.yaw, active ? l.targetYaw : 0, 7, dt);
-    l.pitch = THREE.MathUtils.damp(l.pitch, active ? l.targetPitch : 0, 7, dt);
-    if (l.weight > 0.01 && (Math.abs(l.yaw) > 0.004 || Math.abs(l.pitch) > 0.004)) {
+    const at = cur !== null && RESTING.includes(cur) && cur !== 'Look_Around' && Math.cos(spin.yaw) > 0.5 ? lookPointRef.current : null;
+    let yaw = 0;
+    let pitch = 0;
+    if (at) {
+      const r = gl.domElement.getBoundingClientRect();
+      const clamp = THREE.MathUtils.clamp;
+      yaw = clamp(Math.atan2(at.x - (r.left + r.width / 2), 420), -0.8, 0.8);
+      pitch = clamp(Math.atan2(at.y - (r.top + r.height * 0.28), 620), -0.32, 0.42);
+    }
+    const wide = Math.sign(yaw) * Math.max(0, Math.abs(yaw) - 0.3);
+    // While the head catches up the eyes carry the difference, then settle back to centre
+    spring(l.head[0], yaw * 0.56, 7.5, dt);
+    spring(l.head[1], pitch * 0.62, 7.5, dt);
+    spring(l.neck[0], yaw * 0.24, 6, dt);
+    spring(l.neck[1], pitch * 0.26, 6, dt);
+    spring(l.chest, wide * 0.3, 4.5, dt);
+    spring(l.eyes[0], THREE.MathUtils.clamp((yaw - l.head[0].x - l.neck[0].x - l.chest.x) * 0.7, -0.19, 0.19), 22, dt);
+    spring(l.eyes[1], THREE.MathUtils.clamp((pitch - l.head[1].x - l.neck[1].x) * 0.7, -0.1, 0.12), 22, dt);
+    const moving = [l.head[0], l.head[1], l.neck[0], l.neck[1], l.chest, l.eyes[0], l.eyes[1]].some((q) => Math.abs(q.x) > 0.002);
+    if (moving) {
       clonedScene.updateWorldMatrix(true, true);
-      turnBone(bones.neck, l.yaw * 0.3 * l.weight, l.pitch * 0.3 * l.weight);
-      bones.neck?.updateWorldMatrix(false, true);
-      turnBone(bones.head, l.yaw * 0.5 * l.weight, l.pitch * 0.6 * l.weight);
-      bones.head?.updateWorldMatrix(false, true);
-      bones.eyes.forEach((eye) => turnBone(eye, l.yaw * 0.2 * l.weight, l.pitch * 0.2 * l.weight));
+      const chain: [THREE.Object3D | null, number, number][] = [
+        [bones.spine, l.chest.x * 0.4, 0],
+        [bones.chest, l.chest.x * 0.6, 0],
+        [bones.neck, l.neck[0].x, l.neck[1].x],
+        [bones.head, l.head[0].x, l.head[1].x],
+      ];
+      for (const [bone, y, p] of chain) {
+        turnBone(bone, y, p);
+        bone?.updateWorldMatrix(false, true);
+      }
+      bones.eyes.forEach((eye) => turnBone(eye, l.eyes[0].x, l.eyes[1].x));
+    }
+
+    // Fade with the walk itself, so opacity and steps can never drift apart
+    const walkName = walk?.clip ?? cur;
+    let opacity = heldRef.current ? 0 : 1;
+    if (walkName === 'Walk_In' || walkName === 'Walk_Away') {
+      const time = walk && walk.holdUntil === Infinity ? walk.time : actionsRef.current[walkName]?.time ?? 0;
+      if (walkName === 'Walk_In') opacity *= THREE.MathUtils.smoothstep(time, FADE_IN[0], FADE_IN[1]);
+      else {
+        opacity *= 1 - THREE.MathUtils.smoothstep(time, FADE_OUT[0], FADE_OUT[1]);
+        if (time >= LEAVING_AT && onLeavingRef.current) {
+          const onLeaving = onLeavingRef.current;
+          onLeavingRef.current = null;
+          onLeaving();
+        }
+      }
+    }
+    gl.domElement.style.opacity = opacity.toFixed(3);
+
+    // The contact shadow stays under the body's weight
+    if (shadowRef.current && bones.hips) {
+      const hips = bones.hips.getWorldPosition(new THREE.Vector3());
+      const low = THREE.MathUtils.clamp(1 - (hips.y + 0.78) / 0.6, 0, 1);
+      shadowRef.current.position.set(hips.x, -0.785, hips.z * 0.6);
+      shadowRef.current.scale.set(0.92 + 0.25 * low, 0.42 + 0.2 * low, 1);
     }
     if (!readyFiredRef.current && startedUrlRef.current === modelUrl) {
       readyFiredRef.current = true;
@@ -533,7 +649,7 @@ function StudentRigActor({
   );
 }
 
-function GroundContactShadow({ isDarkMode }: { isDarkMode: boolean }) {
+function GroundContactShadow({ isDarkMode, meshRef }: { isDarkMode: boolean; meshRef: React.RefObject<THREE.Mesh | null> }) {
   const tex = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 128;
@@ -555,7 +671,7 @@ function GroundContactShadow({ isDarkMode }: { isDarkMode: boolean }) {
   useEffect(() => () => tex.dispose(), [tex]);
 
   return (
-    <mesh position={[0, -0.785, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.92, 0.42, 1]}>
+    <mesh ref={meshRef} position={[0, -0.785, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.92, 0.42, 1]}>
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial
         map={tex}
@@ -589,7 +705,10 @@ export default function StudentMascotStage({
   onActionChange,
   onTouch,
   onSpin,
+  held,
+  hitArea,
 }: StudentMascotStageProps) {
+  const shadowRef = useRef<THREE.Mesh | null>(null);
   const modelUrl = COMPANION_MODELS[companion];
 
   return (
@@ -602,6 +721,7 @@ export default function StudentMascotStage({
         gl.setClearColor(0x000000, 0);
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = isDarkMode ? 1.24 : 1.18;
+        gl.domElement.style.opacity = '0'; // the actor shows itself on its first frame
       }}
     >
       <ExposureSync isDarkMode={isDarkMode} />
@@ -612,7 +732,7 @@ export default function StudentMascotStage({
       <directionalLight position={[2.5, 1.7, 2.2]} intensity={isDarkMode ? 0.82 : 0.75} color="#e0ecff" />
       <directionalLight position={[0.4, 2.3, -3.0]} intensity={isDarkMode ? 1.15 : 0.82} color="#ffffff" />
 
-      <GroundContactShadow isDarkMode={isDarkMode} />
+      <GroundContactShadow isDarkMode={isDarkMode} meshRef={shadowRef} />
       <StudentRigActor
         key={modelUrl}
         modelUrl={modelUrl}
@@ -622,6 +742,9 @@ export default function StudentMascotStage({
         onActionChange={onActionChange}
         onTouch={onTouch}
         onSpin={onSpin}
+        held={held}
+        hitArea={hitArea}
+        shadowRef={shadowRef}
       />
     </Canvas>
   );
