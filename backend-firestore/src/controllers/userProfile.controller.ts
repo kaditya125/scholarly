@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { userProfileService } from '../services/userProfile.service';
+import { ProfileValidationError, userProfileService } from '../services/userProfile.service';
 import { StudentProfile } from '../types/studentContext.types';
 
 /**
@@ -37,6 +37,9 @@ export class UserProfileController {
       const updated = await userProfileService.updateProfile(userId, patch, markComplete);
       res.json(updated || {});
     } catch (error) {
+      if (error instanceof ProfileValidationError) {
+        return res.status(error.statusCode).json({ error: error.message, field: error.field });
+      }
       next(error);
     }
   };

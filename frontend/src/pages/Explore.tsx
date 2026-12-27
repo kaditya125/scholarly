@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
+import { useAuth } from '../lib/AuthContext';
 
 export interface PublishedAsset {
   id: string;
@@ -65,12 +66,20 @@ const TYPE_CONFIG: Record<string, { label: string; icon: React.ReactNode; color:
 };
 
 export default function Explore() {
+  const { user } = useAuth();
   const [assets, setAssets] = useState<PublishedAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [downloadedIds, setDownloadedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    try {
+      localStorage.setItem(`sadhya_explored_${user.uid}`, 'true');
+    } catch {}
+  }, [user?.uid]);
 
   useEffect(() => {
     const mockAssets: PublishedAsset[] = [

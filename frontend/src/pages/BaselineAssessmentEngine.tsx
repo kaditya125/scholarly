@@ -6,6 +6,7 @@ import { useAdaptiveAssessment } from '../hooks/api/useAdaptiveAssessment';
 import { PreAssessmentScreen } from '../components/assessment/PreAssessmentScreen';
 
 import { useAuth } from '../lib/AuthContext';
+import { markOnboardingSkipped } from '../lib/authFlow';
 import { sendRealNotification } from '../lib/api/realtimeNotifications';
 
 export default function BaselineAssessmentEngine() {
@@ -28,7 +29,7 @@ export default function BaselineAssessmentEngine() {
     trackHover,
     loadError,
     retry,
-  } = useAdaptiveAssessment({ autoStart: true });
+  } = useAdaptiveAssessment({ autoStart: false });
 
   const [showPreModal, setShowPreModal] = useState(true);
   const [showConfidencePrompt, setShowConfidencePrompt] = useState(false);
@@ -80,7 +81,7 @@ export default function BaselineAssessmentEngine() {
   };
 
   const handleSkip = () => {
-    sessionStorage.setItem('onboarding_skipped', 'true');
+    markOnboardingSkipped(user?.uid);
     navigate('/dashboard', { replace: true });
   };
 

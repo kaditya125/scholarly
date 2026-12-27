@@ -16,6 +16,12 @@ import {
   sendEmailVerification,
   updateProfile,
   reload,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  applyActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
 } from "firebase/auth";
 const firebaseConfig = {
   apiKey:            import.meta.env.VITE_FIREBASE_API_KEY,
@@ -43,6 +49,12 @@ export {
   sendEmailVerification,
   updateProfile,
   reload,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  applyActionCode,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
 };
 
 /**

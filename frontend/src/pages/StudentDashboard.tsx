@@ -35,6 +35,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { OpenAI, Groq, Nvidia } from '@lobehub/icons';
 import { cn } from "../lib/utils";
 import { useAuth } from "../lib/AuthContext";
+import { celebrationKey, ONBOARDING_COMPLETED_KEY, shouldShowOnboardingCelebration } from "../lib/authFlow";
 import { useProfile } from "../hooks/api/useProfile";
 import { useUserStats } from "../hooks/api/useUserStats";
 import { useLaunchTest } from "../hooks/ai/useLaunchTest";
@@ -133,25 +134,27 @@ export default function StudentDashboard() {
       return;
     }
 
-    const localKey = `sadhya_celebrated_${user.uid}`;
+    const localKey = celebrationKey(user.uid);
     const hasCelebratedLocal = localStorage.getItem(localKey) === 'true';
     const hasCelebratedProfile = profile?.hasCelebratedOnboarding === true;
+    const justOnboarded = sessionStorage.getItem(ONBOARDING_COMPLETED_KEY) === 'true';
 
-    // Check if newly onboarded
-    const justOnboarded = sessionStorage.getItem('onboarding_completed') === 'true';
-
-    if (!hasCelebratedLocal && !hasCelebratedProfile && (justOnboarded || profile?.isComplete)) {
+    if (shouldShowOnboardingCelebration({
+      justOnboarded,
+      hasCelebratedLocal,
+      hasCelebratedProfile,
+    })) {
       setShowCelebration(true);
     }
-  }, [user?.uid, profile?.isComplete, profile?.hasCelebratedOnboarding, searchParams]);
+  }, [user?.uid, profile?.hasCelebratedOnboarding, searchParams]);
 
   const handleCelebrationClose = () => {
     setShowCelebration(false);
     mascotRef.current?.playCelebrate();
     if (!user?.uid) return;
     // Persist so the welcome shows once per student, across devices (profile) and reloads (local).
-    localStorage.setItem(`sadhya_celebrated_${user.uid}`, 'true');
-    sessionStorage.removeItem('onboarding_completed');
+    localStorage.setItem(celebrationKey(user.uid), 'true');
+    sessionStorage.removeItem(ONBOARDING_COMPLETED_KEY);
     updateProfile({ hasCelebratedOnboarding: true }).catch(() => {});
   };
 

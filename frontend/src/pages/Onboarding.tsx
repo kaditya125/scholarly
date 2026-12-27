@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
   ArrowRight, ArrowLeft, Check, Sparkles, Target as TargetIcon,
-  BookOpen, Clock, Languages, Palette, Layers, Compass,
+  BookOpen, Clock, Languages, Palette, Layers, Compass, AlertCircle,
 } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
 import GoalCapture from '../components/onboarding/GoalCapture';
 import { useProfile } from '../hooks/api/useProfile';
 import { BrandMark } from '../components/auth/AuthShell';
-import { baselineAssessmentApi } from '../lib/api/studentDigitalTwin';
 import { sendRealNotification } from '../lib/api/realtimeNotifications';
+import {
+  clearOnboardingSkipped,
+  isOnboardingComplete,
+  markOnboardingSkipped,
+  ONBOARDING_COMPLETED_KEY,
+  validateOnboardingCompletion,
+  validateOnboardingStep,
+} from '../lib/authFlow';
 import {
   LearningProfile, GOAL_GROUPS, BOARDS, STREAMS, SUBJECTS, LEVELS, TARGET_SUGGESTIONS,
   STUDY_TIMES, LEARNING_STYLES, LANGUAGES, autoStream, showStreamStep, suggestedSubjects,
@@ -59,28 +66,43 @@ const GEN_MESSAGES = [
 
 export default function Onboarding() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isEditMode = searchParams.get('edit') === '1';
   const { user } = useAuth();
-  const { profile: saved, updateProfile } = useProfile();
+  const { profile: saved, isLoading: profileLoading, updateProfile } = useProfile();
   const reduced = useReducedMotion();
 
   const [profile, setProfile] = useState<LearningProfile>({});
+  const profileRef = useRef<LearningProfile>({});
   const [index, setIndex] = useState(0);
   const [dir, setDir] = useState(1);
   const [phase, setPhase] = useState<'wizard' | 'generating'>('wizard');
   const [genStep, setGenStep] = useState(0);
+  const [stepError, setStepError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const seeded = useRef(false);
   const advancing = useRef(false);
+  const finishingRef = useRef(false);
 
   const firstName = (user?.displayName || '').trim().split(' ')[0] || 'there';
 
-  // Seed local state from any previously-saved profile once (returning/partial users). If the
-  // student already finished onboarding, don't force them through it again.
+  const commitProfile = (next: LearningProfile): LearningProfile => {
+    profileRef.current = next;
+    setProfile(next);
+    return next;
+  };
+
+  // Seed local state from any previously-saved profile once (returning/partial users).
+  // Allow editing completed profiles when explicitly opened via ?edit=1.
   useEffect(() => {
-    if (seeded.current || !saved) return;
+    if (seeded.current || profileLoading || !saved) return;
     seeded.current = true;
-    if (saved.isComplete) { navigate('/dashboard', { replace: true }); return; }
-    setProfile(saved);
-  }, [saved, navigate]);
+    if (isOnboardingComplete(saved) && !isEditMode) {
+      navigate('/dashboard', { replace: true });
+      return;
+    }
+    commitProfile(saved);
+  }, [saved, profileLoading, isEditMode, navigate]);
 
   // The step list is dynamic: the Stream step only appears when the goal calls for it.
   const steps: StepDef[] = useMemo(() => {
@@ -99,59 +121,109 @@ export default function Onboarding() {
   const step = steps[Math.min(index, total - 1)];
   const pct = Math.round(((index + 1) / total) * 100);
 
-  const patch = (p: Partial<LearningProfile>) => setProfile((prev) => ({ ...prev, ...p }));
+  const patch = (p: Partial<LearningProfile>) => {
+    setStepError(null);
+    setSaveError(null);
+    commitProfile({ ...profileRef.current, ...p });
+  };
 
-  const persist = (extra?: Partial<LearningProfile>) => {
-    // Fire-and-forget autosave so a student who drops off keeps everything they entered.
-    updateProfile({ ...profile, ...extra }).catch(() => {});
+  const persist = (snapshot: LearningProfile) => {
+    // Fire-and-forget autosave using latest merged snapshot (never a stale closure).
+    updateProfile(snapshot).catch(() => {});
   };
 
   const goNext = (extra?: Partial<LearningProfile>) => {
-    if (advancing.current) return;
+    if (advancing.current || finishingRef.current) return;
+    const merged = extra ? commitProfile({ ...profileRef.current, ...extra }) : profileRef.current;
+
+    const validationError = validateOnboardingStep(step.key, merged);
+    if (validationError) {
+      setStepError(validationError);
+      return;
+    }
+
+    setStepError(null);
+    setSaveError(null);
     advancing.current = true;
     setTimeout(() => { advancing.current = false; }, 260);
-    persist(extra);
-    if (index >= total - 1) { finish(extra); return; }
+    if (index >= total - 1) {
+      void finish(merged);
+      return;
+    }
+    persist(merged);
     setDir(1);
     setIndex((i) => i + 1);
   };
 
   const goBack = () => {
-    if (index === 0) return;
-    persist();
+    if (index === 0 || finishingRef.current) return;
+    setStepError(null);
+    setSaveError(null);
+    persist(profileRef.current);
     setDir(-1);
     setIndex((i) => i - 1);
   };
 
   const skipAll = () => {
-    sessionStorage.setItem('onboarding_skipped', 'true');
-    persist();
+    markOnboardingSkipped(user?.uid);
+    persist(profileRef.current);
     navigate('/dashboard', { replace: true });
   };
 
-  const finish = async (extra?: Partial<LearningProfile>) => {
+  const finish = async (finalSnapshot?: LearningProfile) => {
+    if (finishingRef.current) return;
+    const merged = finalSnapshot ?? profileRef.current;
+    const completionError = validateOnboardingCompletion(merged);
+    if (completionError) {
+      setSaveError(completionError);
+      const goalIdx = steps.findIndex((s) => s.key === 'goal');
+      const subjectsIdx = steps.findIndex((s) => s.key === 'subjects');
+      if (!((merged.goal || merged.targetExam || '').trim()) && goalIdx >= 0) {
+        setIndex(goalIdx);
+      } else if ((!merged.subjects || merged.subjects.length === 0) && subjectsIdx >= 0) {
+        setIndex(subjectsIdx);
+      }
+      return;
+    }
+
+    finishingRef.current = true;
+    setSaveError(null);
+    setStepError(null);
     setPhase('generating');
     try {
-      await updateProfile({ ...profile, ...extra, markComplete: true });
+      const updated = await updateProfile({ ...merged, markComplete: true });
+      if (!isOnboardingComplete(updated)) {
+        throw new Error('Profile save did not confirm onboarding completion.');
+      }
+      commitProfile(updated);
+      clearOnboardingSkipped(user?.uid);
+
       if (user?.uid) {
-        // Never wipe a completed baseline assessment on onboarding finish.
-        if (!(saved as any)?.baselineCompleted) {
-          await baselineAssessmentApi.resetAssessment(user.uid).catch(() => {});
-        }
         sendRealNotification({
           userId: user.uid,
           type: 'welcome',
           category: 'system',
           title: `Welcome to Sadhya, ${firstName}!`,
-          body: `Your academic profile is ready for ${profile.goal || 'your target exam'}. Take the Baseline Assessment to establish your starting level and weak areas.`,
+          body: `Your academic profile is ready for ${updated.goal || updated.targetExam || 'your target exam'}. Take the Baseline Assessment to establish your starting level and weak areas.`,
           actionUrl: '/baseline-assessment',
           priority: 'high',
         }).catch(() => {});
       }
-    } catch { /* non-fatal — partial autosaves already persisted their data */ }
-    sessionStorage.setItem('onboarding_completed', 'true');
-    // Navigate immediately once the profile save completes (no fake 2.4s loading theatre).
-    navigate('/baseline-assessment', { replace: true });
+
+      sessionStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
+      // Edit mode returns to Dashboard; first-time completion heads to Baseline Assessment.
+      navigate(isEditMode ? '/dashboard' : '/baseline-assessment', { replace: true });
+    } catch (err: any) {
+      // Fail closed: NEVER set onboarding_completed or navigate away when save fails.
+      setPhase('wizard');
+      setSaveError(
+        err?.response?.data?.error ||
+          err?.message ||
+          'Could not save your profile right now. Please check your connection and try again.'
+      );
+    } finally {
+      finishingRef.current = false;
+    }
   };
 
   // Single-select choice: set + auto-advance for a snappy, non-form feel.
@@ -167,6 +239,7 @@ export default function Onboarding() {
   if (phase === 'generating') return <GenerationScreen genStep={genStep} firstName={firstName} />;
 
   const slide = reduced ? 0 : 32;
+  const displayedError = saveError || stepError;
 
   return (
     <div className="min-h-screen w-full bg-white dark:bg-[#0b0b0c] text-slate-900 dark:text-white antialiased flex flex-col">
@@ -223,6 +296,16 @@ export default function Onboarding() {
           </motion.div>
         </AnimatePresence>
 
+        {displayedError && (
+          <div
+            role="alert"
+            className="mt-6 flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-700 dark:text-rose-300"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{displayedError}</span>
+          </div>
+        )}
+
         {/* ── Footer nav ─────────────────────────────────────────────────────── */}
         <div className="flex items-center justify-between gap-4 pt-10 mt-auto">
           <button
@@ -234,19 +317,23 @@ export default function Onboarding() {
             Back
           </button>
 
-          <div className="flex items-center gap-4">
-            <button
-              onClick={skipAll}
-              className="text-[13px] font-medium text-slate-400 dark:text-gray-500 hover:text-slate-700 dark:hover:text-gray-300 transition-colors"
-            >
-              Skip for now
-            </button>
-            {step.key !== 'welcome' && (
-              <PrimaryButton onClick={() => goNext()}>
-                {index >= total - 1 ? 'Finish' : 'Continue'}
-              </PrimaryButton>
-            )}
-          </div>
+          {step.key !== 'target' && (
+            <div className="flex items-center gap-4">
+              {!isEditMode && (
+                <button
+                  onClick={skipAll}
+                  className="text-[13px] font-medium text-slate-400 dark:text-gray-500 hover:text-slate-700 dark:hover:text-gray-300 transition-colors"
+                >
+                  Skip for now
+                </button>
+              )}
+              {step.key !== 'welcome' && (
+                <PrimaryButton onClick={() => goNext()}>
+                  {index >= total - 1 ? (saveError ? 'Retry save' : isEditMode ? 'Save changes' : 'Finish') : 'Continue'}
+                </PrimaryButton>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

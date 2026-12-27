@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import {
   User, BookOpen, Brain, MessageSquare, Compass,
@@ -8,6 +9,9 @@ import {
 import { useAuth } from '../../lib/AuthContext';
 import { useProfile } from '../../hooks/api/useProfile';
 import { useUserStats } from '../../hooks/api/useUserStats';
+import { notebooksApi } from '../../lib/api/notebooks';
+import { api } from '../../lib/api/client';
+import { isOnboardingComplete } from '../../lib/authFlow';
 import { profileCompletion, goalHeadline } from '../../lib/onboardingOptions';
 import { cn } from '../../lib/utils';
 import { PassportPromoCard } from '../passport/PassportPromoCard';
@@ -33,7 +37,7 @@ const STEPS: ChecklistStep[] = [
     description: 'Build your AI learning profile so the tutor is personalized to your goal',
     time: '2 MIN',
     icon: User,
-    path: '/onboarding',
+    path: '/onboarding?edit=1',
     image: '/images/dashboard/onboarding-profile.webp',
     imageAlt: 'Colorful 3D peach-coral academic profile card with frosted avatar disc and slider toggle',
     backdrop: '#fce0da',
@@ -87,21 +91,45 @@ const STEPS: ChecklistStep[] = [
 // ─── Completion signals ─────────────────────────────────────────────────────────
 
 function useChecklistCompletion() {
+  const { user } = useAuth();
   const { profile, isLoading: profileLoading } = useProfile();
   const { stats, isLoading: statsLoading } = useUserStats();
 
+  const notebooksQuery = useQuery({
+    queryKey: ['onboardingChecklistNotebooks', user?.uid],
+    queryFn: () => notebooksApi.getNotebooks(),
+    enabled: !!user?.uid,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const chatSessionsQuery = useQuery({
+    queryKey: ['onboardingChecklistChats', user?.uid],
+    queryFn: async () => {
+      const res = await api.get(`/chat/sessions?userId=${user!.uid}`);
+      return Array.isArray(res.data) ? res.data : [];
+    },
+    enabled: !!user?.uid,
+    staleTime: 1000 * 60 * 5,
+  });
+
   const completedSteps = useMemo<Record<string, boolean>>(() => {
-    const profileDone = !!profile?.isComplete;
-    const notebookDone = (stats?.completionPercentage ?? 0) > 0;
+    const profileDone = isOnboardingComplete(profile);
+    const notebookDone = (notebooksQuery.data?.length ?? 0) > 0;
     const assessmentDone =
       Boolean((profile as any)?.baselineCompleted) ||
       Boolean((profile as any)?.baselineSummary?.completedAt) ||
       Boolean((stats as any)?.baselineCompleted) ||
       (typeof stats?.examReadiness === 'number' && stats.examReadiness > 0) ||
       (profile?.weakAreas?.length ?? 0) > 0;
-    const chatDone = (stats?.gamification?.studyStreakDays ?? 0) > 0 ||
-                     (stats?.performanceHistory?.length ?? 0) > 0;
-    const exploreDone = (stats?.gamification?.xp ?? 0) > 100;
+    const chatDone = (chatSessionsQuery.data?.length ?? 0) > 0;
+    const exploreDone = (() => {
+      if (!user?.uid || typeof window === 'undefined') return false;
+      try {
+        return localStorage.getItem(`sadhya_explored_${user.uid}`) === 'true';
+      } catch {
+        return false;
+      }
+    })();
 
     return {
       profile: profileDone,
@@ -110,7 +138,7 @@ function useChecklistCompletion() {
       chat: chatDone,
       explore: exploreDone,
     };
-  }, [profile, stats]);
+  }, [profile, stats, notebooksQuery.data, chatSessionsQuery.data, user?.uid]);
 
   const completedCount = Object.values(completedSteps).filter(Boolean).length;
   const allDone = completedCount === STEPS.length;
