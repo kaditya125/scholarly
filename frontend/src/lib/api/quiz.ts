@@ -1,4 +1,5 @@
 import { api } from './client';
+import { recordCompanionMoment } from '../companionMoments';
 
 /**
  * Quiz client — matches the backend (quiz.controller.ts / quizAttempts.service.ts) route-for-route.
@@ -59,6 +60,7 @@ export const quizApi = {
 
   async submitAttempt(attemptId: string, payload: { answers: Record<string, number>; timeSpentSeconds: number }): Promise<QuizAttempt> {
     const { data } = await api.post(`/quiz/attempts/${attemptId}/submit`, payload);
+    if (typeof data?.accuracy === 'number') recordCompanionMoment({ kind: 'test', accuracy: data.accuracy });
     return data;
   },
 

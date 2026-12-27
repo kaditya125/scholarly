@@ -23,7 +23,16 @@ export type MascotActionName =
   | 'Point_Right'
   | 'Thinking'
   | 'Celebrate'
-  | 'Walk_Away';
+  | 'Walk_Away'
+  | 'Nod_Yes'
+  | 'Shake_No'
+  | 'Thumbs_Up'
+  | 'Clap'
+  | 'Explain'
+  | 'Confused_Shrug'
+  | 'Sad'
+  | 'Surprised'
+  | 'Laugh';
 
 export interface StudentMascotHandle {
   playGreeting: () => void;
@@ -37,6 +46,8 @@ export interface StudentMascotHandle {
   playCelebrate: () => void;
   playWalkAway: () => void;
   playHoverAck: () => void;
+  /** Plays clips one after another. `afterCurrent` lets an entrance or gesture finish first. */
+  playReaction: (clips: MascotActionName[], opts?: { afterCurrent?: boolean }) => void;
 }
 
 const GREETED_KEY = 'sadhya_mascot_greeted_v1';
@@ -70,6 +81,7 @@ function StudentRigActor({
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const actionsRef = useRef<Partial<Record<MascotActionName, THREE.AnimationAction>>>({});
   const currentClipRef = useRef<MascotActionName | null>(null);
+  const queueRef = useRef<MascotActionName[]>([]);
   const idleTimerRef = useRef<number | null>(null);
   const startedUrlRef = useRef<string | null>(null);
   const readyFiredRef = useRef(false);
@@ -153,7 +165,8 @@ function StudentRigActor({
     if (!nextAction) return;
 
     const prevName = currentClipRef.current;
-    if (prevName === name && loop) return;
+    // Restarting the running clip would snap the body back to its first frame
+    if (prevName === name) return;
 
     if (idleTimerRef.current != null) {
       window.clearTimeout(idleTimerRef.current);
@@ -163,7 +176,8 @@ function StudentRigActor({
     const prevAction = prevName ? actions[prevName] : undefined;
     nextAction.reset();
     nextAction.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
-    nextAction.clampWhenFinished = !loop && name === 'Walk_Away';
+    // Hold the last frame so the next clip blends from it; otherwise the body snaps to the bind pose
+    nextAction.clampWhenFinished = !loop;
     nextAction.setEffectiveTimeScale(1);
     nextAction.setEffectiveWeight(1);
     nextAction.fadeIn(prevAction ? fadeSec : 0.08).play();
@@ -194,10 +208,11 @@ function StudentRigActor({
 
     const handleFinished = (e: { action: THREE.AnimationAction }) => {
       const finishedName = e.action.getClip().name as MascotActionName;
-      if (finishedName === 'Walk_Away') return;
-      if (finishedName !== 'Idle_Breathing') {
-        playClip('Idle_Breathing', true, 0.32);
-      }
+      // A clip that was already replaced can still finish while fading out; it must not cut the new one
+      if (finishedName !== currentClipRef.current || finishedName === 'Walk_Away') return;
+      const queued = queueRef.current.shift();
+      if (queued) playClip(queued, false, 0.3);
+      else if (finishedName !== 'Idle_Breathing') playClip('Idle_Breathing', true, 0.32);
     };
     mixer.addEventListener('finished', handleFinished);
 
@@ -240,8 +255,22 @@ function StudentRigActor({
     playWalkAway: () => playClip('Walk_Away', false, 0.28),
     playHoverAck: () => {
       const cur = currentClipRef.current;
-      if (cur === 'Walk_In' || cur === 'Celebrate' || cur === 'Walk_Away' || cur === 'Thinking') return;
+      // Hovering only livens up a resting companion; it never cuts off a gesture
+      if (cur !== 'Idle_Breathing' && cur !== 'Look_Around' && cur !== 'Blink') return;
       playClip(Math.random() < 0.55 ? 'Smile' : 'Wave_Greeting', false, 0.26);
+    },
+    playReaction: (clips, opts) => {
+      const known = clips.filter((c) => actionsRef.current[c]);
+      if (known.length === 0) return;
+      const cur = currentClipRef.current;
+      // Never cut the walk-in: any other clip would teleport the body to the centre
+      if (cur === 'Walk_In' || (opts?.afterCurrent && cur && cur !== 'Idle_Breathing')) {
+        queueRef.current.push(...known.filter((c) => !queueRef.current.includes(c)));
+        return;
+      }
+      // Keep what was already waiting, so a tap does not swallow a test-result reaction
+      queueRef.current.unshift(...known.slice(1));
+      playClip(known[0], false, 0.26);
     },
   }));
 

@@ -47,6 +47,7 @@ import QuickLaunchCards from "../components/dashboard/QuickLaunchCards";
 import { LearningVelocityWidget } from "../components/dashboard/LearningVelocityWidget";
 import { FocusAreasWidget } from "../components/dashboard/FocusAreasWidget";
 import { StudentMascot3D, type StudentMascotHandle } from "../components/dashboard/StudentMascot3D";
+import { reactionFor, takeCompanionMoment } from "../lib/companionMoments";
 import { getExamAvatar } from "../lib/examAvatars";
 import { getExamDoubts } from "../lib/examDoubts";
 import { AvatarThoughtBubble } from "../components/dashboard/AvatarThoughtBubble";
@@ -112,6 +113,8 @@ export default function StudentDashboard() {
   const launch = useLaunchTest();
   const mascotRef = useRef<StudentMascotHandle | null>(null);
   const lastThinkRef = useRef(0);
+  const lastExplainRef = useRef(0);
+  const lastEmptyAskRef = useRef(0);
 
   // React to genuine task completion events emitted elsewhere in the app
   useEffect(() => {
@@ -202,10 +205,21 @@ export default function StudentDashboard() {
     ? `${stats.totalTestsAttempted} Test${stats.totalTestsAttempted > 1 ? 's' : ''} Practiced`
     : null;
 
+  // React to a test or baseline finished on another page, once the entrance clip is done
+  const handleMascotReady = () => {
+    const moment = takeCompanionMoment();
+    if (moment) mascotRef.current?.playReaction(reactionFor(moment), { afterCurrent: true });
+  };
+
   const handleGlobalChatSubmit = () => {
     if (prompt.trim()) {
       navigate(`/chat?prompt=${encodeURIComponent(prompt.trim())}&model=${selectedModel.id}`);
+      return;
     }
+    // Nothing typed: a puzzled shrug, then a head shake if it is sent empty again
+    const now = Date.now();
+    mascotRef.current?.playReaction([now - lastEmptyAskRef.current < 10000 ? 'Shake_No' : 'Confused_Shrug']);
+    lastEmptyAskRef.current = now;
   };
 
   const handleGlobalChatKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -235,6 +249,12 @@ export default function StudentDashboard() {
               doubts={examDoubts}
               isDarkMode={isDarkMode}
               onAsk={(q) => navigate(`/chat?prompt=${encodeURIComponent(q)}&model=${selectedModel.id}`)}
+              onInterest={() => {
+                const now = Date.now();
+                if (now - lastExplainRef.current < 12000) return;
+                lastExplainRef.current = now;
+                mascotRef.current?.playReaction(['Explain'], { afterCurrent: true });
+              }}
               className="absolute bottom-full left-[38%] mb-3 z-20"
             />
             <StudentMascot3D
@@ -242,6 +262,7 @@ export default function StudentDashboard() {
               isDarkMode={isDarkMode}
               fallbackSrc={examAvatar.src}
               fallbackAlt={examAvatar.alt}
+              onReady={handleMascotReady}
               className="w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]"
             />
           </div>
@@ -420,7 +441,11 @@ export default function StudentDashboard() {
                             {MODELS.map((model) => (
                               <button 
                                 key={model.id}
-                                onClick={() => { setSelectedModel(model); setIsModelSelectorOpen(false); }}
+                                onClick={() => {
+                                  setSelectedModel(model);
+                                  setIsModelSelectorOpen(false);
+                                  mascotRef.current?.playReaction(['Nod_Yes']);
+                                }}
                                 className={cn(
                                   "w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer text-[12px]",
                                   selectedModel.id === model.id 
