@@ -153,7 +153,12 @@ function useChecklistCompletion() {
 
 // ─── Main component ─────────────────────────────────────────────────────────────
 
-export function OnboardingChecklist() {
+export interface OnboardingChecklistProps {
+  /** Called when the student points at or focuses a step card. */
+  onStepHint?: (step: { id: string; done: boolean; card: HTMLElement }) => void;
+}
+
+export function OnboardingChecklist({ onStepHint }: OnboardingChecklistProps = {}) {
   const { user } = useAuth();
   const { profile } = useProfile();
   const navigate = useNavigate();
@@ -230,6 +235,9 @@ export function OnboardingChecklist() {
               >
                 <Link
                   to={step.path}
+                  data-guide={`step-${step.id}`}
+                  onMouseEnter={(e) => onStepHint?.({ id: step.id, done, card: e.currentTarget })}
+                  onFocus={(e) => onStepHint?.({ id: step.id, done, card: e.currentTarget })}
                   className={cn(
                     'flex flex-row items-center gap-3 sm:flex-col sm:items-stretch sm:justify-between sm:gap-0 w-full h-full rounded-xl sm:rounded-2xl p-2.5 border transition-all duration-200 group cursor-pointer relative shadow-2xs overflow-hidden',
                     done

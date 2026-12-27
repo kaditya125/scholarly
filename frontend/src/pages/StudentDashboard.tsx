@@ -29,7 +29,9 @@ import {
   HelpCircle,
   Target,
   Compass,
-  ArrowRight
+  ArrowRight,
+  Gift,
+  X
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { OpenAI, Groq, Nvidia } from '@lobehub/icons';
@@ -47,7 +49,9 @@ import QuickLaunchCards from "../components/dashboard/QuickLaunchCards";
 import { LearningVelocityWidget } from "../components/dashboard/LearningVelocityWidget";
 import { FocusAreasWidget } from "../components/dashboard/FocusAreasWidget";
 import { StudentMascot3D, type StudentMascotHandle } from "../components/dashboard/StudentMascot3D";
-import { reactionFor, takeCompanionMoment } from "../lib/companionMoments";
+import { useCompanion } from "../hooks/useCompanion";
+import { useDockedCompanion } from "../hooks/useDockedCompanion";
+import { SURPRISE_COUNT } from "../lib/companionGuide";
 import { getExamAvatar } from "../lib/examAvatars";
 import { getExamDoubts } from "../lib/examDoubts";
 import { AvatarThoughtBubble } from "../components/dashboard/AvatarThoughtBubble";
@@ -112,7 +116,10 @@ export default function StudentDashboard() {
   const { stats } = useUserStats();
   const launch = useLaunchTest();
   const mascotRef = useRef<StudentMascotHandle | null>(null);
+  const mascotSlotRef = useRef<HTMLDivElement | null>(null);
   const lastThinkRef = useRef(0);
+  const companion = useCompanion(user?.uid, mascotRef, mascotSlotRef);
+  const dock = useDockedCompanion(mascotSlotRef);
   const lastExplainRef = useRef(0);
   const lastEmptyAskRef = useRef(0);
 
@@ -205,12 +212,6 @@ export default function StudentDashboard() {
     ? `${stats.totalTestsAttempted} Test${stats.totalTestsAttempted > 1 ? 's' : ''} Practiced`
     : null;
 
-  // React to a test or baseline finished on another page, once the entrance clip is done
-  const handleMascotReady = () => {
-    const moment = takeCompanionMoment();
-    if (moment) mascotRef.current?.playReaction(reactionFor(moment), { afterCurrent: true });
-  };
-
   const handleGlobalChatSubmit = () => {
     if (prompt.trim()) {
       navigate(`/chat?prompt=${encodeURIComponent(prompt.trim())}&model=${selectedModel.id}`);
@@ -218,7 +219,8 @@ export default function StudentDashboard() {
     }
     // Nothing typed: a puzzled shrug, then a head shake if it is sent empty again
     const now = Date.now();
-    mascotRef.current?.playReaction([now - lastEmptyAskRef.current < 10000 ? 'Shake_No' : 'Confused_Shrug']);
+    if (now - lastEmptyAskRef.current < 10000) companion.reply(['Shake_No'], 'Nope, still empty! Type anything, even one word.');
+    else companion.reply(['Confused_Shrug'], 'You didn’t type anything! What shall we solve?', 'surprised');
     lastEmptyAskRef.current = now;
   };
 
@@ -244,27 +246,57 @@ export default function StudentDashboard() {
           className="flex items-center gap-0 sm:gap-1 relative pt-[78px] sm:pt-[84px]"
         >
           {/* Animated 3D student companion (preserves exact hero slot & static fallback) */}
-          <div className="shrink-0 relative z-10 mr-1 sm:mr-2 self-start sm:self-center">
-            <AvatarThoughtBubble
-              doubts={examDoubts}
-              isDarkMode={isDarkMode}
-              onAsk={(q) => navigate(`/chat?prompt=${encodeURIComponent(q)}&model=${selectedModel.id}`)}
-              onInterest={() => {
-                const now = Date.now();
-                if (now - lastExplainRef.current < 12000) return;
-                lastExplainRef.current = now;
-                mascotRef.current?.playReaction(['Explain'], { afterCurrent: true });
-              }}
-              className="absolute bottom-full left-[38%] mb-3 z-20"
-            />
-            <StudentMascot3D
-              ref={mascotRef}
-              isDarkMode={isDarkMode}
-              fallbackSrc={examAvatar.src}
-              fallbackAlt={examAvatar.alt}
-              onReady={handleMascotReady}
-              className="w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]"
-            />
+          <div
+            ref={mascotSlotRef}
+            className={cn(
+              "shrink-0 relative mr-1 sm:mr-2 self-start sm:self-center w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]",
+              dock.isDocked ? "z-40" : "z-10"
+            )}
+          >
+            {/* Once the header scrolls away the companion follows along in the corner, so it can keep helping */}
+            <div className={dock.isDocked ? "fixed bottom-5 right-6 z-40" : "relative"}>
+              <AvatarThoughtBubble
+                doubts={examDoubts}
+                speech={companion.speech}
+                speechOnly={dock.isDocked}
+                align={dock.isDocked ? "right" : "left"}
+                isDarkMode={isDarkMode}
+                onAsk={(q) => navigate(`/chat?prompt=${encodeURIComponent(q)}&model=${selectedModel.id}`)}
+                onSpeechAction={companion.onSpeechAction}
+                onInterest={() => {
+                  const now = Date.now();
+                  if (now - lastExplainRef.current < 12000) return;
+                  lastExplainRef.current = now;
+                  mascotRef.current?.playReaction(['Explain'], { afterCurrent: true });
+                }}
+                className={cn("absolute bottom-full mb-3 z-20", dock.isDocked ? "right-0" : "left-[38%]")}
+              />
+              <StudentMascot3D
+                ref={mascotRef}
+                isDarkMode={isDarkMode}
+                fallbackSrc={examAvatar.src}
+                fallbackAlt={examAvatar.alt}
+                onReady={companion.onReady}
+                onTouch={companion.onTouch}
+                onSpin={companion.onSpin}
+                showSwitcher={!dock.isDocked}
+                className={dock.isDocked ? "w-[132px] h-[158px]" : "w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]"}
+              />
+              {dock.isDocked && (
+                <button
+                  type="button"
+                  onClick={dock.dismiss}
+                  aria-label="Hide companion"
+                  title="Hide companion"
+                  className={cn(
+                    "absolute -right-2 top-0 w-6 h-6 rounded-full border flex items-center justify-center cursor-pointer transition-colors",
+                    isDarkMode ? "bg-[#1c1c1f] border-white/15 text-slate-300 hover:text-white" : "bg-white border-slate-200 text-slate-500 hover:text-slate-900"
+                  )}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Right Content Stack: Badge, Heading, Briefing line (100% aligned with Pic 3) */}
@@ -281,8 +313,6 @@ export default function StudentDashboard() {
               </div>
               <Link
                 to="/passport"
-                onMouseEnter={() => mascotRef.current?.playPoint('right')}
-                onFocus={() => mascotRef.current?.playPoint('right')}
                 className={cn(
                   "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold border transition-all",
                   isDarkMode
@@ -294,6 +324,21 @@ export default function StudentDashboard() {
                 <span>2026 Study Passport</span>
                 <ArrowRight className="w-3 h-3" />
               </Link>
+              <button
+                type="button"
+                onClick={companion.hintSurprise}
+                data-guide="surprises"
+                title="Get a hint for the next surprise"
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-medium border transition-colors cursor-pointer",
+                  isDarkMode
+                    ? "bg-white/[0.04] border-white/10 text-slate-200 hover:border-[#c8e558]/50"
+                    : "bg-white border-slate-200/90 text-slate-700 hover:border-[#6ca855]/60"
+                )}
+              >
+                <Gift className="w-3 h-3 text-[#6ca855] dark:text-[#c8e558]" />
+                <span>Surprises <span className="font-semibold tabular-nums">{companion.found.length}/{SURPRISE_COUNT}</span></span>
+              </button>
             </div>
 
             <h1 className="text-[24px] sm:text-[34px] font-semibold tracking-[-0.035em] leading-[1.1] text-slate-900 dark:text-white">
@@ -328,7 +373,7 @@ export default function StudentDashboard() {
 
             <span className="text-slate-300 dark:text-gray-700 hidden sm:inline">•</span>
 
-            <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
+            <div data-guide="readiness" className="flex flex-wrap items-center gap-x-1.5 min-w-0">
               <span>Preparation:</span>
               {realReadiness != null ? (
                 <>
@@ -353,7 +398,7 @@ export default function StudentDashboard() {
             {stats?.gamification?.studyStreakDays && stats.gamification.studyStreakDays > 0 ? (
               <>
                 <span className="text-slate-300 dark:text-gray-700 hidden md:inline">•</span>
-                <span className="inline-flex items-center gap-1 text-slate-700 dark:text-gray-300 font-medium">
+                <span data-guide="streak" className="inline-flex items-center gap-1 text-slate-700 dark:text-gray-300 font-medium">
                   🔥 {stats.gamification.studyStreakDays}-day streak
                 </span>
               </>
@@ -363,7 +408,7 @@ export default function StudentDashboard() {
       </motion.div>
 
         {/* 2. Onboarding Checklist (Hides when 5/5 done) */}
-        <OnboardingChecklist />
+        <OnboardingChecklist onStepHint={companion.onStepHint} />
 
         {/* 3. Global AI Omnibar (Prompt & Command Input) */}
         <motion.div 
@@ -372,7 +417,7 @@ export default function StudentDashboard() {
           transition={{ delay: 0.05, duration: 0.3 }}
           className="relative z-30"
         >
-          <div className={cn(
+          <div data-guide="ask" className={cn(
             "w-full rounded-2xl pl-4 pr-2 py-2 flex items-center gap-3 border transition-all duration-200 shadow-2xs",
             isDarkMode 
               ? "bg-[#161619] border-white/[0.08] focus-within:border-[#c8e558]/40 focus-within:ring-2 focus-within:ring-[#c8e558]/10" 
@@ -383,7 +428,10 @@ export default function StudentDashboard() {
             <input 
               type="text" 
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              onChange={(e) => {
+                if (!prompt && e.target.value) companion.reply(['Thinking'], 'Ooh, a question! Press Enter and we’ll solve it.', 'happy');
+                setPrompt(e.target.value);
+              }}
               onFocus={() => {
                 const now = Date.now();
                 if (now - lastThinkRef.current > 6000) {
@@ -401,7 +449,7 @@ export default function StudentDashboard() {
 
             <div className="flex items-center gap-2 shrink-0 relative">
               {/* Model Selector Pill */}
-              <div className="relative">
+              <div className="relative" data-guide="model">
                 <button 
                   type="button"
                   onClick={() => setIsModelSelectorOpen(!isModelSelectorOpen)}
@@ -444,7 +492,7 @@ export default function StudentDashboard() {
                                 onClick={() => {
                                   setSelectedModel(model);
                                   setIsModelSelectorOpen(false);
-                                  mascotRef.current?.playReaction(['Nod_Yes']);
+                                  companion.reply(['Nod_Yes'], `${model.name}? Good choice!`, 'happy');
                                 }}
                                 className={cn(
                                   "w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer text-[12px]",
@@ -506,6 +554,7 @@ export default function StudentDashboard() {
             {SHORTCUTS.map((shortcut, idx) => (
               <button 
                 key={idx} 
+                data-guide={shortcut.path.startsWith('/chat?type=') ? shortcut.path.slice('/chat?type='.length) : shortcut.path}
                 onClick={() => navigate(shortcut.path)}
                 className={cn(
                   "flex items-center gap-2 px-3.5 py-2 rounded-xl border text-[12.5px] font-medium transition-all cursor-pointer shadow-2xs group",
@@ -527,12 +576,16 @@ export default function StudentDashboard() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2, duration: 0.3 }}
         >
-          <LearningVelocityWidget />
+          <div data-guide="activity">
+            <LearningVelocityWidget />
+          </div>
         </motion.div>
 
         {/* 6b. Focus Areas — evidence-graded from MasteryEngine + quiz history, distinct from the
              heuristic recommendations below: nothing here appears without enough graded evidence. */}
-        <FocusAreasWidget />
+        <div data-guide="focus" className="empty:hidden">
+          <FocusAreasWidget />
+        </div>
 
         {/* 7. AI-Recommended Tests (Dynamic & Adaptive to Student Course & Subjects) */}
         <motion.div 
@@ -540,7 +593,9 @@ export default function StudentDashboard() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25, duration: 0.3 }}
         >
-          <AiRecommendedDrills />
+          <div data-guide="drills">
+            <AiRecommendedDrills />
+          </div>
         </motion.div>
 
         {/* 8. Recent Achievements & Milestones (Live Telemetry & Activity Tracking) */}
@@ -549,7 +604,9 @@ export default function StudentDashboard() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3, duration: 0.3 }}
         >
-          <AchievementsMilestones />
+          <div data-guide="achievements">
+            <AchievementsMilestones />
+          </div>
         </motion.div>
 
       </div>

@@ -7,6 +7,7 @@ import { useNotificationStore } from '../lib/store/useNotificationStore';
 import { useNotificationsSync } from '../lib/hooks/useNotificationsSync';
 import { NotificationItem } from './notifications/NotificationItem';
 import { NotificationPayload } from '../lib/api/notifications';
+import { OPEN_NOTIFICATIONS_EVENT } from '../lib/companionGuide';
 
 const TABS = [
   { id: 'all', label: 'All' },
@@ -60,6 +61,12 @@ export function NotificationsMenu() {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_NOTIFICATIONS_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_NOTIFICATIONS_EVENT, onOpen);
+  }, []);
 
   // Attach Firestore Sync
   useNotificationsSync();

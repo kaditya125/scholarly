@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { MOMENT_MAX_AGE_MS, reactionFor, recordCompanionMoment, takeCompanionMoment } from '../../src/lib/companionMoments';
+import { MOMENT_MAX_AGE_MS, reactionFor, recordCompanionMoment, stepHint, takeCompanionMoment } from '../../src/lib/companionMoments';
 
 const store = new Map<string, string>();
 (globalThis as any).sessionStorage = {
@@ -36,4 +36,11 @@ test('reactions follow the score bands', () => {
   assert.deepEqual(at(40), ['Thumbs_Up']);
   assert.deepEqual(at(39), ['Sad', 'Nod_Yes']);
   assert.deepEqual(at(0), ['Sad', 'Nod_Yes']);
+});
+
+test('step cards are pointed at, then acted out or congratulated', () => {
+  assert.deepEqual(stepHint('profile', false, 'Point_Down'), ['Point_Down', 'Nod_Yes']);
+  assert.deepEqual(stepHint('chat', false, 'Point_Down_Right'), ['Point_Down_Right', 'Wave_Greeting']);
+  assert.deepEqual(stepHint('chat', true, 'Point_Down_Right'), ['Point_Down_Right', 'Thumbs_Up']);
+  assert.deepEqual(stepHint('unknown', false, 'Point_Down_Right'), ['Point_Down_Right', 'Smile']);
 });

@@ -1,6 +1,7 @@
 import React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Bell, Gift } from "lucide-react";
+import type { CompanionSpeech, SpeechTone } from "../../lib/companionGuide";
 
 interface AvatarThoughtBubbleProps {
   /** Exam-specific doubts to cycle through (examDoubts.ts). */
@@ -8,9 +9,83 @@ interface AvatarThoughtBubbleProps {
   isDarkMode: boolean;
   /** Called with the visible doubt when the student clicks the bubble. */
   onAsk: (question: string) => void;
+  /** What the companion is saying right now. Takes over from the doubts until it is null again. */
+  speech?: (CompanionSpeech & { id: number }) | null;
+  onSpeechAction?: () => void;
+  /** Show nothing between lines, instead of the rotating doubts. */
+  speechOnly?: boolean;
+  /** Side the bubble grows from, so it never leaves the screen. */
+  align?: "left" | "right";
   /** Called when the student points at or focuses the bubble. */
   onInterest?: () => void;
   className?: string;
+}
+
+/** Cloud outline, stretched to the bubble with a non-scaling stroke so the puffs stay crisp at any size. */
+const CLOUD_PATH =
+  "M38 90 C16 92 4 76 14 62 C0 52 6 30 28 30 C28 12 54 4 70 14 C82 0 114 -2 126 12 C140 0 172 2 178 18 C202 12 234 26 224 48 C240 60 230 88 204 86 C196 100 164 102 150 92 C132 102 102 102 88 92 C72 102 46 100 38 90 Z";
+
+const TONE: Record<SpeechTone, { light: string; dark: string; accent: string }> = {
+  friendly: { light: "#cfe3c4", dark: "#3b4a2b", accent: "text-[#4f8a3a] dark:text-[#c8e558]" },
+  happy: { light: "#f3d9a4", dark: "#54451f", accent: "text-[#9a6a10] dark:text-[#f2cf7a]" },
+  surprised: { light: "#c9d8f8", dark: "#2f3d63", accent: "text-[#3c5cad] dark:text-[#a9c0ff]" },
+  angry: { light: "#f3b9b0", dark: "#653029", accent: "text-[#b23a2a] dark:text-[#ff9f92]" },
+  alert: { light: "#cfe3c4", dark: "#3b4a2b", accent: "text-[#4f8a3a] dark:text-[#c8e558]" },
+};
+
+/** What the companion says: a cloud that pops in, sized to its words, with an optional button. */
+function SpeechCloud({ speech, isDarkMode, align, onAction }: {
+  speech: CompanionSpeech;
+  isDarkMode: boolean;
+  align: "left" | "right";
+  onAction?: () => void;
+}) {
+  const reduceMotion = useReducedMotion();
+  const tone = TONE[speech.tone];
+  const paint = { backgroundColor: isDarkMode ? "#1c1c1f" : "#ffffff", borderColor: isDarkMode ? tone.dark : tone.light };
+  const side = align === "right" ? "right" : "left";
+  const angry = speech.tone === "angry";
+  return (
+    <motion.div
+      data-companion-speech={speech.tone}
+      initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.86 }}
+      animate={angry && !reduceMotion ? { opacity: 1, y: 0, scale: 1, x: [0, -4, 4, -3, 3, 0] } : { opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: "spring", stiffness: 420, damping: 24, x: { type: "tween", duration: 0.4 } }}
+      style={{ transformOrigin: `${side} bottom` }}
+      className={`pointer-events-auto relative isolate flex flex-col justify-center w-max min-w-[190px] max-w-[250px] sm:max-w-[292px] min-h-[84px] px-8 pt-5 pb-4 text-left ${
+        isDarkMode ? "text-slate-100" : "text-slate-800"
+      }`}
+    >
+      <svg
+        aria-hidden
+        viewBox="0 0 240 100"
+        preserveAspectRatio="none"
+        className={`absolute inset-0 w-full h-full -z-10 overflow-visible ${
+          isDarkMode ? "drop-shadow-[0_5px_12px_rgba(0,0,0,0.45)]" : "drop-shadow-[0_5px_12px_rgba(15,23,42,0.12)]"
+        }`}
+      >
+        <path vectorEffect="non-scaling-stroke" strokeWidth={2} style={{ fill: paint.backgroundColor, stroke: paint.borderColor }} d={CLOUD_PATH} />
+      </svg>
+      <p className="text-[13px] leading-[1.4] font-medium text-balance">{speech.text}</p>
+      {speech.note && (
+        <p className={`mt-1 flex items-center gap-1 text-[11.5px] font-semibold ${tone.accent}`}>
+          <Gift className="w-3 h-3 shrink-0" aria-hidden /> {speech.note}
+        </p>
+      )}
+      {speech.action && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="mt-1.5 self-start inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-[12px] font-semibold cursor-pointer transition-colors bg-slate-900 text-white hover:bg-slate-700 dark:bg-[#c8e558] dark:text-slate-900 dark:hover:bg-[#d5ee70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6ca855]"
+        >
+          <Bell className="w-3 h-3" aria-hidden /> {speech.action.label}
+        </button>
+      )}
+      {/* Cloud tail: two shrinking puffs down to the companion's head */}
+      <span aria-hidden style={{ ...paint, [side]: 26 }} className="absolute -bottom-[7px] w-3.5 h-3.5 rounded-full border-2" />
+      <span aria-hidden style={{ ...paint, [side]: 18 }} className="absolute -bottom-[17px] w-2 h-2 rounded-full border-2" />
+    </motion.div>
+  );
 }
 
 const THINK_MS = 1400;
@@ -26,6 +101,10 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
   isDarkMode,
   onAsk,
   onInterest,
+  speech = null,
+  onSpeechAction,
+  speechOnly = false,
+  align = "left",
   className = "",
 }) => {
   const reduceMotion = useReducedMotion();
@@ -39,7 +118,7 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
   }, [doubts]);
 
   React.useEffect(() => {
-    if (paused || doubts.length === 0) return;
+    if (paused || speech || doubts.length === 0) return;
     const t = window.setTimeout(() => {
       if (thinking) {
         setThinking(false);
@@ -49,9 +128,17 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
       }
     }, thinking ? THINK_MS : SHOW_MS);
     return () => window.clearTimeout(t);
-  }, [thinking, paused, doubts.length, reduceMotion, index]);
+  }, [thinking, paused, speech, doubts.length, reduceMotion, index]);
 
-  if (doubts.length === 0) return null;
+  if (speech) {
+    return (
+      <div className={`pointer-events-none ${className}`}>
+        {/* No exit animation: waiting for one leaves an old line on screen when lines change quickly */}
+        <SpeechCloud key={speech.id} speech={speech} isDarkMode={isDarkMode} align={align} onAction={onSpeechAction} />
+      </div>
+    );
+  }
+  if (speechOnly || doubts.length === 0) return null;
   const question = doubts[index % doubts.length];
 
   const surface = isDarkMode
@@ -97,7 +184,7 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
           <path
             vectorEffect="non-scaling-stroke"
             strokeWidth={1}
-            d="M38 90 C16 92 4 76 14 62 C0 52 6 30 28 30 C28 12 54 4 70 14 C82 0 114 -2 126 12 C140 0 172 2 178 18 C202 12 234 26 224 48 C240 60 230 88 204 86 C196 100 164 102 150 92 C132 102 102 102 88 92 C72 102 46 100 38 90 Z"
+            d={CLOUD_PATH}
           />
         </svg>
 
