@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useLocation, Navigate } from "react-router-dom";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { useAuth } from "../../lib/AuthContext";
 import { useProfile } from "../../hooks/api/useProfile";
 import { usePolicyConsent } from "../../lib/hooks/usePolicyConsent";
@@ -8,10 +9,11 @@ import {
   isOnboardingSkipped,
   isPasswordAccountUnverified,
 } from "../../lib/authFlow";
+import { BrandedLoader } from "../brand/BrandedLoader";
 import FirstTimeConsentModal from "../policies/FirstTimeConsentModal";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading: authLoading, role, claimsLoading } = useAuth();
+  const { user, loading: authLoading, role, claimsLoading, claimsError, refreshClaims } = useAuth();
   const { profile, isLoading: profileLoading } = useProfile();
   const location = useLocation();
 
@@ -25,13 +27,9 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   const [dismissModalForSession, setDismissModalForSession] = useState(false);
 
-  // Show nothing while auth initialises — prevents flash of /signin redirect
+  // Show branded loader while auth initialises — prevents flash of /signin redirect or blank screen
   if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf9f5] dark:bg-[#131314]">
-        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#8FAE2B] dark:border-t-[#c8e558] animate-spin" />
-      </div>
-    );
+    return <BrandedLoader label="Checking your session…" />;
   }
 
   // Not logged in → go to sign-in, preserving the intended destination
@@ -52,9 +50,42 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // student/teacher UI or skipping role/profile gates while claimsLoading is true.
   const isVerificationFlow = location.pathname.startsWith('/verify-email');
   if (!isVerificationFlow && claimsLoading) {
+    return <BrandedLoader label="Loading your account…" />;
+  }
+
+  // Never hang on a permanent spinner or misroute a signed-in user to /select-role
+  // when reading custom claims fails or times out.
+  if (!isVerificationFlow && claimsError) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#faf9f5] dark:bg-[#131314]">
-        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#8FAE2B] dark:border-t-[#c8e558] animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-[#faf9f5] dark:bg-[#131314] px-6">
+        <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#171719] p-6 text-center shadow-sm">
+          <div className="mx-auto mb-4 w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
+            <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+          </div>
+          <h1 className="text-[17px] font-semibold text-slate-900 dark:text-white">
+            Couldn&rsquo;t load your account
+          </h1>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-slate-500 dark:text-gray-400">
+            {claimsError} Check your connection and try again.
+          </p>
+          <div className="mt-5 flex items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void refreshClaims()}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#c8e558] hover:bg-[#bcd94c] px-4 text-[13.5px] font-semibold text-slate-900 transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 dark:border-white/10 px-4 text-[13.5px] font-medium text-slate-700 dark:text-gray-200 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              Reload
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -84,11 +115,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // replacing that page with the consent gate would hide the resend control — leaving someone
   // who accepts the terms right back on a page they still cannot act on. Verification first.
   if (!isVerificationFlow && consentLoading && !dismissModalForSession) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#0b0b0c]">
-        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#c8e558] animate-spin" />
-      </div>
-    );
+    return <BrandedLoader label="Preparing your workspace…" />;
   }
 
   if (!isVerificationFlow && requiresReview && !dismissModalForSession) {
@@ -152,11 +179,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // Student-profile completeness is a STUDENT-ONLY gate.
   if (!isBypassRoute && role === 'student') {
     if (profileLoading) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-[#faf9f5] dark:bg-[#131314]">
-          <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#8FAE2B] dark:border-t-[#c8e558] animate-spin" />
-        </div>
-      );
+      return <BrandedLoader label="Loading your profile…" />;
     }
 
     if (!isOnboardingComplete(profile) && !isOnboardingSkipped(user.uid)) {

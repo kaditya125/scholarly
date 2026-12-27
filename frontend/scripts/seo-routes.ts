@@ -167,16 +167,11 @@ const STATIC_ROUTES: SeoRoute[] = [
     priority: 0.5,
     lastmod: '2026-09-17',
   },
-  {
-    path: '/community/social',
-    title: `Official channels — ${SITE.name}`,
-    description: `Where to find ${SITE.name}: the website, LinkedIn, X, Instagram and Facebook, support email, and the founder's public profiles. These are the only channels ${SITE.name} runs.`,
-    canonical: `${SITE.url}/social`,
-    changefreq: 'monthly',
-    priority: 0.5,
-    lastmod: '2026-09-17',
-    inSitemap: false,
-  },
+  // '/community/social' is intentionally NOT prerendered: writing
+  // dist/community/social/index.html creates dist/community/ with no index.html,
+  // which causes nginx `try_files $uri $uri/index.html $uri/ /index.html;` to
+  // match `$uri/` and return 403 Forbidden on deep-links/refreshes to /community.
+  // The SPA route stays mounted in App.tsx and SocialHub sets rel=canonical=/social.
   {
     // Missed on the first pass of this table, and it went out serving the home page's canonical
     // for a week — the exact bug this file exists to prevent. It is a real public page: linked

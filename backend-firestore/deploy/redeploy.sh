@@ -39,6 +39,9 @@ main() {
     node --max-old-space-size=6144 ./node_modules/vite/bin/vite.js build --outDir dist-next --emptyOutDir
     SEO_DIST=dist-next node ./node_modules/tsx/dist/cli.mjs scripts/seo-prerender.ts
     test -f dist-next/index.html
+    # Guard against recreating an index-less dist/community/ directory (breaks /community with nginx 403).
+    rm -rf dist-next/community
+    test ! -e dist-next/community
     mv dist dist-old && mv dist-next dist && rm -rf dist-old
     echo "frontend swapped"
   fi

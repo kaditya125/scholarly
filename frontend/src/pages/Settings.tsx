@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { updateProfile, sendPasswordResetEmail, sendEmailVerification, deleteUser } from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import { auth, buildActionCodeSettings } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
 import { useTheme } from '../lib/ThemeContext';
 import { uploadAvatar, UploadProgress } from '../lib/api/avatar';
@@ -324,14 +324,14 @@ export default function Settings() {
   const resendVerification = async () => {
     if (!auth.currentUser) return;
     setBusy('verify');
-    try { await sendEmailVerification(auth.currentUser); showToast('ok', 'Verification email sent'); }
+    try { await sendEmailVerification(auth.currentUser, buildActionCodeSettings('/verify-email')); showToast('ok', 'Verification email sent'); }
     catch (e: any) { showToast('err', e?.message || 'Failed to send'); }
     finally { setBusy(null); }
   };
   const resetPassword = async () => {
     if (!user?.email) return;
     setBusy('password');
-    try { await sendPasswordResetEmail(auth, user.email); showToast('ok', `Password reset link sent to ${user.email}`); }
+    try { await sendPasswordResetEmail(auth, user.email, buildActionCodeSettings('/signin')); showToast('ok', `Password reset link sent to ${user.email}`); }
     catch (e: any) { showToast('err', e?.message || 'Failed to send reset link'); }
     finally { setBusy(null); }
   };

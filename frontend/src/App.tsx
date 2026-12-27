@@ -10,6 +10,7 @@ import { ThemeProvider } from "./lib/ThemeContext";
 import { AuthProvider, useAuth } from "./lib/AuthContext";
 import { AnalyticsTracker } from "./lib/analytics";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
+import { BrandedLoader } from "./components/brand/BrandedLoader";
 
 /**
  * Every route-level page is lazy-loaded so a visit to any one route only downloads that
@@ -121,14 +122,10 @@ const FloatingHelpdeskWidget = lazy(() =>
   import("./components/help/FloatingHelpdeskWidget").then((m) => ({ default: m.FloatingHelpdeskWidget }))
 );
 
-/** Shown only while a route's own chunk is downloading — same spinner ProtectedRoute
- *  already uses elsewhere, so a lazy-load pause and an auth-check pause look identical. */
+/** Shown only while a route's own chunk is downloading — branded splash so route
+ *  transitions never flash a blank dark/black screen. */
 function RouteFallback() {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#131314]">
-      <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-indigo-500 animate-spin" />
-    </div>
-  );
+  return <BrandedLoader label="Loading…" />;
 }
 
 function AppRoutes() {

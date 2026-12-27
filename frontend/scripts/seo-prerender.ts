@@ -34,7 +34,7 @@
  * pages actually claim. public/sitemap.xml was deleted when this landed; this is its successor.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -245,6 +245,10 @@ function main(): void {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, html, 'utf8');
   }
+
+  // Remove stale dist/community/ left by the old /community/social prerender so
+  // incremental runs never leave an index-less directory that makes nginx 403 /community.
+  rmSync(join(DIST, 'community'), { recursive: true, force: true });
 
   writeFileSync(join(DIST, 'sitemap.xml'), buildSitemap(), 'utf8');
 

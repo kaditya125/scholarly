@@ -78,21 +78,33 @@ export function parseProductRole(value: unknown): ProductRole | null {
  * Persist pending signup role and/or referral code across redirects and tabs.
  * Scoped with `ownerUid` once a Firebase user exists so switching accounts on the
  * same browser never leaks User A's pending role/referral into User B's bootstrap.
+ * Without an `ownerUid`, state stays tab-local (`sessionStorage` only) so an
+ * abandoned signup URL on a shared computer never persists across sessions.
  */
 export function setPendingAuthState(
   input: { role?: ProductRole | null; ref?: string | null; ownerUid?: string | null },
   storages = getBrowserStorages(),
 ): void {
-  const targets = [storages.session, storages.local];
+  const normalizedOwner =
+    typeof input.ownerUid === 'string' && input.ownerUid.trim().length > 0
+      ? input.ownerUid.trim()
+      : null;
+  const targets = normalizedOwner ? [storages.session, storages.local] : [storages.session];
+
   for (const s of targets) {
+    if (normalizedOwner) {
+      const existingOwner = safeGet(s, PENDING_OWNER_UID_KEY);
+      if (existingOwner !== normalizedOwner) {
+        safeRemove(s, PENDING_ROLE_KEY);
+        safeRemove(s, PENDING_REF_KEY);
+      }
+      safeSet(s, PENDING_OWNER_UID_KEY, normalizedOwner);
+    }
     if (input.role === 'student' || input.role === 'teacher') {
       safeSet(s, PENDING_ROLE_KEY, input.role);
     }
     if (typeof input.ref === 'string' && input.ref.trim().length > 0) {
       safeSet(s, PENDING_REF_KEY, input.ref.trim());
-    }
-    if (typeof input.ownerUid === 'string' && input.ownerUid.trim().length > 0) {
-      safeSet(s, PENDING_OWNER_UID_KEY, input.ownerUid.trim());
     }
   }
 }
@@ -104,37 +116,91 @@ export interface PendingAuthState {
   mismatchCleared: boolean;
 }
 
+function clearPendingSlot(storage: StorageLike | null): void {
+  safeRemove(storage, PENDING_ROLE_KEY);
+  safeRemove(storage, PENDING_REF_KEY);
+  safeRemove(storage, PENDING_OWNER_UID_KEY);
+}
+
 /**
  * Reads pending signup role/referral WITHOUT ever defaulting missing role to 'student'.
- * If `currentUid` is supplied and differs from `pending_owner_uid`, clears the stale
- * pending state belonging to the previous account and returns null values.
+ *
+ * When `currentUid` is supplied, each populated storage slot is validated independently:
+ * any slot with missing (legacy/unowned) or mismatched `pending_owner_uid` is cleared
+ * WITHOUT wiping a different slot that legitimately belongs to `currentUid` (e.g. Tab 2
+ * opening `/signup?ref=Y` while Tab 1 already has an owner-scoped email verification
+ * pending in `localStorage`).
+ *
+ * When `currentUid` is omitted (pre-auth `/signup`), reads only tab-local `sessionStorage`
+ * so abandoned unowned `localStorage` entries never carry across sessions.
  */
 export function getPendingAuthState(
   currentUid?: string | null,
   storages = getBrowserStorages(),
 ): PendingAuthState {
-  const ownerUid =
-    safeGet(storages.session, PENDING_OWNER_UID_KEY) ||
-    safeGet(storages.local, PENDING_OWNER_UID_KEY);
+  const readSlot = (s: StorageLike | null) => {
+    const rawOwner = safeGet(s, PENDING_OWNER_UID_KEY);
+    const ownerUid = rawOwner && rawOwner.trim().length > 0 ? rawOwner.trim() : null;
+    const rawRole = safeGet(s, PENDING_ROLE_KEY);
+    const rawRef = safeGet(s, PENDING_REF_KEY);
+    const ref = rawRef && rawRef.trim().length > 0 ? rawRef.trim() : null;
+    const hasAny = Boolean(ownerUid || rawRole || ref);
+    return { ownerUid, role: parseProductRole(rawRole), ref, hasAny };
+  };
 
-  if (currentUid && ownerUid && ownerUid !== currentUid) {
-    clearPendingAuthState(storages);
-    return { role: null, ref: null, ownerUid: null, mismatchCleared: true };
+  const sessionSlot = readSlot(storages.session);
+  const localSlot = readSlot(storages.local);
+
+  if (currentUid) {
+    let clearedInvalid = false;
+    const sessionValid = sessionSlot.hasAny && sessionSlot.ownerUid === currentUid;
+    const localValid = localSlot.hasAny && localSlot.ownerUid === currentUid;
+
+    if (sessionSlot.hasAny && !sessionValid) {
+      clearPendingSlot(storages.session);
+      clearedInvalid = true;
+    }
+    if (localSlot.hasAny && !localValid) {
+      clearPendingSlot(storages.local);
+      clearedInvalid = true;
+    }
+
+    if (!sessionValid && !localValid) {
+      return { role: null, ref: null, ownerUid: null, mismatchCleared: clearedInvalid };
+    }
+
+    const role = (sessionValid ? sessionSlot.role : null) ?? (localValid ? localSlot.role : null) ?? null;
+    const ref = (sessionValid ? sessionSlot.ref : null) ?? (localValid ? localSlot.ref : null) ?? null;
+    return { role, ref, ownerUid: currentUid, mismatchCleared: false };
   }
 
-  const rawRole =
-    safeGet(storages.session, PENDING_ROLE_KEY) ||
-    safeGet(storages.local, PENDING_ROLE_KEY);
-  const rawRef =
-    safeGet(storages.session, PENDING_REF_KEY) ||
-    safeGet(storages.local, PENDING_REF_KEY);
-
   return {
-    role: parseProductRole(rawRole),
-    ref: rawRef && rawRef.trim().length > 0 ? rawRef.trim() : null,
-    ownerUid,
+    role: sessionSlot.role,
+    ref: sessionSlot.ref,
+    ownerUid: sessionSlot.ownerUid,
     mismatchCleared: false,
   };
+}
+
+/**
+ * Binds a tab-local pre-auth referral code (captured on `/signup?ref=...` in
+ * `sessionStorage`) to a newly created OAuth account's uid before navigating to
+ * `/select-role`. Never promotes unowned `localStorage` entries.
+ */
+export function bindSessionReferralToNewUser(
+  newUid: string | null | undefined,
+  storages = getBrowserStorages(),
+): string | null {
+  const uid = typeof newUid === 'string' ? newUid.trim() : '';
+  if (!uid) return null;
+  const sessionPending = getPendingAuthState(undefined, storages);
+  if (!sessionPending.ref) return null;
+  if (sessionPending.ownerUid && sessionPending.ownerUid !== uid) {
+    clearPendingSlot(storages.session);
+    return null;
+  }
+  setPendingAuthState({ ref: sessionPending.ref, ownerUid: uid }, storages);
+  return sessionPending.ref;
 }
 
 /**
@@ -395,6 +461,80 @@ export function shouldShowOnboardingCelebration(input: {
   if (input.manualOverride) return true;
   if (input.hasCelebratedLocal || input.hasCelebratedProfile) return false;
   return input.justOnboarded;
+}
+
+export const CLAIMS_LOAD_TIMEOUT_MS = 10_000;
+
+export class TimeoutError extends Error {
+  constructor(message = 'Request timed out.') {
+    super(message);
+    this.name = 'TimeoutError';
+  }
+}
+
+/**
+ * Bounds an async operation so callers never hang on an indefinite spinner when a token
+ * refresh or network call stalls. Always clears its timer on settlement.
+ */
+export function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message = 'Request timed out.',
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TimeoutError(message)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+const SENSITIVE_AUTH_QUERY_PARAMS = new Set(['oobcode', 'apikey', 'continueurl']);
+
+/**
+ * Strips one-time Firebase action secrets (`oobCode`, `apiKey`, `continueUrl`,
+ * case-insensitive) from a URL search string while preserving non-sensitive params.
+ */
+export function stripSensitiveAuthParamsFromSearch(search: string): string {
+  if (!search) return '';
+  const hasLeadingQ = search.startsWith('?');
+  const params = new URLSearchParams(hasLeadingQ ? search.slice(1) : search);
+  let mutated = false;
+  for (const key of Array.from(params.keys())) {
+    if (SENSITIVE_AUTH_QUERY_PARAMS.has(key.toLowerCase())) {
+      params.delete(key);
+      mutated = true;
+    }
+  }
+  if (!mutated) return search;
+  const next = params.toString();
+  return next ? `?${next}` : '';
+}
+
+/**
+ * Removes sensitive Firebase action query params from either an absolute URL or a
+ * relative path+search+hash before sending URLs to analytics providers.
+ */
+export function redactSensitiveUrl(rawUrl: string): string {
+  if (!rawUrl) return rawUrl;
+  try {
+    const isAbsolute = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawUrl);
+    const parsed = new URL(rawUrl, 'https://sadhya.invalid');
+    const cleanSearch = stripSensitiveAuthParamsFromSearch(parsed.search);
+    if (isAbsolute) {
+      return `${parsed.origin}${parsed.pathname}${cleanSearch}${parsed.hash}`;
+    }
+    return `${parsed.pathname}${cleanSearch}${parsed.hash}`;
+  } catch {
+    return rawUrl;
+  }
 }
 
 export function parseAuthActionParams(search: string): {

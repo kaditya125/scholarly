@@ -10,6 +10,7 @@ import {
   sendEmailVerification,
   updateProfile,
   authErrorMessage,
+  buildActionCodeSettings,
 } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
 import { api } from '../lib/api/client';
@@ -90,10 +91,10 @@ export default function Signup() {
 
   const refFromUrl = searchParams.get('ref');
   useEffect(() => {
-    if (refFromUrl) {
+    if (!authLoading && !user && refFromUrl) {
       setPendingAuthState({ ref: refFromUrl });
     }
-  }, [refFromUrl]);
+  }, [authLoading, user, refFromUrl]);
   const referredBy = refFromUrl || getPendingAuthState().ref;
   const roleFromUrl = searchParams.get('role');
   const suggestedRole = (location.state as { role?: unknown } | null)?.role ?? roleFromUrl;
@@ -166,7 +167,7 @@ export default function Signup() {
           headers: { Authorization: `Bearer ${token}` },
         });
       } catch {
-        await sendEmailVerification(cred.user);
+        await sendEmailVerification(cred.user, buildActionCodeSettings('/verify-email'));
       }
 
       navigate('/verify-email', { replace: true, state: { email: email.trim() } });

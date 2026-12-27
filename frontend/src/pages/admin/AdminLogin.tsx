@@ -25,7 +25,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { canEnterAdminArea } from './shell/adminRoles';
 
 export default function AdminLogin() {
-  const { user, adminRole, claimsLoading, refreshClaims, logout } = useAuth();
+  const { user, adminRole, claimsLoading, claimsError, refreshClaims, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -123,7 +123,7 @@ export default function AdminLogin() {
    * account holds no role, when nobody has actually established that. In that case the form
    * stays up instead, showing the retryable error the catch above set.
    */
-  if (user && !claimsLoading && !claimReadFailed && !canEnterAdminArea(adminRole) && !submitting) {
+  if (user && !claimsLoading && !claimReadFailed && !claimsError && !canEnterAdminArea(adminRole) && !submitting) {
     if (!notAnAdmin) setNotAnAdmin(true);
   }
 
