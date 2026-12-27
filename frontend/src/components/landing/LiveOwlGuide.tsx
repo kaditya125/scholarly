@@ -217,7 +217,7 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
         near.disconnect();
         load();
       },
-      { rootMargin: '900px 0px' },
+      { rootMargin: '250px 0px' },
     );
     near.observe(wrap);
     const seen = new IntersectionObserver(
