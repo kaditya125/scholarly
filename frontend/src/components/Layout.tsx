@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
+import { NAV_OPENED_EVENT } from '../lib/companionMoments';
 import { useTheme } from "../lib/ThemeContext";
 import { 
   Home,
@@ -243,6 +244,10 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
     }
   }, [location.pathname, isAnyMoreItemActive, isRail]);
 
+  useEffect(() => {
+    if (isMobileMenuOpen) window.dispatchEvent(new Event(NAV_OPENED_EVENT));
+  }, [isMobileMenuOpen]);
+
   // Listen to open-mobile-sidebar event dispatched from embedded page header bars
   useEffect(() => {
     const handleOpen = () => setIsMobileMenuOpen(true);
@@ -401,7 +406,10 @@ export function AppLayout({ children }: { children?: React.ReactNode } = {}) {
 
           {/* Desktop collapse toggle */}
           <button
-            onClick={() => setIsCollapsed(!isCollapsed)}
+            onClick={() => {
+              if (isCollapsed) window.dispatchEvent(new Event(NAV_OPENED_EVENT));
+              setIsCollapsed(!isCollapsed);
+            }}
             className={cn(
               "rounded-lg text-slate-500 dark:text-gray-500 hover:text-slate-800 dark:hover:text-gray-200 hover:bg-slate-100/70 dark:hover:bg-white/[0.05] focus:outline-none transition-colors hidden md:flex items-center justify-center",
               isRail ? "w-6 h-6" : "w-7 h-7"

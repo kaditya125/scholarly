@@ -8,8 +8,8 @@ export type CompanionId = 'male' | 'female';
 
 // ?v= makes returning browsers fetch a replaced model instead of a cached one; bump it with the files.
 export const COMPANION_MODELS: Record<CompanionId, string> = {
-  male: '/models/sadhya-male-companion.glb?v=3',
-  female: '/models/sadhya-female-companion.glb?v=3',
+  male: '/models/sadhya-male-companion.glb?v=4',
+  female: '/models/sadhya-female-companion.glb?v=4',
 };
 
 export type MascotActionName =
@@ -32,7 +32,9 @@ export type MascotActionName =
   | 'Confused_Shrug'
   | 'Sad'
   | 'Surprised'
-  | 'Laugh';
+  | 'Laugh'
+  | 'Point_Down'
+  | 'Point_Down_Right';
 
 export interface StudentMascotHandle {
   playGreeting: () => void;
@@ -44,12 +46,20 @@ export interface StudentMascotHandle {
   playPoint: (direction: 'left' | 'right') => void;
   playThinking: () => void;
   playCelebrate: () => void;
-  playWalkAway: () => void;
+  /** Walks out of frame; `onGone` runs once the companion has left. */
+  playWalkAway: (onGone?: () => void) => void;
   playHoverAck: () => void;
-  /** Plays clips one after another. `afterCurrent` lets an entrance or gesture finish first. */
-  playReaction: (clips: MascotActionName[], opts?: { afterCurrent?: boolean }) => void;
+  /**
+   * Plays clips one after another. `afterCurrent` lets an entrance or gesture finish first.
+   * `hint` marks a pointer hint: a newer hint replaces it, and it never interrupts a reaction.
+   */
+  playReaction: (clips: MascotActionName[], opts?: { afterCurrent?: boolean; hint?: boolean }) => void;
 }
 
+/** Starts fetching a companion before it is shown, so it can walk in as the other walks out. */
+export const preloadCompanion = (id: CompanionId) => useGLTF.preload(COMPANION_MODELS[id]);
+
+const RESTING: MascotActionName[] = ['Idle_Breathing', 'Look_Around', 'Blink', 'Smile'];
 const GREETED_KEY = 'sadhya_mascot_greeted_v1';
 
 interface SceneProps {
@@ -81,7 +91,9 @@ function StudentRigActor({
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const actionsRef = useRef<Partial<Record<MascotActionName, THREE.AnimationAction>>>({});
   const currentClipRef = useRef<MascotActionName | null>(null);
-  const queueRef = useRef<MascotActionName[]>([]);
+  const queueRef = useRef<{ clip: MascotActionName; hint: boolean }[]>([]);
+  const playingHintRef = useRef(false);
+  const onGoneRef = useRef<(() => void) | null>(null);
   const idleTimerRef = useRef<number | null>(null);
   const startedUrlRef = useRef<string | null>(null);
   const readyFiredRef = useRef(false);
@@ -209,9 +221,16 @@ function StudentRigActor({
     const handleFinished = (e: { action: THREE.AnimationAction }) => {
       const finishedName = e.action.getClip().name as MascotActionName;
       // A clip that was already replaced can still finish while fading out; it must not cut the new one
-      if (finishedName !== currentClipRef.current || finishedName === 'Walk_Away') return;
+      if (finishedName !== currentClipRef.current) return;
+      if (finishedName === 'Walk_Away') {
+        const onGone = onGoneRef.current;
+        onGoneRef.current = null;
+        onGone?.();
+        return;
+      }
       const queued = queueRef.current.shift();
-      if (queued) playClip(queued, false, 0.3);
+      playingHintRef.current = queued?.hint ?? false;
+      if (queued) playClip(queued.clip, false, 0.3);
       else if (finishedName !== 'Idle_Breathing') playClip('Idle_Breathing', true, 0.32);
     };
     mixer.addEventListener('finished', handleFinished);
@@ -242,17 +261,33 @@ function StudentRigActor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clonedScene, animations, modelUrl]);
 
+  /** Never cut a walk: any other clip would teleport the body to the centre. */
+  const isWalking = () => currentClipRef.current === 'Walk_In' || currentClipRef.current === 'Walk_Away';
+  const gesture = (name: MascotActionName, fadeSec: number) => {
+    if (isWalking()) return;
+    playingHintRef.current = false;
+    playClip(name, false, fadeSec);
+  };
+
   useImperativeHandle(controllerRef, () => ({
     playGreeting: () => playClip(actionsRef.current.Walk_In ? 'Walk_In' : 'Wave_Greeting', false, 0.15),
     playIdle: () => playClip('Idle_Breathing', true, 0.32),
-    playWave: () => playClip('Wave_Greeting', false, 0.25),
-    playSmile: () => playClip('Smile', false, 0.28),
-    playBlink: () => playClip('Blink', false, 0.08),
-    playLookAround: () => playClip('Look_Around', false, 0.30),
-    playPoint: (dir) => playClip(dir === 'left' ? 'Point_Left' : 'Point_Right', false, 0.24),
-    playThinking: () => playClip('Thinking', false, 0.26),
-    playCelebrate: () => playClip('Celebrate', false, 0.22),
-    playWalkAway: () => playClip('Walk_Away', false, 0.28),
+    playWave: () => gesture('Wave_Greeting', 0.25),
+    playSmile: () => gesture('Smile', 0.28),
+    playBlink: () => gesture('Blink', 0.08),
+    playLookAround: () => gesture('Look_Around', 0.3),
+    playPoint: (dir) => gesture(dir === 'left' ? 'Point_Left' : 'Point_Right', 0.24),
+    playThinking: () => gesture('Thinking', 0.26),
+    playCelebrate: () => gesture('Celebrate', 0.22),
+    playWalkAway: (onGone) => {
+      if (!actionsRef.current.Walk_Away) {
+        onGone?.();
+        return;
+      }
+      onGoneRef.current = onGone ?? null;
+      queueRef.current = [];
+      playClip('Walk_Away', false, 0.28);
+    },
     playHoverAck: () => {
       const cur = currentClipRef.current;
       // Hovering only livens up a resting companion; it never cuts off a gesture
@@ -263,13 +298,18 @@ function StudentRigActor({
       const known = clips.filter((c) => actionsRef.current[c]);
       if (known.length === 0) return;
       const cur = currentClipRef.current;
-      // Never cut the walk-in: any other clip would teleport the body to the centre
-      if (cur === 'Walk_In' || (opts?.afterCurrent && cur && cur !== 'Idle_Breathing')) {
-        queueRef.current.push(...known.filter((c) => !queueRef.current.includes(c)));
+      const hint = opts?.hint ?? false;
+      const items = known.map((clip) => ({ clip, hint }));
+      // Only the latest hint matters: the pointer has moved on from the previous one
+      if (hint) queueRef.current = queueRef.current.filter((q) => !q.hint);
+      const busyWithReaction = hint && cur !== null && !RESTING.includes(cur) && !playingHintRef.current;
+      if (isWalking() || busyWithReaction || (opts?.afterCurrent && cur && cur !== 'Idle_Breathing')) {
+        queueRef.current.push(...items.filter((i) => !queueRef.current.some((q) => q.clip === i.clip)));
         return;
       }
       // Keep what was already waiting, so a tap does not swallow a test-result reaction
-      queueRef.current.unshift(...known.slice(1));
+      queueRef.current.unshift(...items.slice(1));
+      playingHintRef.current = hint;
       playClip(known[0], false, 0.26);
     },
   }));

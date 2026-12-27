@@ -47,7 +47,7 @@ import QuickLaunchCards from "../components/dashboard/QuickLaunchCards";
 import { LearningVelocityWidget } from "../components/dashboard/LearningVelocityWidget";
 import { FocusAreasWidget } from "../components/dashboard/FocusAreasWidget";
 import { StudentMascot3D, type StudentMascotHandle } from "../components/dashboard/StudentMascot3D";
-import { reactionFor, takeCompanionMoment } from "../lib/companionMoments";
+import { NAV_OPENED_EVENT, reactionFor, stepHint, takeCompanionMoment } from "../lib/companionMoments";
 import { getExamAvatar } from "../lib/examAvatars";
 import { getExamDoubts } from "../lib/examDoubts";
 import { AvatarThoughtBubble } from "../components/dashboard/AvatarThoughtBubble";
@@ -112,6 +112,7 @@ export default function StudentDashboard() {
   const { stats } = useUserStats();
   const launch = useLaunchTest();
   const mascotRef = useRef<StudentMascotHandle | null>(null);
+  const mascotSlotRef = useRef<HTMLDivElement | null>(null);
   const lastThinkRef = useRef(0);
   const lastExplainRef = useRef(0);
   const lastEmptyAskRef = useRef(0);
@@ -211,6 +212,28 @@ export default function StudentDashboard() {
     if (moment) mascotRef.current?.playReaction(reactionFor(moment), { afterCurrent: true });
   };
 
+  // Point at the navigation when it opens on the left
+  useEffect(() => {
+    const onNavOpened = () => mascotRef.current?.playReaction(['Point_Left'], { hint: true });
+    window.addEventListener(NAV_OPENED_EVENT, onNavOpened);
+    return () => window.removeEventListener(NAV_OPENED_EVENT, onNavOpened);
+  }, []);
+
+  // Point at a getting-started card once the pointer settles on it, not while it sweeps across the row
+  const stepHintTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (stepHintTimerRef.current != null) window.clearTimeout(stepHintTimerRef.current);
+  }, []);
+  const handleStepHint = ({ id, done, card }: { id: string; done: boolean; card: HTMLElement }) => {
+    if (stepHintTimerRef.current != null) window.clearTimeout(stepHintTimerRef.current);
+    stepHintTimerRef.current = window.setTimeout(() => {
+      const mascot = mascotSlotRef.current?.getBoundingClientRect();
+      const { left, width } = card.getBoundingClientRect();
+      const isBeside = !!mascot && left + width / 2 > mascot.right;
+      mascotRef.current?.playReaction(stepHint(id, done, isBeside), { hint: true });
+    }, 140);
+  };
+
   const handleGlobalChatSubmit = () => {
     if (prompt.trim()) {
       navigate(`/chat?prompt=${encodeURIComponent(prompt.trim())}&model=${selectedModel.id}`);
@@ -244,7 +267,7 @@ export default function StudentDashboard() {
           className="flex items-center gap-0 sm:gap-1 relative pt-[78px] sm:pt-[84px]"
         >
           {/* Animated 3D student companion (preserves exact hero slot & static fallback) */}
-          <div className="shrink-0 relative z-10 mr-1 sm:mr-2 self-start sm:self-center">
+          <div ref={mascotSlotRef} className="shrink-0 relative z-10 mr-1 sm:mr-2 self-start sm:self-center">
             <AvatarThoughtBubble
               doubts={examDoubts}
               isDarkMode={isDarkMode}
@@ -363,7 +386,7 @@ export default function StudentDashboard() {
       </motion.div>
 
         {/* 2. Onboarding Checklist (Hides when 5/5 done) */}
-        <OnboardingChecklist />
+        <OnboardingChecklist onStepHint={handleStepHint} />
 
         {/* 3. Global AI Omnibar (Prompt & Command Input) */}
         <motion.div 
