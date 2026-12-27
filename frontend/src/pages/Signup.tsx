@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Github, GraduationCap, Presentation, ArrowLeft } from 'lucide-react';
 import {
@@ -14,6 +14,13 @@ import {
 import { useAuth } from '../lib/AuthContext';
 import { api } from '../lib/api/client';
 import { identityApi, type ProductRole } from '../lib/api/identity';
+import {
+  clearPendingAuthState,
+  createInFlightGuard,
+  getPendingAuthState,
+  resolvePostAuthDestination,
+  setPendingAuthState,
+} from '../lib/authFlow';
 import {
   AuthShell,
   Field,
@@ -74,46 +81,20 @@ export default function Signup() {
     url: `${SITE.url}/signup`,
   });
   const navigate = useNavigate();
-  const { refreshClaims, user, role: currentRole, loading: authLoading } = useAuth();
+  const { refreshClaims, user, role: currentRole, loading: authLoading, claimsLoading } = useAuth();
   const location = useLocation();
-
-  useEffect(() => {
-    if (!authLoading && user) {
-      navigate(currentRole === 'teacher' ? '/teach' : '/dashboard', { replace: true });
-    }
-  }, [user, currentRole, authLoading, navigate]);
-
-  /**
-   * A marketing page may hand us the role the visitor has already chosen — /for-teachers'
-   * "Create a teacher account" arrives with `state: { role: 'teacher' }`.
-   *
-   * This is a UI shortcut and nothing more. It only seeds the same component state the role
-   * cards would have set, so it inherits exactly the existing security properties: bootstrap
-   * derives identity from the verified ID token and refuses to change a role that already
-   * exists, which means a hand-crafted history state grants precisely nothing. The visitor can
-   * still see and change the choice — step 2 opens with a "Signing up as … — change" control.
-   *
-   * Validated against the union rather than cast, so an unexpected value falls back to the
-   * normal role-selection step instead of entering step 2 with a bad role.
-   */
-  /** A referral link (Phase 3L) arrives as `?ref=<referrerUid>`. Forwarded to bootstrap once, on account creation — see identity.ts. */
   const [searchParams] = useSearchParams();
+  const handlingAuthRef = useRef(false);
+  const bootstrapGuardRef = useRef(createInFlightGuard());
+  const [roleConflictDestination, setRoleConflictDestination] = useState<string | null>(null);
+
   const refFromUrl = searchParams.get('ref');
-  if (refFromUrl) {
-    try {
-      sessionStorage.setItem('pending_ref', refFromUrl);
-      localStorage.setItem('pending_ref', refFromUrl);
-    } catch {}
-  }
-  const referredBy =
-    refFromUrl ||
-    (() => {
-      try {
-        return sessionStorage.getItem('pending_ref') || localStorage.getItem('pending_ref');
-      } catch {
-        return null;
-      }
-    })();
+  useEffect(() => {
+    if (refFromUrl) {
+      setPendingAuthState({ ref: refFromUrl });
+    }
+  }, [refFromUrl]);
+  const referredBy = refFromUrl || getPendingAuthState().ref;
   const roleFromUrl = searchParams.get('role');
   const suggestedRole = (location.state as { role?: unknown } | null)?.role ?? roleFromUrl;
   const initialRole: ProductRole | null =
@@ -128,29 +109,34 @@ export default function Signup() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | 'email' | 'google' | 'github'>(null);
 
-  /**
-   * Runs once the Firebase account exists, for every signup path.
-   *
-   * Bootstrap failure is deliberately NOT fatal: the account has been created, and blocking
-   * the user here would strand them with credentials they cannot use. They continue to
-   * onboarding role-less, which is the same state every pre-Phase-1 account is already in
-   * and which Phase 2's recovery path is designed to resolve.
-   */
-  const assignRoleAndContinue = async (chosen: ProductRole) => {
-    try {
-      await identityApi.bootstrap(chosen, referredBy);
-      // Custom claims only appear in a NEWLY MINTED token, so the refresh is mandatory —
-      // without it the app keeps seeing the account as having no product role.
-      await refreshClaims();
-    } catch (err: any) {
-      // Previously this swallowed every failure and navigated on regardless. That was secure —
-      // the server never changed the role — but it told the user their choice had been applied
-      // when it had not. Now the flow STOPS: no navigation, no retry, no second bootstrap.
-      setError(bootstrapErrorMessage(err, chosen));
-      setBusy(null);
-      return;
+  useEffect(() => {
+    if (authLoading || !user || handlingAuthRef.current || roleConflictDestination || error) return;
+    const dest = resolvePostAuthDestination({
+      user,
+      role: currentRole,
+      claimsLoading,
+    });
+    if (dest) {
+      navigate(dest, { replace: true });
     }
-    // Role-aware destination. A teacher must never enter the student onboarding wizard.
+  }, [user, currentRole, authLoading, claimsLoading, navigate, roleConflictDestination, error]);
+
+  /**
+   * Runs once the Firebase account exists for OAuth signup paths.
+   * Retains pending role/referral state when bootstrap fails so retry remains possible.
+   * On 409 role conflict, keeps the user on this page long enough to read the explanation.
+   */
+  const assignRoleAndContinue = async (chosen: ProductRole, ownerUid?: string | null) => {
+    setPendingAuthState({ role: chosen, ref: referredBy, ownerUid });
+    const run = await bootstrapGuardRef.current.run(async () => {
+      await identityApi.bootstrap(chosen, referredBy);
+      await refreshClaims();
+    });
+    if (!run.executed) return;
+
+    clearPendingAuthState();
+    setRoleConflictDestination(null);
+    handlingAuthRef.current = false;
     navigate(chosen === 'teacher' ? '/teacher/onboarding' : '/onboarding', { replace: true });
   };
 
@@ -162,14 +148,18 @@ export default function Signup() {
     if (password.length < 6) return setError('Password must be at least 6 characters.');
 
     setError(null);
+    setRoleConflictDestination(null);
     setBusy('email');
+    handlingAuthRef.current = true;
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      // displayName is what the chat greeting and the sidebar avatar read, so set it
-      // before the first render of the app shell.
       await updateProfile(cred.user, { displayName: fullName.trim() });
 
-      // Trigger mandatory email verification via ZeptoMail
+      // Scope pending role and referral to this specific newly created uid BEFORE navigating
+      // so account switches on the same browser cannot leak into another user's bootstrap.
+      setPendingAuthState({ role, ref: referredBy, ownerUid: cred.user.uid });
+
+      // Trigger mandatory email verification via ZeptoMail before leaving this page.
       try {
         const token = await cred.user.getIdToken();
         await api.post('/auth/send-verification-email', { name: fullName.trim() }, {
@@ -179,20 +169,9 @@ export default function Signup() {
         await sendEmailVerification(cred.user);
       }
 
-      // Stash pending role and referral in BOTH sessionStorage and localStorage so email verification
-      // opened in a new tab/browser still credits the referral properly.
-      try {
-        sessionStorage.setItem('pending_role', role);
-        localStorage.setItem('pending_role', role);
-        if (referredBy) {
-          sessionStorage.setItem('pending_ref', referredBy);
-          localStorage.setItem('pending_ref', referredBy);
-        }
-      } catch {}
-
-      // Navigate to dedicated verification screen
       navigate('/verify-email', { replace: true, state: { email: email.trim() } });
     } catch (err: any) {
+      handlingAuthRef.current = false;
       setError(authErrorMessage(err));
       setBusy(null);
     }
@@ -201,16 +180,28 @@ export default function Signup() {
   const handleProvider = async (which: 'google' | 'github') => {
     if (!role) return setStep('role');
     setError(null);
+    setRoleConflictDestination(null);
     setBusy(which);
+    handlingAuthRef.current = true;
     try {
-      // IMPORTANT: the selected role survives OAuth only because this uses signInWithPopup(),
-      // which keeps the SPA mounted. Switching to signInWithRedirect() unmounts this component,
-      // `role` in React state is lost, and every teacher signup would silently become role-less.
-      // Do not change this without first persisting the role outside component state.
-      await signInWithPopup(auth, which === 'google' ? googleProvider : githubProvider);
-      await assignRoleAndContinue(role);
+      // IMPORTANT: signInWithPopup() keeps this component mounted while OAuth completes.
+      const result = await signInWithPopup(auth, which === 'google' ? googleProvider : githubProvider);
+      await assignRoleAndContinue(role, result.user?.uid);
     } catch (err: any) {
-      setError(authErrorMessage(err));
+      const status = err?.response?.status;
+      if (status === 409) {
+        const existingRole = err?.response?.data?.currentRole;
+        clearPendingAuthState();
+        await refreshClaims().catch(() => {});
+        setRoleConflictDestination(existingRole === 'teacher' ? '/teach' : '/dashboard');
+        setError(bootstrapErrorMessage(err, role));
+      } else if (status) {
+        // Bootstrap HTTP error: keep pending role/ref so retry works cleanly.
+        setError(bootstrapErrorMessage(err, role));
+      } else {
+        setError(authErrorMessage(err));
+      }
+      handlingAuthRef.current = false;
       setBusy(null);
     }
   };
@@ -295,6 +286,16 @@ export default function Signup() {
       </button>
 
       <AuthError message={error} />
+      {roleConflictDestination && (
+        <div className="mb-4">
+          <SubmitButton
+            type="button"
+            onClick={() => navigate(roleConflictDestination, { replace: true })}
+          >
+            Continue to my existing account
+          </SubmitButton>
+        </div>
+      )}
 
       <form onSubmit={handleSignUp} className="space-y-4">
         <Field

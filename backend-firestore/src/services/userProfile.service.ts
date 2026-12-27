@@ -2,6 +2,17 @@ import { db } from '../config/firebase';
 import { StudentProfile } from '../types/studentContext.types';
 import { GeminiProvider } from './ai/gemini.provider';
 
+export class ProfileValidationError extends Error {
+  public readonly statusCode = 400;
+  public readonly field: string;
+
+  constructor(message: string, field = 'goal') {
+    super(message);
+    this.name = 'ProfileValidationError';
+    this.field = field;
+  }
+}
+
 /**
  * UserProfileService
  * 
@@ -43,6 +54,15 @@ export class UserProfileService {
         updatedAt: new Date().toISOString(),
       };
       if (markComplete) {
+        const primaryGoal = String(merged.goal || merged.targetExam || '').trim();
+        if (!primaryGoal) {
+          throw new ProfileValidationError(
+            'Please choose your primary exam or goal before completing onboarding.',
+            'goal',
+          );
+        }
+        if (!merged.goal) merged.goal = primaryGoal;
+        if (!merged.targetExam) merged.targetExam = primaryGoal;
         merged.isComplete = true;
         merged.onboardedAt = merged.onboardedAt || new Date().toISOString();
       }

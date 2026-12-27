@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Github } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
 import {
@@ -10,9 +10,20 @@ import {
   getAdditionalUserInfo,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
   authErrorMessage,
 } from '../lib/firebase';
 import { api } from '../lib/api/client';
+import {
+  isPasswordAccountUnverified,
+  parseAuthActionParams,
+  resolvePostAuthDestination,
+  sanitizeReturnTo,
+} from '../lib/authFlow';
 import {
   AuthShell,
   Field,
@@ -34,29 +45,89 @@ export default function Signin() {
   });
   const navigate = useNavigate();
   const location = useLocation() as any;
-  const { user, role, loading: authLoading } = useAuth();
-  // ProtectedRoute stores the page the student was trying to reach, so a session that
-  // expired mid-task returns there instead of dumping them on the dashboard.
-  const from = location.state?.from?.pathname || (role === 'teacher' ? '/teach' : '/dashboard');
+  const [searchParams] = useSearchParams();
+  const { user, role, loading: authLoading, claimsLoading, refreshClaims } = useAuth();
+  const handlingAuthRef = useRef(false);
+
+  const actionParams = parseAuthActionParams(location.search);
+  const isResetCodeMode = actionParams.mode === 'resetPassword' && Boolean(actionParams.oobCode);
+
+  // Full destination preserving pathname + query string + hash (safe relative path only).
+  const fallbackRoute = role === 'teacher' ? '/teach' : '/dashboard';
+  const returnTo = sanitizeReturnTo(location.state?.from, fallbackRoute);
 
   useEffect(() => {
-    if (!authLoading && user) {
-      navigate(from, { replace: true });
+    if (isResetCodeMode) return;
+    if (authLoading || !user || handlingAuthRef.current) return;
+    const dest = resolvePostAuthDestination({
+      user,
+      role,
+      claimsLoading,
+      from: location.state?.from,
+    });
+    if (dest) {
+      navigate(dest, { replace: true });
     }
-  }, [user, role, authLoading, navigate, from]);
+  }, [user, role, authLoading, claimsLoading, navigate, location.state?.from, isResetCodeMode]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<null | 'email' | 'google' | 'github' | 'reset'>(null);
+  const [busy, setBusy] = useState<null | 'email' | 'google' | 'github' | 'reset' | 'confirm-reset'>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  /**
-   * Real email/password sign-in. This page previously rendered the fields with no state
-   * and made the submit button a <Link to="/dashboard">, so email sign-in never worked —
-   * clicking it just bounced off ProtectedRoute and back here.
-   */
+  // Firebase action-code password reset state (?mode=resetPassword&oobCode=...)
+  const [resetEmail, setResetEmail] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [resetChecking, setResetChecking] = useState(isResetCodeMode);
+
+  useEffect(() => {
+    if (!isResetCodeMode || !actionParams.oobCode) return;
+    let alive = true;
+    setResetChecking(true);
+    setError(null);
+    verifyPasswordResetCode(auth, actionParams.oobCode)
+      .then((verifiedEmail) => {
+        if (!alive) return;
+        setResetEmail(verifiedEmail);
+        setEmail(verifiedEmail);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError(authErrorMessage(err));
+      })
+      .finally(() => {
+        if (alive) setResetChecking(false);
+      });
+    return () => { alive = false; };
+  }, [isResetCodeMode, actionParams.oobCode]);
+
+  const applyPersistence = async () => {
+    await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+  };
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actionParams.oobCode) return;
+    if (newPassword.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    setError(null);
+    setBusy('confirm-reset');
+    try {
+      await confirmPasswordReset(auth, actionParams.oobCode, newPassword);
+      setNotice('Password updated! You can now sign in with your new password.');
+      setNewPassword('');
+      navigate('/signin', { replace: true });
+    } catch (err: any) {
+      setError(authErrorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) {
@@ -64,15 +135,32 @@ export default function Signin() {
       return;
     }
     setError(null);
+    setNotice(null);
     setBusy('email');
+    handlingAuthRef.current = true;
     try {
+      await applyPersistence();
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      if (!cred.user.emailVerified) {
+      if (isPasswordAccountUnverified(cred.user)) {
+        handlingAuthRef.current = false;
         navigate('/verify-email', { replace: true, state: { email: email.trim() } });
         return;
       }
-      navigate(from, { replace: true });
+      await refreshClaims().catch(() => {});
+      const tokenRes = await cred.user.getIdTokenResult().catch(() => null);
+      const claimRole = tokenRes?.claims?.productRole === 'teacher' || tokenRes?.claims?.productRole === 'student'
+        ? tokenRes.claims.productRole
+        : null;
+      const dest = resolvePostAuthDestination({
+        user: cred.user,
+        role: claimRole,
+        claimsLoading: false,
+        from: location.state?.from,
+      }) || returnTo;
+      handlingAuthRef.current = false;
+      navigate(dest, { replace: true });
     } catch (err: any) {
+      handlingAuthRef.current = false;
       setError(authErrorMessage(err));
     } finally {
       setBusy(null);
@@ -83,18 +171,32 @@ export default function Signin() {
     setError(null);
     setNotice(null);
     setBusy(which);
+    handlingAuthRef.current = true;
     try {
+      await applyPersistence();
       const result = await signInWithPopup(auth, which === 'google' ? googleProvider : githubProvider);
-      // This page is written for RETURNING users, but the provider popup creates the
-      // Firebase account on the spot if none exists — there is no way to ask "student or
-      // teacher?" before that happens the way /signup does. getAdditionalUserInfo() is the
-      // one place Firebase actually tells us the account is brand new, so we use it to send
-      // a first-time visitor straight to role selection instead of bouncing them through
-      // `from` (usually /dashboard) only for ProtectedRoute to redirect them a beat later —
-      // same destination, one less flash of the wrong page.
       const isNewAccount = getAdditionalUserInfo(result)?.isNewUser ?? false;
-      navigate(isNewAccount ? '/select-role' : from, { replace: true });
+      if (isNewAccount) {
+        handlingAuthRef.current = false;
+        navigate('/select-role', { replace: true, state: location.state });
+        return;
+      }
+      await refreshClaims().catch(() => {});
+      const tokenRes = await result.user.getIdTokenResult().catch(() => null);
+      const claimRole = tokenRes?.claims?.productRole === 'teacher' || tokenRes?.claims?.productRole === 'student'
+        ? tokenRes.claims.productRole
+        : null;
+      const dest = resolvePostAuthDestination({
+        user: result.user,
+        role: claimRole,
+        claimsLoading: false,
+        isNewOAuthUser: false,
+        from: location.state?.from,
+      }) || returnTo;
+      handlingAuthRef.current = false;
+      navigate(dest, { replace: true });
     } catch (err: any) {
+      handlingAuthRef.current = false;
       setError(authErrorMessage(err));
     } finally {
       setBusy(null);
@@ -123,6 +225,42 @@ export default function Signin() {
     }
   };
 
+  if (isResetCodeMode) {
+    return (
+      <AuthShell
+        title={<>Set a new <Underline>password</Underline></>}
+        subtitle={resetEmail ? `Resetting password for ${resetEmail}` : 'Validating your reset link…'}
+        footer={
+          <FlourishLink to="/signin">Back to sign in</FlourishLink>
+        }
+      >
+        <AuthError message={error} />
+        {resetChecking ? (
+          <p className="text-[13.5px] text-slate-500 dark:text-gray-400">Checking reset link…</p>
+        ) : resetEmail ? (
+          <form onSubmit={handleConfirmPasswordReset} className="space-y-4">
+            <Field
+              label="New Password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="At least 6 characters"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              disabled={!!busy}
+            />
+            <SubmitButton type="submit" loading={busy === 'confirm-reset'}>
+              Update password
+            </SubmitButton>
+          </form>
+        ) : (
+          <p className="text-[13px] text-slate-500 dark:text-gray-400">
+            This password reset link is invalid or expired. Request a new one from the sign-in screen.
+          </p>
+        )}
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell
       title={<>Welcome <Underline>back</Underline></>}
@@ -138,6 +276,12 @@ export default function Signin() {
       {notice && (
         <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 text-[13px] text-emerald-700 dark:text-emerald-400">
           {notice}
+        </div>
+      )}
+
+      {searchParams.get('reset') === 'ok' && (
+        <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[#c8e558]/15 border border-[#8ba32b]/30 text-[13px] text-slate-800 dark:text-[#e5f5a3]">
+          Your password was updated. Sign in below.
         </div>
       )}
 
@@ -169,7 +313,7 @@ export default function Signin() {
               onChange={(e) => setRemember(e.target.checked)}
               className="w-4 h-4 rounded border-slate-300 dark:border-white/20 accent-[#8ba32b] focus:ring-[#c8e558]/40 focus:ring-2"
             />
-            <span className="text-[13px] text-slate-600 dark:text-gray-400">Remember for 30 days</span>
+            <span className="text-[13px] text-slate-600 dark:text-gray-400">Keep me signed in</span>
           </label>
           <button
             type="button"

@@ -3,6 +3,11 @@ import { useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "../../lib/AuthContext";
 import { useProfile } from "../../hooks/api/useProfile";
 import { usePolicyConsent } from "../../lib/hooks/usePolicyConsent";
+import {
+  isOnboardingComplete,
+  isOnboardingSkipped,
+  isPasswordAccountUnverified,
+} from "../../lib/authFlow";
 import FirstTimeConsentModal from "../policies/FirstTimeConsentModal";
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -35,14 +40,23 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   // Mandatory Email Verification Gate for Email/Password accounts
-  const isGoogleAccount = user.providerData?.some((p) => p.providerId === 'google.com');
-  const isPasswordAccount = user.providerData?.some((p) => p.providerId === 'password') || (!user.providerData?.length && !!user.email);
-  const isUnverifiedEmail = !user.emailVerified && isPasswordAccount && !isGoogleAccount;
+  const isUnverifiedEmail = isPasswordAccountUnverified(user);
 
   if (isUnverifiedEmail) {
     if (location.pathname !== '/verify-email') {
       return <Navigate to="/verify-email" replace />;
     }
+  }
+
+  // Never mount protected routes before custom claims resolve — avoids flashing
+  // student/teacher UI or skipping role/profile gates while claimsLoading is true.
+  const isVerificationFlow = location.pathname.startsWith('/verify-email');
+  if (!isVerificationFlow && claimsLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#faf9f5] dark:bg-[#131314]">
+        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#8FAE2B] dark:border-t-[#c8e558] animate-spin" />
+      </div>
+    );
   }
 
   /*
@@ -69,8 +83,6 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // /verify-email is exempt. An unverified account is redirected there by the block above, and
   // replacing that page with the consent gate would hide the resend control — leaving someone
   // who accepts the terms right back on a page they still cannot act on. Verification first.
-  const isVerificationFlow = location.pathname.startsWith('/verify-email');
-
   if (!isVerificationFlow && consentLoading && !dismissModalForSession) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#0b0b0c]">
@@ -101,19 +113,16 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     console.warn('[consent] status check failed; proceeding without the gate this session.');
   }
 
-  // Role Gate
-  if (!claimsLoading && !role) {
+  // Role Gate — role-less users MUST pick their role before entering role-specific onboarding
+  if (!role) {
     const roleSetupAllowedPaths = [
       '/select-role',
-      '/onboarding',
-      '/baseline-assessment',
-      '/welcome',
-      '/teacher/onboarding',
       '/policies',
+      '/verify-email',
     ];
     const isAllowed = roleSetupAllowedPaths.some((p) => location.pathname.startsWith(p));
     if (!isAllowed) {
-      return <Navigate to="/select-role" replace />;
+      return <Navigate to="/select-role" state={{ from: location }} replace />;
     }
   }
 
@@ -150,7 +159,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       );
     }
 
-    if (!profile?.isComplete && sessionStorage.getItem('onboarding_skipped') !== 'true') {
+    if (!isOnboardingComplete(profile) && !isOnboardingSkipped(user.uid)) {
       return <Navigate to="/onboarding" replace />;
     }
   }

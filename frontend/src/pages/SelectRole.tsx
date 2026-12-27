@@ -1,36 +1,40 @@
-import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { GraduationCap, Presentation } from 'lucide-react';
 import { auth, reload } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
 import { identityApi, type ProductRole } from '../lib/api/identity';
+import {
+  clearPendingAuthState,
+  createInFlightGuard,
+  getPendingAuthState,
+  isPasswordAccountUnverified,
+} from '../lib/authFlow';
 import { AuthShell, SubmitButton, AuthError, RoleCard } from '../components/auth/AuthShell';
 
 /**
  * /select-role — recovery path for an authenticated account that has no productRole.
  *
- * Reached by: interrupted registration, accounts created before the role foundation
- * existed, manually created Firebase users, or a bootstrap call that failed after the
- * Firebase account was created.
+ * Reached by: interrupted registration, cross-device email verification where localStorage
+ * lacks pending_role, accounts created before the role foundation existed, or a failed
+ * bootstrap call.
  *
- * Deliberately NOT a place where a role is assumed. The architecture decision is that a
- * missing productRole means "not yet established", never "probably a student" — guessing
- * here would silently mint students out of teachers.
- *
- * Wiring (Phase 6, not done here — this file is additive only):
- *   1. App.tsx: <Route path="/select-role" element={<SelectRole />} />  (inside
- *      ProtectedRoute's authenticated area, or as a bypass route alongside /onboarding).
- *   2. ProtectedRoute: after the !user check and once claimsLoading === false,
- *      if (!role) return <Navigate to="/select-role" replace />;
- *   3. Add '/select-role' to ProtectedRoute's bypass list so it cannot redirect to itself.
+ * Deliberately NOT a place where a role is assumed. A missing productRole means "not yet
+ * established", never "probably a student".
  */
 export default function SelectRole() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, role, refreshClaims } = useAuth();
+  const bootstrapGuardRef = useRef(createInFlightGuard());
 
   const [selected, setSelected] = useState<ProductRole | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (isPasswordAccountUnverified(user)) {
+    return <Navigate to="/verify-email" replace />;
+  }
 
   // Already resolved (e.g. a second tab finished bootstrap, or the token just refreshed) —
   // don't offer a choice that the backend would reject with 409.
@@ -43,33 +47,32 @@ export default function SelectRole() {
     setError(null);
     setBusy(true);
     try {
-      if (auth.currentUser) {
-        await reload(auth.currentUser).catch(() => {});
-        await auth.currentUser.getIdToken(true).catch(() => {});
-      }
-      const savedRef = (() => {
-        try {
-          return sessionStorage.getItem('pending_ref') || localStorage.getItem('pending_ref');
-        } catch {
-          return null;
+      const result = await bootstrapGuardRef.current.run(async () => {
+        if (auth.currentUser) {
+          await reload(auth.currentUser).catch(() => {});
+          await auth.currentUser.getIdToken(true).catch(() => {});
         }
-      })();
-      await identityApi.bootstrap(selected, savedRef);
-      try {
-        sessionStorage.removeItem('pending_ref');
-        localStorage.removeItem('pending_ref');
-      } catch {}
-      // Custom claims only exist in a newly minted token — without this the app keeps
-      // seeing the account as role-less and would bounce straight back here.
-      await refreshClaims();
-      navigate(selected === 'teacher' ? '/teacher/onboarding' : '/onboarding', { replace: true });
+        const savedRef = getPendingAuthState(auth.currentUser?.uid || user?.uid).ref;
+        await identityApi.bootstrap(selected, savedRef);
+        clearPendingAuthState();
+        // Custom claims only exist in a newly minted token — without this the app keeps
+        // seeing the account as role-less and would bounce straight back here.
+        await refreshClaims();
+      });
+      if (!result.executed) return;
+      navigate(selected === 'teacher' ? '/teacher/onboarding' : '/onboarding', {
+        replace: true,
+        state: location.state,
+      });
     } catch (err: any) {
       const status = err?.response?.status;
       const code = err?.response?.data?.code;
       if (status === 409) {
         // The account already has a role; the local token is simply stale.
+        clearPendingAuthState();
         await refreshClaims();
-        navigate('/dashboard', { replace: true });
+        const existingRole = err?.response?.data?.currentRole;
+        navigate(existingRole === 'teacher' ? '/teach' : '/dashboard', { replace: true });
         return;
       }
       if (status === 403 && code === 'auth/unverified-email') {

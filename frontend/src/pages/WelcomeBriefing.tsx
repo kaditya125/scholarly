@@ -37,11 +37,11 @@ export default function WelcomeBriefing() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-[#131314] flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0b0c] flex flex-col items-center justify-center p-6">
         <Bot className="w-16 h-16 text-slate-300 mb-4" />
         <h2 className="text-xl font-bold text-slate-800 dark:text-white mb-2">Could not load briefing</h2>
         <p className="text-slate-500 mb-6">{error}</p>
-        <button onClick={handleSkip} className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold">
+        <button onClick={handleSkip} className="bg-[#c8e558] hover:bg-[#bcd94c] text-slate-900 px-6 py-2 rounded-xl font-semibold">
           Go to Dashboard
         </button>
       </div>
@@ -49,7 +49,7 @@ export default function WelcomeBriefing() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#131314] text-slate-900 dark:text-white font-sans transition-colors duration-300 overflow-x-hidden">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0b0b0c] text-slate-900 dark:text-white font-sans transition-colors duration-300 overflow-x-hidden">
       
       <AnimatePresence mode="wait">
         {loading && (
@@ -59,13 +59,13 @@ export default function WelcomeBriefing() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.4 }}
-            className="absolute inset-0 flex flex-col items-center justify-center bg-slate-50 dark:bg-[#131314] z-50"
+            className="absolute inset-0 flex flex-col items-center justify-center bg-slate-50 dark:bg-[#0b0b0c] z-50"
           >
             <div className="relative">
-              <div className="absolute inset-0 bg-indigo-500 blur-xl opacity-20 rounded-full animate-pulse"></div>
-              <Bot className="w-20 h-20 text-indigo-500 relative z-10 animate-bounce" style={{ animationDuration: '2s' }} />
+              <div className="absolute inset-0 bg-[#c8e558] blur-xl opacity-20 rounded-full animate-pulse"></div>
+              <Bot className="w-20 h-20 text-[#8ba32b] dark:text-[#c8e558] relative z-10 animate-bounce" style={{ animationDuration: '2s' }} />
             </div>
-            <h2 className="mt-8 text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-500 to-teal-400">
+            <h2 className="mt-8 text-2xl font-bold text-slate-900 dark:text-[#c8e558]">
               Sadhya AI is thinking...
             </h2>
             <p className="mt-3 text-slate-500 dark:text-slate-400 font-medium animate-pulse">
@@ -122,7 +122,7 @@ export default function WelcomeBriefing() {
             >
               <button 
                 onClick={handleSkip}
-                className="pointer-events-auto shadow-2xl shadow-indigo-500/20 bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-4 rounded-full font-bold text-lg flex items-center gap-3 transition-transform hover:scale-105 active:scale-95"
+                className="pointer-events-auto shadow-2xl shadow-black/20 bg-[#c8e558] hover:bg-[#bcd94c] text-slate-900 px-8 py-4 rounded-xl font-semibold text-lg flex items-center gap-3 transition-transform hover:scale-105 active:scale-95"
               >
                 Go to Dashboard
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>

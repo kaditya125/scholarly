@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, auth, signOut } from '../lib/firebase';
 import type { User } from 'firebase/auth';
+import {
+  clearPendingAuthState,
+  clearTransientOnboardingFlags,
+  hasIndexedDbAuthDatabase,
+  hasLocalAuthHint,
+  markAuthSessionHint,
+} from './authFlow';
 
 /** Product roles, mirroring backend src/types/roles.ts. */
 export type ProductRole = 'student' | 'teacher';
@@ -80,6 +87,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const initAuth = () => {
       if (isCancelled || unsubscribe) return;
       unsubscribe = onAuthStateChanged(auth, (u) => {
+        markAuthSessionHint(Boolean(u));
         setUser(u);
         setLoading(false);
         setClaimsLoading(true);
@@ -98,12 +106,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       pathname.startsWith('/terms') ||
       pathname.startsWith('/privacy');
 
-    // If browser already holds a stored Firebase auth session, initialize immediately to prevent layout shift
-    const hasCachedAuth =
-      typeof window !== 'undefined' &&
-      Object.keys(window.localStorage).some(
-        (k) => k.startsWith('firebase:authUser:') || k === 'sadhya_auth_active'
-      );
+    // If browser holds either our local hint or Firebase's IndexedDB auth database,
+    // initialize immediately so signed-in users never see logged-out UI for 5 seconds.
+    const hasCachedAuth = hasLocalAuthHint();
 
     if (isPublicRoute && !hasCachedAuth && typeof window !== 'undefined') {
       const onInteraction = () => {
@@ -117,6 +122,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.addEventListener('keydown', onInteraction, { passive: true, once: true });
       window.addEventListener('scroll', onInteraction, { passive: true, once: true });
       window.addEventListener('touchstart', onInteraction, { passive: true, once: true });
+
+      void hasIndexedDbAuthDatabase().then((hasIdb) => {
+        if (hasIdb && !isCancelled) {
+          initAuth();
+        }
+      });
 
       const timer = setTimeout(initAuth, 5000);
 
@@ -139,6 +150,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [readClaims]);
 
   const logout = async () => {
+    const uid = auth.currentUser?.uid;
+    clearPendingAuthState();
+    clearTransientOnboardingFlags(uid);
+    markAuthSessionHint(false);
     await signOut(auth);
   };
 

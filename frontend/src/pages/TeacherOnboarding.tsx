@@ -173,23 +173,23 @@ export default function TeacherOnboarding() {
 
   if (loading) {
     return (
-      <div className="min-h-screen w-full bg-[#faf9f7] dark:bg-[#0b0b0c] flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-6 h-6 text-indigo-500 animate-spin" />
+      <div className="min-h-screen w-full bg-white dark:bg-[#0b0b0c] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-6 h-6 text-[#8ba32b] dark:text-[#c8e558] animate-spin" />
         <p className="text-sm text-slate-500 dark:text-gray-400">Loading your teacher profile…</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen w-full bg-[#faf9f7] dark:bg-[#0b0b0c] text-slate-900 dark:text-white flex flex-col">
+    <div className="min-h-screen w-full bg-white dark:bg-[#0b0b0c] text-slate-900 dark:text-white flex flex-col">
       <div className="w-full max-w-2xl mx-auto px-5 sm:px-6 pt-6">
         <div className="flex items-center justify-between mb-4">
           <div className="inline-flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center">
-              <GraduationCap className="w-4 h-4 text-white" />
+            <div className="w-7 h-7 rounded-lg bg-[#c8e558] flex items-center justify-center">
+              <GraduationCap className="w-4 h-4 text-slate-900" />
             </div>
             <span className="font-semibold text-[15px] tracking-tight">Sadhya</span>
-            <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+            <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#c8e558]/20 text-slate-900 dark:text-[#c8e558]">
               Teacher
             </span>
           </div>
@@ -197,9 +197,9 @@ export default function TeacherOnboarding() {
             Step {index + 1} of {total} · {pct}%
           </div>
         </div>
-        <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+        <div className="h-1 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
           <motion.div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500"
+            className="h-full rounded-full bg-[#c8e558]"
             initial={false}
             animate={{ width: `${pct}%` }}
             transition={{ type: 'spring', stiffness: 120, damping: 20 }}
@@ -240,7 +240,7 @@ export default function TeacherOnboarding() {
           <button
             onClick={goNext}
             disabled={saving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-70 text-white text-[13.5px] font-semibold transition-colors shadow-sm"
+            className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-[#c8e558] hover:bg-[#bcd94c] disabled:opacity-70 text-slate-900 text-[13.5px] font-semibold transition-colors"
           >
             {saving ? (
               <>Saving<Loader2 className="w-4 h-4 animate-spin" /></>
@@ -272,9 +272,9 @@ function StepBody({
           <motion.div
             initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 140, damping: 12 }}
-            className="w-14 h-14 rounded-2xl bg-indigo-600 flex items-center justify-center mb-5"
+            className="w-14 h-14 rounded-2xl bg-[#c8e558] flex items-center justify-center mb-5"
           >
-            <Presentation className="w-7 h-7 text-white" />
+            <Presentation className="w-7 h-7 text-slate-900" />
           </motion.div>
           <h1 className="text-[26px] sm:text-[30px] font-bold tracking-tight mb-2">
             Welcome, {firstName}
@@ -353,7 +353,7 @@ function StepBody({
                 value={draft.bio ?? ''}
                 onChange={(e) => patch({ bio: e.target.value })}
                 placeholder="What you teach, and how you like to work with students."
-                className="w-full rounded-xl px-3.5 py-3 text-[14px] bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 transition-shadow resize-none"
+                className="w-full rounded-xl px-3.5 py-3 text-[14px] bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-[#c8e558]/40 focus:border-[#c8e558] transition-shadow resize-none"
               />
             </div>
 
@@ -369,7 +369,7 @@ function StepBody({
                 value={draft.yearsExperience ?? ''}
                 onChange={(e) => patch({ yearsExperience: e.target.value === '' ? null : Number(e.target.value) })}
                 placeholder="e.g. 6"
-                className="w-full sm:w-40 rounded-xl px-3.5 py-2.5 text-[14px] bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 transition-shadow"
+                className="w-full sm:w-40 rounded-xl px-3.5 py-2.5 text-[14px] bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-[#c8e558]/40 focus:border-[#c8e558] transition-shadow"
               />
             </div>
 
@@ -403,8 +403,8 @@ function Prompt({
 }: { icon: any; title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 mb-4">
-        <Icon className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+      <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 dark:bg-white mb-4">
+        <Icon className="w-5 h-5 text-white dark:text-slate-900" />
       </div>
       <h2 className="text-[21px] sm:text-[23px] font-bold tracking-tight mb-1">{title}</h2>
       <p className="text-[14px] text-slate-500 dark:text-gray-400 mb-6">{subtitle}</p>
@@ -427,10 +427,10 @@ function MultiGrid({
             aria-pressed={selected}
             onClick={() => onToggle(o)}
             className={[
-              'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[13.5px] font-medium border transition-all',
+              'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13.5px] font-medium border transition-all',
               selected
-                ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
-                : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-gray-200 hover:border-indigo-300 dark:hover:border-indigo-500/40',
+                ? 'bg-[#c8e558] border-[#c8e558] text-slate-900'
+                : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-gray-200 hover:border-slate-300 dark:hover:border-white/25',
             ].join(' ')}
           >
             {selected && <Check className="w-3.5 h-3.5" strokeWidth={2.5} />}
@@ -453,8 +453,8 @@ function BigOption({
       className={[
         'w-full text-left px-4 py-3 rounded-xl border transition-all',
         selected
-          ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-500 dark:border-indigo-400/60'
-          : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/10 hover:border-indigo-300 dark:hover:border-indigo-500/40',
+          ? 'bg-[#c8e558]/[0.09] border-[#c8e558] ring-1 ring-[#c8e558]/40'
+          : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25',
       ].join(' ')}
     >
       <div className="text-[14px] font-semibold text-slate-900 dark:text-white">{title}</div>

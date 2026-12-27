@@ -5,7 +5,7 @@ import { logger } from '../utils/logger';
 
 export class AuthController {
   /**
-   * POST /api/users/send-verification-email
+   * POST /api/auth/send-verification-email
    * Requires authenticated user token (requireAuth).
    * Generates a Firebase email verification link and sends it via ZeptoMail.
    */
@@ -125,7 +125,9 @@ export class AuthController {
     try {
       const userRecord = await auth.getUser(uid);
       const displayName = userRecord.displayName || req.body?.name || 'Learner';
-      const role = req.body?.role || 'student';
+      // Derive role strictly from verified token custom claim, never from client body.
+      const claimRole = (req.user as any)?.productRole;
+      const role = claimRole === 'teacher' ? 'teacher' : 'student';
 
       const sent = await zeptoMailService.sendWelcomeEmail(email, displayName, role);
       return res.status(200).json({ success: sent });

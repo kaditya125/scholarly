@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Mail, RefreshCw, LogOut, CheckCircle2 } from 'lucide-react';
 import {
   auth,
   sendEmailVerification,
+  applyActionCode,
   reload,
   signOut,
   authErrorMessage,
@@ -11,6 +12,14 @@ import {
 import { useAuth } from '../lib/AuthContext';
 import { api } from '../lib/api/client';
 import { identityApi, type ProductRole } from '../lib/api/identity';
+import {
+  clearPendingAuthState,
+  clearTransientOnboardingFlags,
+  createInFlightGuard,
+  getPendingAuthState,
+  markAuthSessionHint,
+  parseAuthActionParams,
+} from '../lib/authFlow';
 import {
   AuthShell,
   SubmitButton,
@@ -40,22 +49,14 @@ export default function VerifyEmail() {
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [bootstrapFailed, setBootstrapFailed] = useState(false);
+  const [applyingActionCode, setApplyingActionCode] = useState(false);
 
-  // Retrieve stashed signup details (role and referral code) across tab boundaries
-  const savedRole = (() => {
-    try {
-      return (sessionStorage.getItem('pending_role') || localStorage.getItem('pending_role')) as ProductRole || 'student';
-    } catch {
-      return 'student';
-    }
-  })();
-  const savedRef = (() => {
-    try {
-      return sessionStorage.getItem('pending_ref') || localStorage.getItem('pending_ref');
-    } catch {
-      return null;
-    }
-  })();
+  const bootstrapGuardRef = useRef(createInFlightGuard());
+  const actionCodeHandledRef = useRef(false);
+
+  const actionParams = parseAuthActionParams(location.search);
+  const hasVerifyOobCode = actionParams.mode === 'verifyEmail' && Boolean(actionParams.oobCode);
 
   // Cooldown countdown effect
   useEffect(() => {
@@ -67,57 +68,113 @@ export default function VerifyEmail() {
   }, [cooldown]);
 
   const handleFinishVerification = useCallback(
-    async (roleToAssign: ProductRole) => {
-      try {
+    async (explicitRole?: ProductRole | null) => {
+      const uid = auth.currentUser?.uid || user?.uid;
+      const pending = getPendingAuthState(uid);
+      const roleToAssign = explicitRole ?? pending.role;
+
+      // Never default a missing pending_role to 'student' — send cross-device or
+      // storage-cleared accounts to explicit role confirmation (/select-role).
+      if (!roleToAssign) {
+        navigate('/select-role', { replace: true });
+        return;
+      }
+
+      const run = await bootstrapGuardRef.current.run(async () => {
+        setBootstrapFailed(false);
+        setError(null);
         if (auth.currentUser) {
           await reload(auth.currentUser).catch(() => {});
           await auth.currentUser.getIdToken(true).catch(() => {});
         }
-        await identityApi.bootstrap(roleToAssign, savedRef);
-        await refreshClaims();
-      } catch (err: any) {
-        // If already bootstrapped (409) or warning, continue
-        console.warn('[VerifyEmail] Bootstrap status:', err);
-      }
-      try {
-        sessionStorage.removeItem('pending_role');
-        sessionStorage.removeItem('pending_ref');
-        localStorage.removeItem('pending_role');
-        localStorage.removeItem('pending_ref');
-      } catch {}
-      navigate(roleToAssign === 'teacher' ? '/teacher/onboarding' : '/onboarding', { replace: true });
+        try {
+          await identityApi.bootstrap(roleToAssign, pending.ref);
+          await refreshClaims();
+          clearPendingAuthState();
+          navigate(roleToAssign === 'teacher' ? '/teacher/onboarding' : '/onboarding', {
+            replace: true,
+          });
+        } catch (err: any) {
+          const status = err?.response?.status;
+          if (status === 409) {
+            clearPendingAuthState();
+            await refreshClaims().catch(() => {});
+            const existingRole = err?.response?.data?.currentRole;
+            navigate(existingRole === 'teacher' ? '/teach' : '/dashboard', { replace: true });
+            return;
+          }
+          // Retain pending_role and pending_ref so the user can retry without losing state.
+          setBootstrapFailed(true);
+          setError(
+            err?.response?.data?.error ||
+              'Your email is verified, but we could not finish setting up your account. Please retry.'
+          );
+        }
+      });
+
+      if (!run.executed) return;
     },
-    [navigate, refreshClaims, savedRef]
+    [navigate, refreshClaims, user?.uid]
   );
 
-  // If user is already verified when arriving, automatically continue to onboarding
+  // Handle Firebase in-app email verification action code (?mode=verifyEmail&oobCode=...)
   useEffect(() => {
-    if (authLoading) return;
+    if (!hasVerifyOobCode || !actionParams.oobCode || actionCodeHandledRef.current) return;
+    actionCodeHandledRef.current = true;
+    setApplyingActionCode(true);
+    setError(null);
+    applyActionCode(auth, actionParams.oobCode)
+      .then(async () => {
+        setNotice('Email verified successfully! Finishing your account setup…');
+        if (auth.currentUser) {
+          await reload(auth.currentUser).catch(() => {});
+          refreshUser();
+          if (auth.currentUser.emailVerified) {
+            await handleFinishVerification();
+            return;
+          }
+        }
+        setNotice('Email verified! Sign in to finish setting up your account.');
+      })
+      .catch((err) => {
+        setError(authErrorMessage(err));
+      })
+      .finally(() => {
+        setApplyingActionCode(false);
+      });
+  }, [hasVerifyOobCode, actionParams.oobCode, handleFinishVerification, refreshUser]);
+
+  // If user is already verified when arriving (and no bootstrap error awaiting retry), continue
+  useEffect(() => {
+    if (authLoading || applyingActionCode || hasVerifyOobCode || bootstrapFailed) return;
     if (!user) {
       navigate('/signin', { replace: true });
       return;
     }
 
     if (user.emailVerified) {
-      void handleFinishVerification(savedRole);
+      void handleFinishVerification();
     }
-  }, [user, authLoading, navigate, savedRole, handleFinishVerification]);
+  }, [user, authLoading, applyingActionCode, hasVerifyOobCode, bootstrapFailed, navigate, handleFinishVerification]);
 
-  // Primary Check: "I've verified my email"
+  // Primary Check: "I've verified my email" (or retry setup if bootstrap failed)
   const handleCheckVerified = async () => {
-    if (!auth.currentUser) return;
+    if (!auth.currentUser) {
+      navigate('/signin', { replace: true });
+      return;
+    }
+    if (bootstrapGuardRef.current.isRunning()) return;
     setError(null);
     setNotice(null);
     setChecking(true);
 
     try {
-      // Force reload the user's token and state from Firebase Auth servers
       await reload(auth.currentUser);
       refreshUser();
 
       if (auth.currentUser.emailVerified) {
         setNotice('Email verified successfully! Setting up your workspace...');
-        await handleFinishVerification(savedRole);
+        await handleFinishVerification();
       } else {
         setError("Your email hasn't been verified yet. Please check your inbox, click the verification link, and click below to continue.");
       }
@@ -136,15 +193,13 @@ export default function VerifyEmail() {
     setResending(true);
 
     try {
-      // First try Sadhya backend ZeptoMail delivery
       try {
         const token = await auth.currentUser.getIdToken();
         const { data } = await api.post('/auth/send-verification-email', {}, {
           headers: { Authorization: `Bearer ${token}` }
         });
         setNotice(data.message || `Verification link sent again to ${auth.currentUser.email}. Please check your inbox.`);
-      } catch (backendErr) {
-        // Fallback to client SDK if backend is unreachable
+      } catch {
         await sendEmailVerification(auth.currentUser);
         setNotice(`Verification link sent again to ${auth.currentUser.email}. Please check your inbox and spam folder.`);
       }
@@ -156,15 +211,17 @@ export default function VerifyEmail() {
     }
   };
 
-  // Switch account / Sign out
+  // Switch account / Sign out — clears BOTH sessionStorage and localStorage pending state
   const handleSignOut = async () => {
-    sessionStorage.removeItem('pending_role');
-    sessionStorage.removeItem('pending_ref');
+    const uid = auth.currentUser?.uid || user?.uid;
+    clearPendingAuthState();
+    clearTransientOnboardingFlags(uid);
+    markAuthSessionHint(false);
     await signOut(auth);
     navigate('/signup', { replace: true });
   };
 
-  if (authLoading) {
+  if (authLoading || applyingActionCode) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#131314]">
         <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#c8e558] animate-spin" />
@@ -173,6 +230,7 @@ export default function VerifyEmail() {
   }
 
   const userEmail = user?.email || (location.state as { email?: string } | null)?.email;
+  const pendingRole = getPendingAuthState(user?.uid).role;
 
   return (
     <AuthShell
@@ -214,14 +272,17 @@ export default function VerifyEmail() {
         </div>
 
         <p className="text-[14px] text-slate-600 dark:text-gray-300">
-          We&rsquo;ve sent a verification link to:
+          {user ? "We’ve sent a verification link to:" : "If you verified your email on this device:"}
         </p>
-        <p className="text-[15px] font-semibold text-slate-900 dark:text-white font-mono bg-slate-100 dark:bg-white/[0.05] py-1.5 px-3 rounded-lg inline-block border border-slate-200 dark:border-white/10">
-          {userEmail ? maskEmail(userEmail) : 'your email address'}
-        </p>
+        {userEmail && (
+          <p className="text-[15px] font-semibold text-slate-900 dark:text-white font-mono bg-slate-100 dark:bg-white/[0.05] py-1.5 px-3 rounded-lg inline-block border border-slate-200 dark:border-white/10">
+            {maskEmail(userEmail)}
+          </p>
+        )}
 
         <p className="text-[13px] text-slate-500 dark:text-gray-400 pt-1 max-w-[22rem] mx-auto leading-relaxed">
           Please check your inbox (and spam/junk folder) and click the link to confirm your email.
+          {pendingRole ? '' : ' If you opened this link on a new device, you’ll be asked to confirm whether you are a student or teacher.'}
         </p>
       </div>
 
@@ -230,18 +291,26 @@ export default function VerifyEmail() {
           loading={checking}
           onClick={handleCheckVerified}
         >
-          {checking ? 'Checking verification status...' : "I've verified my email"}
+          {bootstrapFailed
+            ? 'Retry account setup'
+            : checking
+              ? 'Checking verification status...'
+              : user
+                ? "I've verified my email"
+                : 'Sign in to continue'}
         </SubmitButton>
 
-        <button
-          type="button"
-          disabled={cooldown > 0 || resending}
-          onClick={handleResend}
-          className="w-full h-11 rounded-xl border border-slate-200 dark:border-white/10 text-[13.5px] font-medium text-slate-700 dark:text-gray-300 hover:bg-slate-50 dark:hover:bg-white/[0.04] active:bg-slate-100 dark:active:bg-white/[0.07] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
-          {cooldown > 0 ? `Resend email in ${cooldown}s` : 'Resend verification email'}
-        </button>
+        {user && !bootstrapFailed && (
+          <button
+            type="button"
+            disabled={cooldown > 0 || resending}
+            onClick={handleResend}
+            className="w-full h-11 rounded-xl border border-slate-200 dark:border-white/10 text-[13.5px] font-medium text-slate-700 dark:text-gray-300 hover:bg-slate-50 dark:hover:bg-white/[0.04] active:bg-slate-100 dark:active:bg-white/[0.07] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
+            {cooldown > 0 ? `Resend email in ${cooldown}s` : 'Resend verification email'}
+          </button>
+        )}
       </div>
     </AuthShell>
   );
