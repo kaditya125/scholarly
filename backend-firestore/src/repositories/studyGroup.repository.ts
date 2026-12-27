@@ -21,6 +21,36 @@ export class StudyGroupRepository {
   async updateGroup(groupId: string, updates: Partial<StudyGroup>): Promise<void> {
     await this.collection.doc(groupId).update(updates);
   }
+
+  async findByInviteCode(code: string): Promise<StudyGroup | null> {
+    const snap = await this.collection.where('inviteCode', '==', code).limit(1).get();
+    return snap.empty ? null : (snap.docs[0].data() as StudyGroup);
+  }
+
+  async deleteGroup(groupId: string): Promise<void> {
+    await this.collection.doc(groupId).delete();
+  }
+
+  /**
+   * Read-modify-write a group inside a transaction, so concurrent joins / role changes / removals
+   * never lose each other's updates. `fn` returns the patch to apply (or null for no write) and may
+   * throw to abort. Returns the group as it stands after the write; null if it does not exist.
+   */
+  async mutate(
+    groupId: string,
+    fn: (group: StudyGroup) => Partial<StudyGroup> | null,
+  ): Promise<StudyGroup | null> {
+    const ref = this.collection.doc(groupId);
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      const group = snap.data() as StudyGroup;
+      const patch = fn(group);
+      if (!patch) return group;
+      tx.update(ref, patch);
+      return { ...group, ...patch };
+    });
+  }
 }
 
 export const studyGroupRepository = new StudyGroupRepository();

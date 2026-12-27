@@ -191,6 +191,22 @@ describe('the plan', () => {
     expect(r.spec.sources![0]).toMatchObject({ url: 'https://ssc.gov.in/notice.pdf' });
   });
 
+  it('promises each week only what its days can hold, and week 1 day by day is exactly week 1', () => {
+    const r = buildExamPrepPlan(base);
+    const learnDays = r.phases.learn;
+    for (const w of r.spec.weeks!.filter((x) => x.phase === 'learn')) {
+      const days = Math.min(learnDays, w.week * 7) - (w.week - 1) * 7;
+      const minutes = w.focus.reduce((n, f) => n + f.minutes, 0);
+      expect(minutes).toBeLessThanOrEqual(Math.floor(days * 60 * 0.8));
+    }
+    const week1 = r.spec.weeks![0].focus.flatMap((f) => f.units).sort();
+    const daily = [...new Set(r.spec.days.flatMap((d) => d.tasks).filter((t) => t.kind === 'learn').map((t) => t.topic!))].sort();
+    expect(daily).toEqual(week1);
+    // What the weeks promise is what the outlook counts.
+    const promised = r.spec.weeks!.reduce((n, w) => n + w.focus.reduce((m, f) => m + f.units.length, 0), 0);
+    expect(promised).toBe(r.spec.outlook!.scheduled);
+  });
+
   it('uses the recorded pattern in its milestones and strategy', () => {
     const r = buildExamPrepPlan(base);
     const practise = r.spec.weeks!.find((w) => w.phase === 'practise')!;
