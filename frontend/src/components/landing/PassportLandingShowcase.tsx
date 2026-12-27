@@ -16,7 +16,7 @@ import '../passport/passport-promo.css';
 export default function PassportLandingShowcase() {
   const { user } = useAuth();
   const [tilt, setTilt] = useState({ rx: -1.5, ry: 3, hovered: false });
-  const [promoHovered, setPromoHovered] = useState(false);
+  const [owlSays, setOwlSays] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const primaryTo = user ? '/passport' : '/passport/preview';
@@ -94,39 +94,36 @@ export default function PassportLandingShowcase() {
             </div>
           </div>
 
-          {/* Right: live WebGL-animated realistic 3D owl guide beside the passport preview frame */}
-          <Link
-            to={primaryTo}
-            aria-label={primaryLabel}
-            onMouseEnter={() => setPromoHovered(true)}
-            onMouseLeave={() => setPromoHovered(false)}
-            className="group relative flex w-full items-end justify-center lg:justify-end"
-          >
-            {/* Photorealistic 3D scholarly owl: tracks cursor gaze, blinks, breathes & waves wing live */}
-            <div className="relative z-20 -mr-7 mb-[-9px] flex shrink-0 flex-col items-center sm:-mr-9 sm:mb-[-12px]">
-              {/* Sleek floating callout bubble encouraging visitors to check */}
-              <span className="sp-bubble-bob relative -mb-2.5 -ml-5 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-200/90 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-slate-800 shadow-sm dark:border-white/15 dark:bg-[#1a1c1f]/95 dark:text-[#c8e558] sm:-mb-3">
-                <span>Look inside</span>
-                <ArrowRight className="h-2.5 w-2.5 text-[#8ba32b] dark:text-[#c8e558]" />
-                <span className="absolute -bottom-[4px] left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 border-b border-r border-slate-200/90 bg-white dark:border-white/15 dark:bg-[#1a1c1f]" />
-              </span>
+          {/* Right: the owl guide beside the passport preview */}
+          <div className="relative flex w-full items-end justify-center lg:justify-end">
+            <div className="relative z-20 -mr-7 mb-[-9px] w-[126px] shrink-0 pt-5 sm:-mr-9 sm:mb-[-12px] sm:w-[172px]">
+              <Link
+                to={primaryTo}
+                data-owl-show
+                aria-label={primaryLabel}
+                className="absolute left-[42%] top-0 z-10 -translate-x-1/2"
+              >
+                <span className="sp-bubble-bob relative inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-200/90 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-slate-800 shadow-sm dark:border-white/15 dark:bg-[#1a1c1f]/95 dark:text-[#c8e558]">
+                  <span aria-live="polite">{owlSays ?? 'Look inside'}</span>
+                  {!owlSays && <ArrowRight className="h-2.5 w-2.5 text-[#8ba32b] dark:text-[#c8e558]" />}
+                  <span className="absolute -bottom-[4px] left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 border-b border-r border-slate-200/90 bg-white dark:border-white/15 dark:bg-[#1a1c1f]" />
+                </span>
+              </Link>
 
-              <LiveOwlGuide
-                hovered={promoHovered}
-                className="w-[126px] sm:w-[172px]"
-              />
-
-              {/* Grounded contact shadow locked cleanly beneath the talons */}
-              <span
-                className="pointer-events-none -mt-3.5 -ml-6 h-2.5 w-[56px] rounded-full bg-slate-900/28 blur-[4.5px] dark:bg-black/65 sm:-mt-4.5 sm:-ml-8 sm:w-[82px]"
-                aria-hidden="true"
-              />
+              <LiveOwlGuide onSay={setOwlSays} className="w-full" />
             </div>
 
+            <Link
+              to={primaryTo}
+              data-owl-show
+              aria-label={primaryLabel}
+              tabIndex={-1}
+              className="group block w-full max-w-[368px] flex-1"
+            >
             <div
               onMouseMove={handleMouseMove}
               onMouseLeave={() => setTilt({ rx: -1.5, ry: 3, hovered: false })}
-              className="relative aspect-[16/10] w-full max-w-[368px] flex-1 overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 shadow-sm transition-shadow duration-300 group-hover:shadow-md"
+              className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 shadow-sm transition-shadow duration-300 group-hover:shadow-md"
               style={{
                 backgroundColor: '#66976c',
                 backgroundImage: `radial-gradient(ellipse 76% 70% at 28% 24%, rgba(250,255,242,0.24) 0%, rgba(0,0,0,0) 76%), linear-gradient(134deg, rgba(248,255,240,0.08) 0%, rgba(0,0,0,0) 44%, rgba(14,42,22,0.32) 100%), url(${matTileUrl})`,
@@ -236,7 +233,8 @@ export default function PassportLandingShowcase() {
                 </g>
               </svg>
             </div>
-          </Link>
+            </Link>
+          </div>
         </motion.div>
       </div>
     </section>
