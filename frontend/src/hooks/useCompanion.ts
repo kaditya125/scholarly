@@ -7,8 +7,10 @@ import {
   calmMood,
   guideKeyFor,
   guideText,
+  lookPointFor,
   momentSpeech,
   nextSurpriseHint,
+  noticeableAt,
   notificationSpeech,
   OPEN_NOTIFICATIONS_EVENT,
   pointTowards,
@@ -31,6 +33,10 @@ type Line = CompanionSpeech & { id: number; priority: Priority };
 const TIP_REPEAT_MS = 25000;
 const TIP_GAP_MS = 1500;
 const HOVER_SETTLE_MS = 380;
+/** Long enough to ignore a pointer passing over, short enough to feel attentive. */
+const NOTICE_MS = 140;
+/** Kept while the pointer crosses the gap between two cards. */
+const LOOK_BACK_MS = 260;
 const IDLE_MS = 60000;
 const AWAY_MS = 60000;
 
@@ -190,6 +196,56 @@ export function useCompanion(
       document.removeEventListener('focusin', focus);
     };
   }, [act, pointAt, say]);
+
+  // Look at the control or card under the pointer; over blank space keep to the natural idle
+  useEffect(() => {
+    let timer = 0;
+    let noticed: Element | null = null;
+    let scrollTimer = 0;
+    let pointer: { x: number; y: number } | null = null;
+    const notice = (el: Element | null, from: { x: number; y: number }, moved = false) => {
+      if (el === noticed && !moved) return;
+      noticed = el;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        mascotRef.current?.lookAt(el?.isConnected ? lookPointFor(el.getBoundingClientRect(), from) : null);
+      }, el ? NOTICE_MS : LOOK_BACK_MS);
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      pointer = { x: e.clientX, y: e.clientY };
+      notice(noticeableAt(e.target as Element), pointer);
+    };
+    const focus = (e: FocusEvent) => {
+      const el = e.target as Element | null;
+      if (!el?.matches?.(':focus-visible')) return;
+      const r = el.getBoundingClientRect();
+      notice(noticeableAt(el), { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
+    };
+    const away = () => {
+      pointer = null;
+      notice(null, { x: 0, y: 0 });
+    };
+    // Scrolling moves things under a still pointer: look again once it stops
+    const scrolled = () => {
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        if (pointer) notice(noticeableAt(document.elementFromPoint(pointer.x, pointer.y)), pointer, true);
+      }, 140);
+    };
+    document.addEventListener('pointerover', over, { passive: true });
+    document.addEventListener('focusin', focus);
+    document.addEventListener('scroll', scrolled, { capture: true, passive: true });
+    document.documentElement.addEventListener('pointerleave', away);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(scrollTimer);
+      document.removeEventListener('pointerover', over);
+      document.removeEventListener('focusin', focus);
+      document.removeEventListener('scroll', scrolled, { capture: true });
+      document.documentElement.removeEventListener('pointerleave', away);
+    };
+  }, [mascotRef]);
 
   // Messages: a nudge for the ones waiting, a bigger reaction when one arrives live
   const unread = useNotificationStore((s) => s.unreadCount);

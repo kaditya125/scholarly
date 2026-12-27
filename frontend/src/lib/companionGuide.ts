@@ -77,6 +77,24 @@ export function guideKeyFor(el: Element | null): { key: string; target: Element 
   return null;
 }
 
+/** Things worth noticing. Empty background is not one of them, so the companion leaves it alone. */
+const NOTICEABLE =
+  'button, a[href], input, textarea, select, [role="button"], [role="menuitem"], [role="tab"], [data-guide]';
+
+/** The control, card or panel under the pointer, or null over blank space and the companion itself. */
+export function noticeableAt(el: Element | null): Element | null {
+  if (!el?.closest || el.closest('[data-companion]')) return null;
+  return el.closest(NOTICEABLE);
+}
+
+/** Where to look: the middle of a thing; in a wide panel, the part the pointer came in by. */
+export function lookPointFor(box: Box, pointer: { x: number; y: number }): { x: number; y: number } {
+  const WIDE = 420;
+  const pick = (from: number, to: number, at: number) =>
+    to - from > WIDE ? Math.min(to - 40, Math.max(from + 40, at)) : (from + to) / 2;
+  return { x: pick(box.left, box.right, pointer.x), y: pick(box.top, box.bottom, pointer.y) };
+}
+
 type Box = { left: number; right: number; top: number; bottom: number };
 
 /** Which way to point from the companion to something on screen. */
@@ -123,7 +141,7 @@ export function touchReply(mood: TouchMood, zone: TouchZone, now: number): { moo
   const replies: Record<TouchZone, Reply> = {
     head: { clips: ['Smile'], speech: { text: 'Aww, a pat on the head! Thank you.', tone: 'happy' }, surprise: 'pat' },
     body: { clips: ['Laugh'], speech: { text: 'Haha, stop, that tickles!', tone: 'happy' }, surprise: 'tickle' },
-    feet: { clips: ['Trip'], speech: { text: 'Whoa! Careful, those are my new shoes.', tone: 'surprised' }, surprise: 'trip' },
+    feet: { clips: ['Fall_And_Rise'], speech: { text: 'Hey, my feet! Whoa… whoooa!', tone: 'surprised' }, surprise: 'trip' },
   };
   return { mood: next, reply: replies[zone] };
 }

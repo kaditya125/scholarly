@@ -41,6 +41,13 @@ class MascotErrorBoundary extends React.Component<
   }
 }
 
+interface Actor {
+  key: number;
+  companion: CompanionId;
+  /** Loaded but still waiting for the other one to set off. */
+  held: boolean;
+}
+
 export interface StudentMascot3DProps extends MascotTouchHandlers {
   isDarkMode: boolean;
   fallbackSrc: string;
@@ -77,22 +84,29 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
     },
     ref
   ) => {
-    const innerRef = useRef<StudentMascotHandle | null>(null);
     const hoverCooldownRef = useRef(0);
     const [canUse3D, setCanUse3D] = useState(false);
     const [isCompact, setIsCompact] = useState(false);
     const [ready, setReady] = useState(false);
-    const [internalCompanion, setInternalCompanion] = useState<CompanionId>(() => readStoredCompanion());
-    const hasSwitchedRef = useRef(false);
-    /** The companion walking in next while the current one walks out. */
-    const [incoming, setIncoming] = useState<CompanionId | null>(null);
-    const incomingRef = useRef<CompanionId | null>(null);
-    const leaveTimerRef = useRef<number | null>(null);
-    useEffect(() => () => {
-      if (leaveTimerRef.current != null) window.clearTimeout(leaveTimerRef.current);
-    }, []);
+    const [hitArea, setHitArea] = useState<HTMLDivElement | null>(null);
 
-    const activeCompanion = controlledCompanion ?? internalCompanion;
+    /** Usually one companion; two while they change places. The last one is the current one. */
+    const [actors, setActors] = useState<Actor[]>(() => [{ key: 0, companion: controlledCompanion ?? readStoredCompanion(), held: false }]);
+    const handlesRef = useRef(new Map<number, React.MutableRefObject<StudentMascotHandle | null>>());
+    const handleOf = (key: number) => {
+      let handle = handlesRef.current.get(key);
+      if (!handle) handlesRef.current.set(key, (handle = { current: null }));
+      return handle;
+    };
+    const current = actors[actors.length - 1];
+    const innerRef = { get current() { return handleOf(current.key).current; } };
+    /** What the student picked last; it may change again while a switch is still playing. */
+    const [wanted, setWanted] = useState<CompanionId>(current.companion);
+    const wantedRef = useRef(wanted);
+    const switchRef = useRef<{ key: number; gone: boolean; arrived: boolean; timer: number } | null>(null);
+    useEffect(() => () => {
+      if (switchRef.current) window.clearTimeout(switchRef.current.timer);
+    }, []);
 
     useEffect(() => {
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -118,44 +132,81 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
         })()
     );
 
-    /** The current companion is gone: show whichever one the student picked last. */
-    const finishSwitch = () => {
-      if (leaveTimerRef.current != null) window.clearTimeout(leaveTimerRef.current);
-      leaveTimerRef.current = null;
-      const next = incomingRef.current;
-      if (!next) return;
-      incomingRef.current = null;
-      if (next === activeCompanion) {
-        // Changed their mind while it was leaving: the same companion walks back in
-        setIncoming(null);
-        innerRef.current?.playGreeting();
-        return;
-      }
-      setReady(false);
-      if (controlledCompanion === undefined) setInternalCompanion(next);
-      onCompanionChange?.(next);
+    const endSwitch = (companion: CompanionId, key: number) => {
+      const running = switchRef.current;
+      if (!running || running.key !== key) return;
+      window.clearTimeout(running.timer);
+      switchRef.current = null;
+      if (wantedRef.current !== companion) startSwitch(companion, key, wantedRef.current);
+    };
+
+    /** One waves and walks off to the right; at its first step the other walks in from the left. */
+    const startSwitch = (from: CompanionId, fromKey: number, to: CompanionId) => {
+      const key = fromKey + 1;
+      const release = () => setActors((list) => list.map((a) => (a.key === key ? { ...a, held: false } : a)));
+      const remove = () => {
+        setActors((list) => list.filter((a) => a.key === key));
+        handlesRef.current.delete(fromKey);
+      };
+      switchRef.current = {
+        key,
+        gone: false,
+        arrived: false,
+        // Covers a render loop that stalls (tab hidden, lost WebGL context)
+        timer: window.setTimeout(() => {
+          release();
+          remove();
+          endSwitch(to, key);
+        }, 25000),
+      };
+      setActors([{ key: fromKey, companion: from, held: false }, { key, companion: to, held: true }]);
+      onCompanionChange?.(to);
+      handleOf(fromKey).current?.playWalkAway(() => {
+        remove();
+        const running = switchRef.current;
+        if (running?.key !== key) return;
+        running.gone = true;
+        if (running.arrived) endSwitch(to, key);
+      }, release);
+    };
+
+    /** The newcomer has stopped walking and starts to wave. */
+    const handleArrived = (actor: Actor) => {
+      const running = switchRef.current;
+      if (running?.key !== actor.key) return;
+      running.arrived = true;
+      if (running.gone) endSwitch(actor.companion, actor.key);
     };
 
     const handleSwitch = (next: CompanionId) => {
-      if (next === (incoming ?? activeCompanion)) return;
-      hasSwitchedRef.current = true;
-      setIncoming(next);
-      const alreadyLeaving = incomingRef.current !== null;
-      incomingRef.current = next;
+      if (next === wantedRef.current) return;
+      wantedRef.current = next;
+      setWanted(next);
       try {
         localStorage.setItem(COMPANION_KEY, next);
       } catch {
         // ignore storage quota/privacy restrictions
       }
-      if (alreadyLeaving) return;
+      if (switchRef.current) return; // picked up when the running switch ends
       if (!ready || !innerRef.current) {
-        finishSwitch();
+        setActors([{ key: current.key + 1, companion: next, held: false }]);
+        onCompanionChange?.(next);
         return;
       }
-      import('./StudentMascotStage').then((m) => m.preloadCompanion(next)).catch(() => {});
-      // The timer covers a render loop that stalls (tab hidden, lost WebGL context)
-      leaveTimerRef.current = window.setTimeout(finishSwitch, 10000);
-      innerRef.current.playWalkAway(finishSwitch);
+      startSwitch(current.companion, current.key, next);
+    };
+
+    // Follow a parent that controls the choice
+    useEffect(() => {
+      if (controlledCompanion) handleSwitch(controlledCompanion);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [controlledCompanion]);
+
+    /** The other model starts loading as soon as the pointer nears the switch. */
+    const preloadOther = () => {
+      import('./StudentMascotStage')
+        .then((m) => m.preloadCompanion(wantedRef.current === 'male' ? 'female' : 'male'))
+        .catch(() => {});
     };
 
     useImperativeHandle(ref, () => ({
@@ -168,7 +219,8 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       playPoint: (dir) => innerRef.current?.playPoint(dir),
       playThinking: () => innerRef.current?.playThinking(),
       playCelebrate: () => innerRef.current?.playCelebrate(),
-      playWalkAway: (onGone) => innerRef.current?.playWalkAway(onGone),
+      playWalkAway: (onGone, onLeaving) => innerRef.current?.playWalkAway(onGone, onLeaving),
+      lookAt: (point) => innerRef.current?.lookAt(point),
       playHoverAck: () => innerRef.current?.playHoverAck(),
       playReaction: (clips, opts) => innerRef.current?.playReaction(clips, opts),
     }));
@@ -181,9 +233,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       innerRef.current?.playHoverAck();
     };
 
-    const effectiveInitialClip = hasSwitchedRef.current
-      ? (forceInitialClip ?? 'Walk_In')
-      : initialClipRef.current;
+    const initialClipOf = (actor: Actor) => (actor.key === 0 ? initialClipRef.current : forceInitialClip ?? 'Walk_In');
 
     const fallbackNode = (
       <img
@@ -203,7 +253,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
         aria-label={fallbackAlt}
         data-mascot-ready={ready ? 'true' : 'false'}
         data-mascot-mode={canUse3D ? '3d' : 'static'}
-        data-companion={activeCompanion}
+        data-companion={current.companion}
       >
         {/* Subtle ambient backing glow matching theme */}
         <div
@@ -219,36 +269,43 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
         {/* Static fallback remains visible seamlessly until WebGL model paints its first frame */}
         <div
           className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${
-            ready || incoming ? 'opacity-0 pointer-events-none' : 'opacity-100'
+            ready ? 'opacity-0 pointer-events-none' : 'opacity-100'
           }`}
-          aria-hidden={ready || !!incoming}
+          aria-hidden={ready}
         >
           {fallbackNode}
         </div>
 
         {canUse3D && (
           <MascotErrorBoundary fallback={fallbackNode}>
-            <Suspense fallback={null}>
-              <div
-                className={`w-full h-full transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
-              >
-                <LazyMascotStage
-                  companion={activeCompanion}
-                  isDarkMode={isDarkMode}
-                  isCompact={isCompact}
-                  controllerRef={innerRef}
-                  initialClip={effectiveInitialClip}
-                  onReady={() => {
-                    setReady(true);
-                    setIncoming(null);
-                    onReady?.();
-                  }}
-                  onActionChange={onActionChange}
-                  onTouch={onTouch}
-                  onSpin={onSpin}
-                />
+            {/* Wider than the companion, so walking off and falling are never cut at an edge; clicks pass through */}
+            {actors.map((actor) => (
+              <div key={actor.key} aria-hidden="true" className="absolute inset-y-0 -inset-x-[45%] pointer-events-none">
+                {/* Its own boundary: loading one must not hide the other */}
+                <Suspense fallback={null}>
+                  <LazyMascotStage
+                    companion={actor.companion}
+                    isDarkMode={isDarkMode}
+                    isCompact={isCompact}
+                    controllerRef={handleOf(actor.key)}
+                    initialClip={initialClipOf(actor)}
+                    held={actor.held}
+                    hitArea={hitArea}
+                    onReady={() => {
+                      setReady(true);
+                      if (!switchRef.current) onReady?.();
+                    }}
+                    onActionChange={(clip) => {
+                      if (clip === 'Wave_Greeting') handleArrived(actor);
+                      onActionChange?.(clip);
+                    }}
+                    onTouch={onTouch}
+                    onSpin={onSpin}
+                  />
+                </Suspense>
               </div>
-            </Suspense>
+            ))}
+            <div ref={setHitArea} data-companion-hit className="absolute inset-0" />
           </MascotErrorBoundary>
         )}
 
@@ -262,10 +319,10 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
                 ? 'bg-[#1a1a1f]/80 border-white/10 text-slate-300'
                 : 'bg-white/85 border-slate-200/90 text-slate-600 shadow-2xs'
             }`}
-            onMouseEnter={(e) => e.stopPropagation()}
+            onPointerEnter={preloadOther}
           >
             {(['male', 'female'] as const).map((id) => {
-              const active = (incoming ?? activeCompanion) === id;
+              const active = wanted === id;
               return (
                 <button
                   key={id}
