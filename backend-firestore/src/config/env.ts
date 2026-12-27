@@ -50,6 +50,7 @@ const envSchema = z.object({
   PINECONE_MIGRATION_CHECKPOINT: z.string().default('./.migration/pinecone-to-qdrant.json'),
   TAVILY_API_KEY: z.string().optional(),
   COHERE_API_KEY: z.string().optional(),
+  YOUTUBE_API_KEY: z.string().optional(),
 
   // Encrypts admin-rotated API-key overrides at rest in Firestore (runtime_secrets — see
   // services/runtimeSecrets.service.ts). 64 hex characters (32 bytes), generated

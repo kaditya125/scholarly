@@ -1,7 +1,5 @@
-import { getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-
-const YOUTUBE_API_KEY = '***REMOVED***';
+import { env } from '../config/env';
 
 export interface YouTubeVideo {
   id: string;
@@ -12,26 +10,45 @@ export interface YouTubeVideo {
 }
 
 export async function fetchEducationalVideos(topic: string, subject: string): Promise<YouTubeVideo[]> {
+  const apiKey = env.YOUTUBE_API_KEY?.trim();
+  if (!apiKey) {
+    console.warn('[YouTube] YOUTUBE_API_KEY is not configured — skipping YouTube lookup.');
+    return [];
+  }
+
   try {
-    const query = encodeURIComponent(`${topic} ${subject} NCERT explained Khan Academy Crash Course`);
-    const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&q=${query}&key=${YOUTUBE_API_KEY}&maxResults=3&relevanceLanguage=en`;
-    
+    const params = new URLSearchParams({
+      part: 'snippet',
+      type: 'video',
+      q: `${topic} ${subject} NCERT explained Khan Academy Crash Course`,
+      key: apiKey,
+      maxResults: '3',
+      relevanceLanguage: 'en',
+    });
+    const url = `https://www.googleapis.com/youtube/v3/search?${params.toString()}`;
+
     const response = await fetch(url);
     if (!response.ok) {
-      console.error('YouTube API Error:', await response.text());
+      console.error(`[YouTube] API Error (HTTP ${response.status})`);
       return [];
     }
-    
-    const data = await response.json();
-    return data.items.map((item: any) => ({
-      id: item.id.videoId,
-      title: item.snippet.title,
-      thumbnailUrl: item.snippet.thumbnails.high.url,
-      channelTitle: item.snippet.channelTitle,
-      publishedAt: item.snippet.publishedAt,
-    }));
+
+    const data = (await response.json()) as { items?: any[] };
+    if (!Array.isArray(data?.items)) {
+      return [];
+    }
+
+    return data.items
+      .filter((item) => Boolean(item?.id?.videoId && item?.snippet?.title))
+      .map((item) => ({
+        id: item.id.videoId,
+        title: item.snippet.title,
+        thumbnailUrl: item.snippet.thumbnails?.high?.url || item.snippet.thumbnails?.default?.url || '',
+        channelTitle: item.snippet.channelTitle || '',
+        publishedAt: item.snippet.publishedAt || '',
+      }));
   } catch (error) {
-    console.error('Failed to fetch YouTube videos:', error);
+    console.error('[YouTube] Failed to fetch YouTube videos:', (error as Error)?.message || error);
     return [];
   }
 }
