@@ -1,4 +1,5 @@
 import { api } from './client';
+import { recordCompanionMoment } from '../companionMoments';
 
 export interface AdaptiveQuestion {
   id: string;
@@ -173,6 +174,7 @@ export const baselineAssessmentApi = {
     if (!data?.digitalTwin) {
       throw new Error('Assessment submitted but no profile was returned. Please retry.');
     }
+    recordCompanionMoment({ kind: 'baseline' });
     return data;
   },
 

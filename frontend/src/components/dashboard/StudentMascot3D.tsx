@@ -51,6 +51,8 @@ export interface StudentMascot3DProps {
   onCompanionChange?: (companion: CompanionId) => void;
   /** Show compact Male/Female companion toggle pill beneath the mascot. */
   showSwitcher?: boolean;
+  /** Called once the 3D companion is on screen and can react (never in the static fallback). */
+  onReady?: () => void;
   /** Optional debug/QA callback invoked whenever clip changes. */
   onActionChange?: (clip: MascotActionName) => void;
   /** Force a specific initial clip (used for automated QA/recording). */
@@ -67,6 +69,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       companion: controlledCompanion,
       onCompanionChange,
       showSwitcher = true,
+      onReady,
       onActionChange,
       forceInitialClip,
     },
@@ -133,6 +136,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       playCelebrate: () => innerRef.current?.playCelebrate(),
       playWalkAway: () => innerRef.current?.playWalkAway(),
       playHoverAck: () => innerRef.current?.playHoverAck(),
+      playReaction: (clips, opts) => innerRef.current?.playReaction(clips, opts),
     }));
 
     // Subtle friendly hover acknowledgment (with cooldown so it never spams)
@@ -191,14 +195,20 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
         {canUse3D && (
           <MascotErrorBoundary fallback={fallbackNode}>
             <Suspense fallback={null}>
-              <div className={`w-full h-full transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}>
+              <div
+                className={`w-full h-full transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
+                onClick={() => innerRef.current?.playReaction(['Laugh'])}
+              >
                 <LazyMascotStage
                   companion={activeCompanion}
                   isDarkMode={isDarkMode}
                   isCompact={isCompact}
                   controllerRef={innerRef}
                   initialClip={effectiveInitialClip}
-                  onReady={() => setReady(true)}
+                  onReady={() => {
+                    setReady(true);
+                    onReady?.();
+                  }}
                   onActionChange={onActionChange}
                 />
               </div>

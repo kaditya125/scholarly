@@ -8,6 +8,8 @@ interface AvatarThoughtBubbleProps {
   isDarkMode: boolean;
   /** Called with the visible doubt when the student clicks the bubble. */
   onAsk: (question: string) => void;
+  /** Called when the student points at or focuses the bubble. */
+  onInterest?: () => void;
   className?: string;
 }
 
@@ -23,6 +25,7 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
   doubts,
   isDarkMode,
   onAsk,
+  onInterest,
   className = "",
 }) => {
   const reduceMotion = useReducedMotion();
@@ -63,9 +66,15 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
       <motion.button
         type="button"
         onClick={() => !thinking && onAsk(question)}
-        onMouseEnter={() => setPaused(true)}
+        onMouseEnter={() => {
+          setPaused(true);
+          onInterest?.();
+        }}
         onMouseLeave={() => setPaused(false)}
-        onFocus={() => setPaused(true)}
+        onFocus={() => {
+          setPaused(true);
+          onInterest?.();
+        }}
         onBlur={() => setPaused(false)}
         aria-label={`Ask Sadhya: ${question}`}
         initial={reduceMotion ? false : { opacity: 0, y: 6, scale: 0.96 }}
