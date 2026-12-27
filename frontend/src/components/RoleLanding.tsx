@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
+import { BrandedLoader } from './brand/BrandedLoader';
 
 /**
  * RoleLanding — resolves a single route to the correct experience for the caller's productRole.
@@ -34,12 +35,7 @@ export default function RoleLanding({
   const { role, claimsLoading } = useAuth();
 
   if (claimsLoading) {
-    return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
-        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-indigo-500 animate-spin" />
-        <p className="text-sm text-slate-500 dark:text-gray-400">Resolving your account…</p>
-      </div>
-    );
+    return <BrandedLoader variant="compact" label="Resolving your account…" />;
   }
 
   if (role === 'student') return <>{student}</>;

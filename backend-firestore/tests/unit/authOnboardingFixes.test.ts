@@ -70,7 +70,7 @@ jest.mock('../../src/services/email/zeptoMail.service', () => ({
 }));
 
 import { ProfileValidationError, userProfileService } from '../../src/services/userProfile.service';
-import { AuthController } from '../../src/controllers/auth.controller';
+import { AuthController, buildInAppActionLink } from '../../src/controllers/auth.controller';
 import { RoleConflictError, userIdentityService } from '../../src/services/userIdentity.service';
 
 describe('Auth & Onboarding backend fixes', () => {
@@ -149,5 +149,28 @@ describe('Auth & Onboarding backend fixes', () => {
     await expect(userIdentityService.bootstrapProductRole('t1', 'student')).rejects.toBeInstanceOf(
       RoleConflictError,
     );
+  });
+
+  test('buildInAppActionLink rewrites Firebase hosted verify/reset URLs to direct Sadhya routes', () => {
+    const verify = buildInAppActionLink(
+      'https://sadhya-prod.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=abc%2B123&apiKey=secret&continueUrl=https%3A%2F%2Fsadhya.app%2Fverify-email',
+      '/verify-email',
+      'verifyEmail',
+    );
+    expect(verify).toBe('https://sadhya.app/verify-email?mode=verifyEmail&oobCode=abc%2B123');
+
+    const reset = buildInAppActionLink(
+      'https://sadhya-prod.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=xyz_789&apiKey=secret&continueUrl=https%3A%2F%2Fsadhya.app%2Fsignin',
+      '/signin',
+      'resetPassword',
+    );
+    expect(reset).toBe('https://sadhya.app/signin?mode=resetPassword&oobCode=xyz_789');
+
+    // Mismatched mode or missing oobCode falls back safely.
+    const wrongMode = 'https://sadhya-prod.firebaseapp.com/__/auth/action?mode=recoverEmail&oobCode=r1';
+    expect(buildInAppActionLink(wrongMode, '/signin', 'resetPassword')).toBe(wrongMode);
+    const noCode = 'https://sadhya-prod.firebaseapp.com/__/auth/action?mode=verifyEmail';
+    expect(buildInAppActionLink(noCode, '/verify-email', 'verifyEmail')).toBe(noCode);
+    expect(buildInAppActionLink('not-a-url', '/signin', 'resetPassword')).toBe('not-a-url');
   });
 });

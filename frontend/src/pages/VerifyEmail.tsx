@@ -8,6 +8,7 @@ import {
   reload,
   signOut,
   authErrorMessage,
+  buildActionCodeSettings,
 } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
 import { api } from '../lib/api/client';
@@ -19,12 +20,14 @@ import {
   getPendingAuthState,
   markAuthSessionHint,
   parseAuthActionParams,
+  stripSensitiveAuthParamsFromSearch,
 } from '../lib/authFlow';
 import {
   AuthShell,
   SubmitButton,
   AuthError,
 } from '../components/auth/AuthShell';
+import { BrandedLoader } from '../components/brand/BrandedLoader';
 import { Underline } from '../components/landing/Annotate';
 
 function maskEmail(rawEmail?: string | null): string {
@@ -55,8 +58,31 @@ export default function VerifyEmail() {
   const bootstrapGuardRef = useRef(createInFlightGuard());
   const actionCodeHandledRef = useRef(false);
 
-  const actionParams = parseAuthActionParams(location.search);
-  const hasVerifyOobCode = actionParams.mode === 'verifyEmail' && Boolean(actionParams.oobCode);
+  // Capture verifyEmail oobCode in state once so stripping it from the URL
+  // (preventing leaks via analytics/Referrer/history) never interrupts verification.
+  const [verifyOobCode, setVerifyOobCode] = useState<string | null>(() => {
+    const parsed = parseAuthActionParams(location.search);
+    return parsed.mode === 'verifyEmail' ? parsed.oobCode : null;
+  });
+  const hasVerifyOobCode = Boolean(verifyOobCode);
+
+  // Sync any newly navigated verifyEmail oobCode into state and strip sensitive
+  // action query params from both window.location and router location immediately.
+  useEffect(() => {
+    const parsed = parseAuthActionParams(location.search);
+    if (parsed.mode === 'verifyEmail' && parsed.oobCode && parsed.oobCode !== verifyOobCode) {
+      actionCodeHandledRef.current = false;
+      setVerifyOobCode(parsed.oobCode);
+    }
+    const cleanSearch = stripSensitiveAuthParamsFromSearch(location.search);
+    if (cleanSearch !== location.search) {
+      const cleanUrl = `${location.pathname}${cleanSearch}${location.hash}`;
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(window.history.state, '', cleanUrl);
+      }
+      navigate(cleanUrl, { replace: true, state: location.state });
+    }
+  }, [location.pathname, location.search, location.hash, location.state, navigate, verifyOobCode]);
 
   // Cooldown countdown effect
   useEffect(() => {
@@ -119,11 +145,11 @@ export default function VerifyEmail() {
 
   // Handle Firebase in-app email verification action code (?mode=verifyEmail&oobCode=...)
   useEffect(() => {
-    if (!hasVerifyOobCode || !actionParams.oobCode || actionCodeHandledRef.current) return;
+    if (!verifyOobCode || actionCodeHandledRef.current) return;
     actionCodeHandledRef.current = true;
     setApplyingActionCode(true);
     setError(null);
-    applyActionCode(auth, actionParams.oobCode)
+    applyActionCode(auth, verifyOobCode)
       .then(async () => {
         setNotice('Email verified successfully! Finishing your account setup…');
         if (auth.currentUser) {
@@ -142,7 +168,7 @@ export default function VerifyEmail() {
       .finally(() => {
         setApplyingActionCode(false);
       });
-  }, [hasVerifyOobCode, actionParams.oobCode, handleFinishVerification, refreshUser]);
+  }, [verifyOobCode, handleFinishVerification, refreshUser]);
 
   // If user is already verified when arriving (and no bootstrap error awaiting retry), continue
   useEffect(() => {
@@ -200,7 +226,7 @@ export default function VerifyEmail() {
         });
         setNotice(data.message || `Verification link sent again to ${auth.currentUser.email}. Please check your inbox.`);
       } catch {
-        await sendEmailVerification(auth.currentUser);
+        await sendEmailVerification(auth.currentUser, buildActionCodeSettings('/verify-email'));
         setNotice(`Verification link sent again to ${auth.currentUser.email}. Please check your inbox and spam folder.`);
       }
       setCooldown(60);
@@ -223,9 +249,9 @@ export default function VerifyEmail() {
 
   if (authLoading || applyingActionCode) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#131314]">
-        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#c8e558] animate-spin" />
-      </div>
+      <BrandedLoader
+        label={applyingActionCode ? 'Verifying your email…' : 'Checking your session…'}
+      />
     );
   }
 

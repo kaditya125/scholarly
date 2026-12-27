@@ -287,7 +287,6 @@ const MAINS: Record<string, (route: SeoRoute) => string> = {
   '/contact': contactMain,
   '/pricing': pricingMain,
   '/social': socialMain,
-  '/community/social': socialMain,
   '/blog': blogIndexMain,
 };
 

@@ -76,6 +76,31 @@ export function authErrorMessage(err: any): string {
     case 'auth/popup-closed-by-user':   return 'Sign-in window was closed before finishing.';
     case 'auth/popup-blocked':          return 'Your browser blocked the sign-in popup. Allow popups and retry.';
     case 'auth/network-request-failed': return 'Network error. Check your connection and try again.';
+    case 'auth/invalid-action-code':    return 'This link is invalid or has already been used. Please request a new one.';
+    case 'auth/expired-action-code':    return 'This link has expired. Please request a new one and try again.';
     default:                            return err?.message || 'Something went wrong. Please try again.';
   }
+}
+
+/**
+ * ActionCodeSettings for Firebase Client SDK fallback/direct verification & reset emails.
+ * Ensures Firebase sets continueUrl to our app route on authorized hosts.
+ */
+export function buildActionCodeSettings(path: '/verify-email' | '/signin') {
+  let origin = 'https://sadhya.app';
+  if (typeof window !== 'undefined' && window.location) {
+    const { hostname, origin: locOrigin } = window.location;
+    if (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === 'sadhya.app' ||
+      hostname.endsWith('.sadhya.app')
+    ) {
+      origin = locOrigin;
+    }
+  }
+  return {
+    url: `${origin}${path}`,
+    handleCodeInApp: true,
+  };
 }

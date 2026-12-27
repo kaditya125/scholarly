@@ -9,6 +9,7 @@
 
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { redactSensitiveUrl } from './authFlow';
 
 declare global {
   interface Window {
@@ -105,21 +106,24 @@ export function initAnalytics() {
  */
 export function trackPageView(path: string, title?: string) {
   const pageTitle = title || document.title;
+  const safePath = redactSensitiveUrl(path);
+  const safeLocation =
+    typeof window !== 'undefined' ? redactSensitiveUrl(window.location.href) : safePath;
 
   // Track in GA4
   if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
     window.gtag('event', 'page_view', {
-      page_path: path,
+      page_path: safePath,
       page_title: pageTitle,
-      page_location: window.location.href,
+      page_location: safeLocation,
     });
   }
 
   // Track in PostHog
   if (typeof window !== 'undefined' && window.posthog?.capture) {
     window.posthog.capture('$pageview', {
-      $current_url: window.location.href,
-      $pathname: path,
+      $current_url: safeLocation,
+      $pathname: safePath,
       title: pageTitle,
     });
   }
@@ -179,10 +183,12 @@ export function AnalyticsTracker() {
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      const safePath = redactSensitiveUrl(location.pathname + location.search);
       if ('requestIdleCallback' in window) {
-        (window as any).requestIdleCallback(() => trackPageView(location.pathname + location.search), { timeout: 3000 });
+        const id = (window as any).requestIdleCallback(() => trackPageView(safePath), { timeout: 3000 });
+        return () => (window as any).cancelIdleCallback(id);
       } else {
-        trackPageView(location.pathname + location.search);
+        trackPageView(safePath);
       }
     }
   }, [location.pathname, location.search]);

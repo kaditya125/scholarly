@@ -3,6 +3,35 @@ import { auth } from '../config/firebase';
 import { zeptoMailService } from '../services/email/zeptoMail.service';
 import { logger } from '../utils/logger';
 
+const DEFAULT_APP_URL = 'https://sadhya.app';
+
+/**
+ * Rewrites a Firebase-generated action link (which always points at Firebase's hosted
+ * `/__/auth/action` handler unless Console Action URL is customised globally) into a
+ * direct Sadhya in-app route carrying `mode` and `oobCode`.
+ * Falls back to the raw Firebase link if parsing fails or `oobCode` is absent.
+ */
+export function buildInAppActionLink(
+  firebaseLink: string,
+  targetPath: '/verify-email' | '/signin',
+  expectedMode: 'verifyEmail' | 'resetPassword',
+  appBaseUrl = DEFAULT_APP_URL,
+): string {
+  try {
+    const parsed = new URL(firebaseLink);
+    const oobCode = parsed.searchParams.get('oobCode')?.trim();
+    const mode = parsed.searchParams.get('mode')?.trim();
+    if (!oobCode || (mode && mode !== expectedMode)) {
+      return firebaseLink;
+    }
+    const base = appBaseUrl.replace(/\/+$/, '');
+    const path = targetPath.startsWith('/') ? targetPath : `/${targetPath}`;
+    return `${base}${path}?mode=${encodeURIComponent(expectedMode)}&oobCode=${encodeURIComponent(oobCode)}`;
+  } catch {
+    return firebaseLink;
+  }
+}
+
 export class AuthController {
   /**
    * POST /api/auth/send-verification-email
@@ -28,13 +57,18 @@ export class AuthController {
         });
       }
 
-      // Generate secure Firebase email verification link
+      // Generate secure Firebase email verification link and route directly to our in-app oobCode handler
       const actionCodeSettings = {
-        url: 'https://sadhya.app/verify-email',
+        url: `${DEFAULT_APP_URL}/verify-email`,
         handleCodeInApp: true,
       };
 
-      const verificationLink = await auth.generateEmailVerificationLink(email, actionCodeSettings);
+      const firebaseVerificationLink = await auth.generateEmailVerificationLink(email, actionCodeSettings);
+      const verificationLink = buildInAppActionLink(
+        firebaseVerificationLink,
+        '/verify-email',
+        'verifyEmail',
+      );
 
       // Dispatch via ZeptoMail
       const displayName = userRecord.displayName || req.body?.name || 'Learner';
@@ -80,11 +114,16 @@ export class AuthController {
       // Always return success to prevent email enumeration, but only send if user exists
       if (userRecord) {
         const actionCodeSettings = {
-          url: 'https://sadhya.app/signin',
+          url: `${DEFAULT_APP_URL}/signin`,
           handleCodeInApp: true,
         };
 
-        const resetLink = await auth.generatePasswordResetLink(email, actionCodeSettings);
+        const firebaseResetLink = await auth.generatePasswordResetLink(email, actionCodeSettings);
+        const resetLink = buildInAppActionLink(
+          firebaseResetLink,
+          '/signin',
+          'resetPassword',
+        );
         await zeptoMailService.sendPasswordResetEmail(
           email,
           userRecord.displayName || 'Learner',

@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AUTH_ACTIVE_HINT_KEY,
+  bindSessionReferralToNewUser,
   clearOnboardingSkipped,
   clearPendingAuthState,
   createInFlightGuard,
@@ -24,13 +25,17 @@ import {
   PENDING_OWNER_UID_KEY,
   PENDING_REF_KEY,
   PENDING_ROLE_KEY,
+  redactSensitiveUrl,
   resolvePostAuthDestination,
   sanitizeReturnTo,
   setPendingAuthState,
   shouldResetBaselineOnOnboardingFinish,
   shouldShowOnboardingCelebration,
+  stripSensitiveAuthParamsFromSearch,
+  TimeoutError,
   validateOnboardingCompletion,
   validateOnboardingStep,
+  withTimeout,
   type StorageLike,
 } from '../../src/lib/authFlow';
 
@@ -286,4 +291,200 @@ test('static invariants across auth and onboarding pages remain intact', () => {
 
   const welcomeSrc = readSrc('pages/WelcomeBriefing.tsx');
   assert.equal(/indigo-/.test(welcomeSrc), false);
+});
+
+test('legacy pending referral/role without ownerUid cannot leak to a signed-in user on a shared browser', () => {
+  const storages = { session: makeStorage(), local: makeStorage() };
+  // Simulate pre-ownerUid abandoned state left in localStorage.
+  storages.local.setItem(PENDING_REF_KEY, 'referrer-uid-a');
+  storages.local.setItem(PENDING_ROLE_KEY, 'teacher');
+
+  // Pre-auth /signup ignores unowned localStorage state.
+  const preAuth = getPendingAuthState(undefined, storages);
+  assert.equal(preAuth.ref, null);
+  assert.equal(preAuth.role, null);
+
+  // Signed-in User B clears and rejects legacy unowned state.
+  const userB = getPendingAuthState('uid-b', storages);
+  assert.equal(userB.ref, null);
+  assert.equal(userB.role, null);
+  assert.equal(userB.ownerUid, null);
+  assert.equal(userB.mismatchCleared, true);
+  assert.equal(storages.local.getItem(PENDING_REF_KEY), null);
+  assert.equal(storages.local.getItem(PENDING_ROLE_KEY), null);
+  assert.equal(storages.local.getItem(PENDING_OWNER_UID_KEY), null);
+
+  // Also test unowned state in sessionStorage when currentUid is known.
+  storages.session.setItem(PENDING_REF_KEY, 'referrer-uid-x');
+  const userC = getPendingAuthState('uid-c', storages);
+  assert.equal(userC.ref, null);
+  assert.equal(userC.mismatchCleared, true);
+  assert.equal(storages.session.getItem(PENDING_REF_KEY), null);
+});
+
+test('setPendingAuthState keeps unowned refs tab-local and clears stale slot keys when binding ownerUid', () => {
+  const storages = { session: makeStorage(), local: makeStorage() };
+  setPendingAuthState({ ref: 'ref-tab-local' }, storages);
+  assert.equal(storages.session.getItem(PENDING_REF_KEY), 'ref-tab-local');
+  assert.equal(storages.local.getItem(PENDING_REF_KEY), null);
+  assert.equal(getPendingAuthState(undefined, storages).ref, 'ref-tab-local');
+
+  // Binding ownerUid without ref must not keep stale unowned ref in localStorage.
+  storages.local.setItem(PENDING_REF_KEY, 'stale-ref');
+  setPendingAuthState({ role: 'student', ownerUid: 'uid-new' }, storages);
+  assert.equal(storages.local.getItem(PENDING_OWNER_UID_KEY), 'uid-new');
+  assert.equal(storages.local.getItem(PENDING_REF_KEY), null);
+  assert.equal(storages.session.getItem(PENDING_OWNER_UID_KEY), 'uid-new');
+  assert.equal(storages.session.getItem(PENDING_REF_KEY), null);
+
+  // Same ownerUid across tabs (session empty, local populated) still reads cleanly.
+  storages.session.removeItem(PENDING_OWNER_UID_KEY);
+  storages.session.removeItem(PENDING_ROLE_KEY);
+  const crossTab = getPendingAuthState('uid-new', storages);
+  assert.equal(crossTab.role, 'student');
+  assert.equal(crossTab.ownerUid, 'uid-new');
+  assert.equal(crossTab.mismatchCleared, false);
+});
+
+test('withTimeout resolves fast promises and rejects stalled promises with TimeoutError', async () => {
+  const ok = await withTimeout(Promise.resolve('done'), 200);
+  assert.equal(ok, 'done');
+
+  await assert.rejects(
+    withTimeout(new Promise(() => {}), 25, 'Claims timed out.'),
+    (err: unknown) => err instanceof TimeoutError && /Claims timed out/.test(err.message),
+  );
+});
+
+test('follow-up fixes stay wired across pricing, branded splash, claims error recovery, action codes, and email links', () => {
+  const pricingSrc = readSrc('components/landing/PricingSection.tsx');
+  assert.match(pricingSrc, /to=\{`\/checkout\?plan=pro&billing=\$\{billing\}`\}/);
+  assert.equal(/Claim ₹149\/mo pass/.test(pricingSrc), false);
+  assert.match(pricingSrc, /PRO_MONTHLY_INR/);
+  assert.match(pricingSrc, /PRO_YEARLY_PER_MONTH_INR/);
+
+  const appSrc = readSrc('App.tsx');
+  assert.match(appSrc, /<BrandedLoader/);
+
+  const guardSrc = readSrc('components/auth/ProtectedRoute.tsx');
+  assert.match(guardSrc, /<BrandedLoader/);
+  assert.match(guardSrc, /claimsError/);
+  assert.match(guardSrc, /refreshClaims\(\)/);
+
+  const authCtxSrc = readSrc('lib/AuthContext.tsx');
+  assert.match(authCtxSrc, /withTimeout\(/);
+  assert.match(authCtxSrc, /CLAIMS_LOAD_TIMEOUT_MS/);
+  assert.match(authCtxSrc, /claimsError/);
+
+  const firebaseSrc = readSrc('lib/firebase.ts');
+  assert.match(firebaseSrc, /auth\/invalid-action-code/);
+  assert.match(firebaseSrc, /auth\/expired-action-code/);
+  assert.match(firebaseSrc, /export function buildActionCodeSettings/);
+
+  for (const rel of ['pages/Signup.tsx', 'pages/VerifyEmail.tsx', 'pages/Signin.tsx', 'pages/Profile.tsx', 'pages/Settings.tsx']) {
+    assert.match(readSrc(rel), /buildActionCodeSettings\(/);
+  }
+});
+
+test('Option B prevents /community nginx 403 by skipping /community/social prerender and cleaning stale dist/community', () => {
+  const seoRoutesSrc = fs.readFileSync(path.resolve(here, '../../scripts/seo-routes.ts'), 'utf8');
+  assert.equal(/path:\s*'\/community\/social'/.test(seoRoutesSrc), false);
+
+  const seoStaticBodySrc = fs.readFileSync(path.resolve(here, '../../scripts/seo-static-body.ts'), 'utf8');
+  assert.equal(/'\/community\/social':/.test(seoStaticBodySrc), false);
+
+  const seoPrerenderSrc = fs.readFileSync(path.resolve(here, '../../scripts/seo-prerender.ts'), 'utf8');
+  assert.match(seoPrerenderSrc, /rmSync\(join\(DIST,\s*'community'\),\s*\{\s*recursive:\s*true,\s*force:\s*true\s*\}\)/);
+
+  const redeploySrc = fs.readFileSync(path.resolve(here, '../../../backend-firestore/deploy/redeploy.sh'), 'utf8');
+  assert.match(redeploySrc, /rm -rf dist-next\/community/);
+  assert.match(redeploySrc, /test ! -e dist-next\/community/);
+});
+
+test('stripSensitiveAuthParamsFromSearch and redactSensitiveUrl scrub oobCode, apiKey, and continueUrl', () => {
+  assert.equal(
+    stripSensitiveAuthParamsFromSearch('?mode=resetPassword&oobCode=SECRET123&apiKey=KEY&continueUrl=https%3A%2F%2Fsadhya.app'),
+    '?mode=resetPassword',
+  );
+  assert.equal(
+    stripSensitiveAuthParamsFromSearch('?OOBCODE=UPPER&ref=abc'),
+    '?ref=abc',
+  );
+  assert.equal(stripSensitiveAuthParamsFromSearch('?oobCode=ONLY'), '');
+  assert.equal(
+    redactSensitiveUrl('https://sadhya.app/signin?mode=resetPassword&oobCode=SECRET#top'),
+    'https://sadhya.app/signin?mode=resetPassword#top',
+  );
+  assert.equal(
+    redactSensitiveUrl('/verify-email?mode=verifyEmail&oobCode=SECRET&apiKey=K'),
+    '/verify-email?mode=verifyEmail',
+  );
+  assert.equal(redactSensitiveUrl('/pricing?plan=pro&billing=monthly'), '/pricing?plan=pro&billing=monthly');
+});
+
+test('bindSessionReferralToNewUser preserves /signup?ref=X across Signin new OAuth account flow without leaking localStorage', () => {
+  // Happy path: /signup?ref=X (sessionStorage only) -> /signin -> new Google/GitHub uid -> /select-role.
+  const storages = { session: makeStorage(), local: makeStorage() };
+  setPendingAuthState({ ref: 'REF_X' }, storages);
+  assert.equal(bindSessionReferralToNewUser('new-oauth-uid', storages), 'REF_X');
+
+  const onSelectRole = getPendingAuthState('new-oauth-uid', storages);
+  assert.equal(onSelectRole.ref, 'REF_X');
+  assert.equal(onSelectRole.ownerUid, 'new-oauth-uid');
+  assert.equal(onSelectRole.mismatchCleared, false);
+
+  // Security: must never promote unowned legacy localStorage ref.
+  const legacy = { session: makeStorage(), local: makeStorage() };
+  legacy.local.setItem(PENDING_REF_KEY, 'LEGACY_SHARED_REF');
+  assert.equal(bindSessionReferralToNewUser('new-uid-2', legacy), null);
+  assert.equal(getPendingAuthState('new-uid-2', legacy).ref, null);
+
+  // Security: must never steal a session ref already bound to another uid.
+  const other = { session: makeStorage(), local: makeStorage() };
+  setPendingAuthState({ ref: 'UID_A_REF', ownerUid: 'uid-a' }, other);
+  assert.equal(bindSessionReferralToNewUser('uid-b', other), null);
+  assert.equal(other.session.getItem(PENDING_REF_KEY), null);
+});
+
+test('email verify pending in localStorage survives opening /signup?ref=Y in a new tab', () => {
+  const storages = { session: makeStorage(), local: makeStorage() };
+  // Tab 1: uid-a completes email signup with role=teacher and ref=REF_1.
+  setPendingAuthState({ role: 'teacher', ref: 'REF_1', ownerUid: 'uid-a' }, storages);
+  // Tab 2 starts with empty sessionStorage and opens /signup?ref=REF_2 (unowned tab-local ref).
+  storages.session.removeItem(PENDING_OWNER_UID_KEY);
+  storages.session.removeItem(PENDING_ROLE_KEY);
+  storages.session.removeItem(PENDING_REF_KEY);
+  setPendingAuthState({ ref: 'REF_2' }, storages);
+
+  // Tab 2 redirects to /verify-email and reads pending state for uid-a:
+  // unowned session slot (REF_2) must be cleared, while valid local slot (teacher + REF_1) survives.
+  const state = getPendingAuthState('uid-a', storages);
+  assert.equal(state.role, 'teacher');
+  assert.equal(state.ref, 'REF_1');
+  assert.equal(state.ownerUid, 'uid-a');
+  assert.equal(state.mismatchCleared, false);
+  assert.equal(storages.session.getItem(PENDING_REF_KEY), null);
+  assert.equal(storages.local.getItem(PENDING_REF_KEY), 'REF_1');
+});
+
+test('analytics redaction, oobCode URL stripping, and Signin referral binding invariants stay wired', () => {
+  const analyticsSrc = readSrc('lib/analytics.ts');
+  assert.match(analyticsSrc, /redactSensitiveUrl\(path\)/);
+  assert.match(analyticsSrc, /redactSensitiveUrl\(window\.location\.href\)/);
+  assert.match(analyticsSrc, /cancelIdleCallback\(id\)/);
+
+  const signinSrc = readSrc('pages/Signin.tsx');
+  assert.match(signinSrc, /const \[resetOobCode,\s*setResetOobCode\] = useState/);
+  assert.match(signinSrc, /stripSensitiveAuthParamsFromSearch\(location\.search\)/);
+  assert.match(signinSrc, /window\.history\.replaceState/);
+  assert.match(signinSrc, /setResetOobCode\(null\)/);
+  assert.match(signinSrc, /bindSessionReferralToNewUser\(result\.user\.uid\)/);
+
+  const verifySrc = readSrc('pages/VerifyEmail.tsx');
+  assert.match(verifySrc, /const \[verifyOobCode,\s*setVerifyOobCode\] = useState/);
+  assert.match(verifySrc, /stripSensitiveAuthParamsFromSearch\(location\.search\)/);
+  assert.match(verifySrc, /window\.history\.replaceState/);
+
+  const signupSrc = readSrc('pages/Signup.tsx');
+  assert.match(signupSrc, /if\s*\(!authLoading\s*&&\s*!user\s*&&\s*refFromUrl\)/);
 });

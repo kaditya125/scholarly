@@ -23,6 +23,7 @@
 import { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../../lib/AuthContext';
+import { BrandedLoader } from '../../../components/brand/BrandedLoader';
 import { AdminRole, canEnterAdminArea, isAdminRole } from './adminRoles';
 
 export function AdminGuard({
@@ -32,23 +33,41 @@ export function AdminGuard({
   children: ReactNode;
   allowedRoles?: readonly AdminRole[];
 }) {
-  const { user, loading, adminRole, claimsLoading } = useAuth();
+  const { user, loading, adminRole, claimsLoading, claimsError, refreshClaims } = useAuth();
   const location = useLocation();
 
   // Wait for BOTH the session and the claims. Rendering on `user` alone would flash the
   // "not authorised" screen at a legitimate admin for as long as the claims take to
   // resolve, because adminRole is still null at that point.
   if (loading || claimsLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f4f7fc] dark:bg-[#131314]">
-        <span className="w-8 h-8 rounded-full border-2 border-slate-200 dark:border-white/10 border-t-[#8FAE2B] animate-spin" />
-      </div>
-    );
+    return <BrandedLoader label="Checking access…" />;
   }
 
   // No session at all → the admin entry point, never the student one.
   if (!user) {
     return <Navigate to="/admin/login" state={{ from: location }} replace />;
+  }
+
+  if (claimsError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f7fc] dark:bg-[#131314] px-6">
+        <div className="max-w-sm text-center">
+          <h1 className="text-[19px] font-semibold text-slate-900 dark:text-white">
+            Couldn&rsquo;t verify access
+          </h1>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-slate-500 dark:text-gray-400">
+            {claimsError} Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refreshClaims()}
+            className="mt-5 inline-flex items-center justify-center rounded-xl bg-slate-900 dark:bg-white px-4 py-2.5 text-[13.5px] font-semibold text-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
   }
 
   /**

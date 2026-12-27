@@ -16,13 +16,16 @@ import {
   verifyPasswordResetCode,
   confirmPasswordReset,
   authErrorMessage,
+  buildActionCodeSettings,
 } from '../lib/firebase';
 import { api } from '../lib/api/client';
 import {
+  bindSessionReferralToNewUser,
   isPasswordAccountUnverified,
   parseAuthActionParams,
   resolvePostAuthDestination,
   sanitizeReturnTo,
+  stripSensitiveAuthParamsFromSearch,
 } from '../lib/authFlow';
 import {
   AuthShell,
@@ -49,8 +52,13 @@ export default function Signin() {
   const { user, role, loading: authLoading, claimsLoading, refreshClaims } = useAuth();
   const handlingAuthRef = useRef(false);
 
-  const actionParams = parseAuthActionParams(location.search);
-  const isResetCodeMode = actionParams.mode === 'resetPassword' && Boolean(actionParams.oobCode);
+  // Capture resetPassword oobCode in state once so stripping it from the URL
+  // (preventing leaks via analytics/Referrer/history) never closes the reset form.
+  const [resetOobCode, setResetOobCode] = useState<string | null>(() => {
+    const parsed = parseAuthActionParams(location.search);
+    return parsed.mode === 'resetPassword' ? parsed.oobCode : null;
+  });
+  const isResetCodeMode = Boolean(resetOobCode);
 
   // Full destination preserving pathname + query string + hash (safe relative path only).
   const fallbackRoute = role === 'teacher' ? '/teach' : '/dashboard';
@@ -82,12 +90,29 @@ export default function Signin() {
   const [newPassword, setNewPassword] = useState('');
   const [resetChecking, setResetChecking] = useState(isResetCodeMode);
 
+  // Sync any newly navigated resetPassword oobCode into state and strip sensitive
+  // action query params from both window.location and router location immediately.
   useEffect(() => {
-    if (!isResetCodeMode || !actionParams.oobCode) return;
+    const parsed = parseAuthActionParams(location.search);
+    if (parsed.mode === 'resetPassword' && parsed.oobCode && parsed.oobCode !== resetOobCode) {
+      setResetOobCode(parsed.oobCode);
+    }
+    const cleanSearch = stripSensitiveAuthParamsFromSearch(location.search);
+    if (cleanSearch !== location.search) {
+      const cleanUrl = `${location.pathname}${cleanSearch}${location.hash}`;
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(window.history.state, '', cleanUrl);
+      }
+      navigate(cleanUrl, { replace: true, state: location.state });
+    }
+  }, [location.pathname, location.search, location.hash, location.state, navigate, resetOobCode]);
+
+  useEffect(() => {
+    if (!resetOobCode) return;
     let alive = true;
     setResetChecking(true);
     setError(null);
-    verifyPasswordResetCode(auth, actionParams.oobCode)
+    verifyPasswordResetCode(auth, resetOobCode)
       .then((verifiedEmail) => {
         if (!alive) return;
         setResetEmail(verifiedEmail);
@@ -101,7 +126,7 @@ export default function Signin() {
         if (alive) setResetChecking(false);
       });
     return () => { alive = false; };
-  }, [isResetCodeMode, actionParams.oobCode]);
+  }, [resetOobCode]);
 
   const applyPersistence = async () => {
     await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
@@ -109,7 +134,7 @@ export default function Signin() {
 
   const handleConfirmPasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!actionParams.oobCode) return;
+    if (!resetOobCode) return;
     if (newPassword.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
@@ -117,9 +142,11 @@ export default function Signin() {
     setError(null);
     setBusy('confirm-reset');
     try {
-      await confirmPasswordReset(auth, actionParams.oobCode, newPassword);
+      await confirmPasswordReset(auth, resetOobCode, newPassword);
       setNotice('Password updated! You can now sign in with your new password.');
       setNewPassword('');
+      setResetEmail(null);
+      setResetOobCode(null);
       navigate('/signin', { replace: true });
     } catch (err: any) {
       setError(authErrorMessage(err));
@@ -177,6 +204,9 @@ export default function Signin() {
       const result = await signInWithPopup(auth, which === 'google' ? googleProvider : githubProvider);
       const isNewAccount = getAdditionalUserInfo(result)?.isNewUser ?? false;
       if (isNewAccount) {
+        // Bind any tab-local referral from /signup?ref=... to this new uid before /select-role
+        // reads pending state with uid scoping (otherwise unowned ref would be cleared).
+        bindSessionReferralToNewUser(result.user.uid);
         handlingAuthRef.current = false;
         navigate('/select-role', { replace: true, state: location.state });
         return;
@@ -215,7 +245,7 @@ export default function Signin() {
         const { data } = await api.post('/auth/send-password-reset', { email: email.trim() });
         setNotice(data.message || `Password reset link sent to ${email.trim()}.`);
       } catch {
-        await sendPasswordResetEmail(auth, email.trim());
+        await sendPasswordResetEmail(auth, email.trim(), buildActionCodeSettings('/signin'));
         setNotice(`Password reset link sent to ${email.trim()}.`);
       }
     } catch (err: any) {
@@ -231,7 +261,18 @@ export default function Signin() {
         title={<>Set a new <Underline>password</Underline></>}
         subtitle={resetEmail ? `Resetting password for ${resetEmail}` : 'Validating your reset link…'}
         footer={
-          <FlourishLink to="/signin">Back to sign in</FlourishLink>
+          <button
+            type="button"
+            onClick={() => {
+              setResetOobCode(null);
+              setResetEmail(null);
+              setError(null);
+              navigate('/signin', { replace: true });
+            }}
+            className="font-medium text-[#6b801f] dark:text-[#c8e558] hover:underline underline-offset-2 cursor-pointer"
+          >
+            Back to sign in
+          </button>
         }
       >
         <AuthError message={error} />

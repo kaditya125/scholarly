@@ -340,10 +340,10 @@ function Price({ tier, billing }: { tier: Tier; billing: Billing }) {
       <p className="mt-1.5 text-[12.5px] text-slate-500 dark:text-gray-400 min-h-[1.25rem]">
         {billing === 'yearly' ? (
           <span>
-            ₹{yearlyTotal.toLocaleString('en-IN')} one-time yearly pass <span className="text-[#7d9a1f] dark:text-[#c8e558] font-medium">(~70% off ₹499/mo · 25% off monthly)</span>
+            ₹{yearlyTotal.toLocaleString('en-IN')} one-time yearly pass <span className="text-[#7d9a1f] dark:text-[#c8e558] font-medium">(~{Math.round(((regularPerMonth - perMonth) / regularPerMonth) * 100)}% off ₹{regularPerMonth}/mo · {Math.round((((PRO_MONTHLY_INR * 12) - yearlyTotal) / (PRO_MONTHLY_INR * 12)) * 100)}% off monthly)</span>
           </span>
         ) : (
-          '₹199 one-time monthly pass · 60% off ₹499 · Non-renewing'
+          `₹${PRO_MONTHLY_INR} one-time monthly pass · ${Math.round(((regularPerMonth - PRO_MONTHLY_INR) / regularPerMonth) * 100)}% off ₹${regularPerMonth} · Non-renewing`
         )}
       </p>
     </div>
@@ -391,16 +391,19 @@ export default function PricingSection({
           </span>
           <p className="text-[13px] text-slate-600 dark:text-gray-300">
             {billing === 'yearly'
-              ? <>Launch offer: <strong>~70% off</strong> standard ₹499/mo (₹1,788/year, non-renewing).</>
-              : <>Launch offer: <strong>60% off</strong> standard ₹499/mo (₹199/month, non-renewing).</>}
+              ? <>Launch offer: <strong>~{Math.round(((PRO_REGULAR_MONTHLY_INR - PRO_YEARLY_PER_MONTH_INR) / PRO_REGULAR_MONTHLY_INR) * 100)}% off</strong> standard ₹{PRO_REGULAR_MONTHLY_INR}/mo (₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year, non-renewing).</>
+              : <>Launch offer: <strong>{Math.round(((PRO_REGULAR_MONTHLY_INR - PRO_MONTHLY_INR) / PRO_REGULAR_MONTHLY_INR) * 100)}% off</strong> standard ₹{PRO_REGULAR_MONTHLY_INR}/mo (₹{PRO_MONTHLY_INR}/month, non-renewing).</>}
           </p>
         </div>
 
         <Link
-          to="/checkout?plan=pro&billing=yearly"
+          to={`/checkout?plan=pro&billing=${billing}`}
           className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-slate-900 dark:text-white underline underline-offset-4 hover:opacity-80 transition-opacity shrink-0"
         >
-          Claim ₹149/mo pass <ArrowRight className="w-3.5 h-3.5" />
+          {billing === 'yearly'
+            ? `Claim ₹${PRO_YEARLY_PER_MONTH_INR}/mo pass`
+            : `Claim ₹${PRO_MONTHLY_INR}/mo pass`}{' '}
+          <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </div>
 

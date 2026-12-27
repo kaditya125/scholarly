@@ -1,12 +1,15 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, auth, signOut } from '../lib/firebase';
 import type { User } from 'firebase/auth';
 import {
+  CLAIMS_LOAD_TIMEOUT_MS,
   clearPendingAuthState,
   clearTransientOnboardingFlags,
   hasIndexedDbAuthDatabase,
   hasLocalAuthHint,
   markAuthSessionHint,
+  TimeoutError,
+  withTimeout,
 } from './authFlow';
 
 /** Product roles, mirroring backend src/types/roles.ts. */
@@ -32,6 +35,8 @@ interface AuthContextType {
   adminRole: string | null;
   /** True until the first claim read resolves, so consumers can avoid flashing wrong UI. */
   claimsLoading: boolean;
+  /** Friendly error message when reading custom claims failed or timed out. */
+  claimsError: string | null;
   /**
    * Re-reads claims, forcing a token refresh. Custom claims only appear in a newly minted
    * ID token, so this MUST be called after the bootstrap endpoint assigns a role —
@@ -48,6 +53,7 @@ const AuthContext = createContext<AuthContextType>({
   role: null,
   adminRole: null,
   claimsLoading: true,
+  claimsError: null,
   refreshClaims: async () => {},
 });
 
@@ -57,26 +63,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [role, setRole] = useState<ProductRole | null>(null);
   const [adminRole, setAdminRole] = useState<string | null>(null);
   const [claimsLoading, setClaimsLoading] = useState(true);
+  const [claimsError, setClaimsError] = useState<string | null>(null);
+  const claimsReqIdRef = useRef(0);
 
-  /** Reads custom claims off the ID token. `force` mints a fresh token. */
+  /** Reads custom claims off the ID token with a timeout. `force` mints a fresh token. */
   const readClaims = useCallback(async (u: User | null, force = false) => {
+    const reqId = ++claimsReqIdRef.current;
     if (!u) {
       setRole(null);
       setAdminRole(null);
+      setClaimsError(null);
       setClaimsLoading(false);
       return;
     }
+    setClaimsError(null);
     try {
-      const res = await u.getIdTokenResult(force);
+      const res = await withTimeout(
+        u.getIdTokenResult(force),
+        CLAIMS_LOAD_TIMEOUT_MS,
+        'Timed out while loading your account permissions.',
+      );
+      if (reqId !== claimsReqIdRef.current) return;
       const productRole = res.claims?.productRole;
       setRole(productRole === 'student' || productRole === 'teacher' ? productRole : null);
       setAdminRole(typeof res.claims?.role === 'string' ? res.claims.role : null);
-    } catch {
-      // Non-fatal: the app behaves as role-less, and the backend remains authoritative.
+      setClaimsError(null);
+    } catch (err) {
+      if (reqId !== claimsReqIdRef.current) return;
       setRole(null);
       setAdminRole(null);
+      setClaimsError(
+        err instanceof TimeoutError
+          ? 'Taking longer than expected to verify your account.'
+          : 'Could not verify your account permissions.',
+      );
     } finally {
-      setClaimsLoading(false);
+      if (reqId === claimsReqIdRef.current) {
+        setClaimsLoading(false);
+      }
     }
   }, []);
 
@@ -171,7 +195,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, logout, refreshUser, role, adminRole, claimsLoading, refreshClaims }}
+      value={{ user, loading, logout, refreshUser, role, adminRole, claimsLoading, claimsError, refreshClaims }}
     >
       {children}
     </AuthContext.Provider>

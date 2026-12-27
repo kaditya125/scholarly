@@ -30,7 +30,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { updateProfile, sendPasswordResetEmail, sendEmailVerification } from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import { auth, buildActionCodeSettings } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
 import { useProfile } from '../hooks/api/useProfile';
 import { usePlan } from '../hooks/usePlan';
@@ -164,7 +164,7 @@ export default function Profile() {
     if (!user?.email) return;
     setIsSendingReset(true);
     try {
-      await sendPasswordResetEmail(auth, user.email);
+      await sendPasswordResetEmail(auth, user.email, buildActionCodeSettings('/signin'));
       setResetEmailSent(true);
       showToast('ok', `Password reset email sent to ${user.email}`);
     } catch (err: any) {
@@ -177,7 +177,7 @@ export default function Profile() {
   const handleSendEmailVerification = async () => {
     if (!auth.currentUser) return;
     try {
-      await sendEmailVerification(auth.currentUser);
+      await sendEmailVerification(auth.currentUser, buildActionCodeSettings('/verify-email'));
       setVerifyEmailSent(true);
       showToast('ok', 'Verification email sent! Please check your inbox.');
     } catch (err: any) {

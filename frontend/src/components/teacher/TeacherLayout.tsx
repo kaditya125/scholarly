@@ -10,6 +10,7 @@ import { useTheme } from '../../lib/ThemeContext';
 import { teacherApi, type TeacherProfile } from '../../lib/api/teacher';
 import { cn } from '../../lib/utils';
 import { LogoMark as Mark } from '../brand/Logo';
+import { BrandedLoader } from '../brand/BrandedLoader';
 
 /**
  * The teacher workspace shell (Phase 3C).
@@ -90,16 +91,11 @@ const NAV: NavGroup[] = [
 ];
 
 function FullScreenSpinner({ label }: { label: string }) {
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#faf9f7] dark:bg-[#0b0b0c]">
-      <Loader2 className="w-6 h-6 animate-spin text-slate-400 dark:text-gray-500" />
-      <p className="text-[13.5px] text-slate-500 dark:text-gray-400">{label}</p>
-    </div>
-  );
+  return <BrandedLoader label={label} />;
 }
 
 export default function TeacherLayout() {
-  const { user, loading: authLoading, role, claimsLoading, logout } = useAuth();
+  const { user, loading: authLoading, role, claimsLoading, claimsError, refreshClaims, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -133,6 +129,27 @@ export default function TeacherLayout() {
 
   if (authLoading || claimsLoading) return <FullScreenSpinner label="Loading your workspace…" />;
   if (!user) return <Navigate to="/signin" state={{ from: location }} replace />;
+  if (claimsError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-6 bg-[#faf9f7] dark:bg-[#0b0b0c]">
+        <div className="max-w-sm text-center">
+          <p className="text-[15px] font-semibold text-slate-900 dark:text-white">
+            We couldn&rsquo;t verify your account
+          </p>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-slate-500 dark:text-gray-400">
+            {claimsError} Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refreshClaims()}
+            className="mt-5 inline-flex h-10 items-center px-4 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[13.5px] font-semibold cursor-pointer"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (!role) return <Navigate to="/select-role" replace />;
   if (role !== 'teacher') return <Navigate to="/dashboard" replace />;
 
