@@ -19,8 +19,6 @@ import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../lib/AuthContext';
 import { api } from '../lib/api/client';
-import { db } from '../lib/firestore';
-import { collection, addDoc } from 'firebase/firestore';
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -106,27 +104,18 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
     };
 
     try {
-      // 1. Try sending via Backend API
+      // Submit through the rate-limited backend endpoint (Admin SDK writes to `user_feedback`).
+      // Direct client Firestore writes to `user_feedback` are intentionally denied by rules.
       await api.post('/help/feedback', payload);
       setStatus('success');
     } catch (apiErr: any) {
-      console.warn('Backend feedback submission failed, trying direct Firestore fallback...', apiErr);
-      try {
-        // 2. Direct Firestore fallback
-        await addDoc(collection(db, 'user_feedback'), {
-          ...payload,
-          createdAt: Date.now(),
-        });
-        setStatus('success');
-      } catch (fsErr: any) {
-        console.error('All feedback submission channels failed:', fsErr);
-        setStatus('error');
-        setErrorMessage(
-          apiErr?.response?.data?.error ||
-          apiErr?.message ||
-          'Failed to send feedback. Please check your internet connection or reach out on Discord.'
-        );
-      }
+      console.error('Feedback submission failed:', apiErr);
+      setStatus('error');
+      setErrorMessage(
+        apiErr?.response?.data?.error ||
+        apiErr?.message ||
+        'Failed to send feedback. Please check your internet connection or reach out on Discord.'
+      );
     }
   };
 

@@ -285,6 +285,7 @@ service cloud.firestore {
     match /prompt_experiments/{doc}       { allow read, write: if false; }
     match /system_config/{doc}            { allow read, write: if false; }
     match /feedback/{doc}                 { allow read, write: if false; }
+    match /user_feedback/{doc}            { allow read, write: if false; }
     match /runtime_secrets/{doc}          { allow read, write: if false; }
     match /automation_workflows/{doc}     { allow read, write: if false; }
     match /automation_executions/{doc}    { allow read, write: if false; }
