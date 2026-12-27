@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GESTURES, REST, headFor, owlReply, zoneAt, type OwlGesture, type OwlPose } from '../../src/lib/owlMotion';
+import { GESTURES, REST, headFor, idleGesture, owlReply, type OwlGesture, type OwlPose } from '../../src/lib/owlMotion';
 
 const names = Object.keys(GESTURES) as OwlGesture[];
 const at = (name: OwlGesture, t: number): OwlPose => ({ ...REST, ...GESTURES[name].at(t) });
 
-test('every gesture starts and ends at rest, unless it is held or walks in', () => {
+test('every gesture starts and ends at rest, unless it is held or flies in', () => {
   for (const name of names) {
     const g = GESTURES[name];
     const ends = [name === 'arrive' ? [] : [0], g.hold ? [] : [g.length]].flat();
@@ -14,8 +14,12 @@ test('every gesture starts and ends at rest, unless it is held or walks in', () 
   }
 });
 
-test('joints stay in a range the cut-out parts can cover', () => {
-  const most: Partial<Record<keyof OwlPose, number>> = { yaw: 25, pitch: 17, roll: 22, wingR: 62, wrist: 48, wingL: 50, headY: 20, crouch: 30, lift: 64, puff: 1.01, lidU: 1.01, lidL: 1.01 };
+// Wings may add up past 1: the model stops them at fully spread
+test('joints stay in a range the feathers can cover', () => {
+  const most: Partial<Record<keyof OwlPose, number>> = {
+    yaw: 80, pitch: 28, roll: 30, neck: 3.5, lean: 20, crouch: 6, lift: 31, puff: 1.01, openL: 1.8, openR: 1.8, raiseL: 108, raiseR: 108,
+    wristL: 45, wristR: 45, lidU: 1.01, lidL: 1.01, wink: 1.01, beak: 1.1, brow: 1.01, browTilt: 1.01, cheek: 1.01, tuft: 1.3, pupil: 0.5,
+  };
   for (const name of names)
     for (let t = 0; t <= GESTURES[name].length + (GESTURES[name].hold ? 6 : 0); t += 1 / 60)
       for (const [k, limit] of Object.entries(most)) {
@@ -35,15 +39,21 @@ test('nothing cuts a jump short', () => {
 test('the head turns towards things and stops at its limit', () => {
   assert.ok(headFor(-200, 0).yaw < 0 && headFor(200, 0).yaw > 0);
   assert.ok(headFor(0, 200).pitch > 0 && headFor(0, -200).pitch < 0);
-  assert.equal(headFor(-5000, 0).yaw, -23);
-  assert.equal(headFor(5000, 0).yaw, 16);
+  assert.equal(headFor(-5000, 0).yaw, -62);
+  assert.equal(headFor(5000, 0).yaw, 52);
 });
 
 test('touches are answered by place, and too many annoy it for a while', () => {
-  assert.deepEqual([zoneAt(220, 150), zoneAt(220, 420), zoneAt(480, 330), zoneAt(180, 600)], ['head', 'belly', 'wing', 'feet']);
+  assert.equal(owlReply('head', [0], 0).gesture, 'petted');
   const taps = [0, 200, 400, 600, 800, 1000, 1200];
   assert.equal(owlReply('belly', taps.slice(0, 1), 0).gesture, 'laugh');
   assert.equal(owlReply('belly', taps.slice(0, 4), 600).gesture, 'startle');
   assert.equal(owlReply('belly', taps, 1200).gesture, 'grump');
-  assert.equal(owlReply('belly', [...taps, 9000], 9000).gesture, 'laugh');
+  assert.equal(owlReply('belly', [...taps, 12000], 12000).gesture, 'laugh');
+});
+
+test('left alone it picks only things that fit standing still', () => {
+  const picked = new Set(Array.from({ length: 101 }, (_, i) => idleGesture(i / 100)));
+  assert.ok(picked.size >= 6);
+  for (const g of picked) assert.ok(!GESTURES[g].locked && !GESTURES[g].hold, g);
 });

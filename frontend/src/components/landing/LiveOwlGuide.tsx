@@ -1,198 +1,77 @@
 import { useEffect, useRef, useState } from 'react';
 import { lookPointFor, noticeableAt } from '../../lib/companionGuide';
-import { CHANNELS, GESTURES, REST, headFor, owlReply, zoneAt, type OwlGesture, type OwlPose } from '../../lib/owlMotion';
+import { CHANNELS, GESTURES, REST, TAP_MEMORY_MS, headFor, idleGesture, owlReply, type OwlGesture, type OwlPose, type OwlZone } from '../../lib/owlMotion';
 
 interface LiveOwlGuideProps {
   className?: string;
   /** A short line for the speech bubble; null puts the usual one back. */
   onSay?: (text: string | null) => void;
+  /** Turning true makes it celebrate. */
+  cheer?: boolean;
 }
 
-/** Each part: its place in the owl picture (x0, y0, x1, y1), then in the layer sheet (x, y). Drawn in this order. */
-const PARTS = [
-  [24, 469, 148, 581, 730, 330], // tail
-  [318, 233, 575, 448, 380, 320], // open wing
-  [60, 178, 388, 633, 0, 0], // body and legs
-  [5, 259, 169, 566, 730, 0], // folded wing
-  [61, 7, 393, 301, 380, 0], // head
-  [200, 145, 392, 224, 700, 480], // spectacles
-];
-const SHEET = [904, 559];
-
-/** The box in picture pixels, and how far the canvas reaches past it so hops and wing beats are never cut. */
-const BOX = { x: -84, y: -68, w: 766, h: 751 };
-const REACH = { left: 0.34, right: 0.1, top: 0.2, bottom: 0.04 };
-
-const VERT = `
-attribute vec2 aGrid;
-uniform vec4 uRect; uniform vec2 uSheetAt; uniform vec2 uSheet; uniform vec4 uView; uniform int uPart;
-uniform vec3 uHead; uniform vec2 uHeadOff; uniform vec3 uWings; uniform float uTail;
-uniform vec4 uBody; uniform vec2 uRoot; uniform float uBreath;
-varying vec2 vUv; varying vec2 vP;
-vec2 turn(vec2 p, vec2 c, float a) { // + is anticlockwise on screen
-  float s = sin(radians(a)), k = cos(radians(a)); p -= c;
-  return c + vec2(p.x * k + p.y * s, p.y * k - p.x * s);
-}
-void main() {
-  vec2 p = mix(uRect.xy, uRect.zw, aGrid);
-  vP = p;
-  vUv = (uSheetAt + p - uRect.xy) / uSheet;
-  float lean = uBody.x, crouch = uBody.y, puff = uBody.z;
-  if (uPart == 0) p = turn(p, vec2(114., 505.), -uTail);
-  if (uPart == 1) {
-    p = turn(p, vec2(446., 332.), uWings.y * smoothstep(400., 520., p.x));
-    p = turn(p, vec2(374., 322.), uWings.x);
-  }
-  if (uPart == 3) p = turn(p, vec2(112., 292.), -uWings.z * (.75 + .25 * smoothstep(300., 520., p.y)));
-  if (uPart >= 4) {
-    // The face stands out from the head like a dome, so turning slides it across
-    vec2 q = (p - vec2(232., 165.)) / vec2(168., 152.);
-    float z = 78. * max(0., 1. - dot(q, q));
-    vec2 b = (p - vec2(302., 206.)) / vec2(26., 34.);
-    z += 16. * exp(-dot(b, b));
-    if (uPart == 5) z += 9.;
-    p += z * sin(radians(uHead.xy));
-    p = turn(p, vec2(226., 262.), -uHead.z);
-    p += uHeadOff + vec2(uHead.x * .28, 0.);
-    p = mix(p, vec2(226., 262.) + (p - vec2(226., 262.)) * (1. + .025 * puff), 1.);
-  }
-  float held = uPart == 2 ? smoothstep(598., 548., p.y) : 1.; // feet stay planted
-  float chest = exp(-pow((p.y - 420.) / 120., 2.));
-  if (uPart < 4) {
-    p.x += (p.x - 222.) * chest * held * (.013 * uBreath + .075 * puff);
-    p.y -= held * smoothstep(560., 300., p.y) * 2.6 * uBreath;
-  } else p.y -= 2.6 * uBreath;
-  p.y += crouch * held;
-  p = mix(p, turn(p, vec2(230., 575.), -lean), held);
-  p += vec2(uRoot.x, -uRoot.y);
-  gl_Position = vec4((p.x - uView.x) / uView.z * 2. - 1., 1. - (p.y - uView.y) / uView.w * 2., 0., 1.);
-}`;
-
-const FRAG = `
-precision highp float;
-uniform sampler2D uTex; uniform int uIsHead; uniform vec3 uEyes; uniform vec4 uRect; uniform vec2 uSheetAt; uniform vec2 uSheet;
-varying vec2 vUv; varying vec2 vP;
-vec4 pic(vec2 p) { return texture2D(uTex, (uSheetAt + p - uRect.xy) / uSheet); }
-vec3 eye(vec3 col, vec2 c, vec2 r, vec2 pupil, vec2 patchAt) {
-  vec2 n = (vP - c) / r; float d = length(n);
-  if (d > 1.12) return col;
-  // Wider or narrower pupil: slide the iris in or out around it, the rim stays
-  vec2 o = vP - pupil; float l = length(o) / 32.;
-  if (l < 1.) col = mix(col, pic(pupil + o * (1. - uEyes.z * 1.6 * (1. - l) * smoothstep(0., .3, l + .12))).rgb, smoothstep(1.02, .9, d));
-  float arch = .2 * (1. - n.x * n.x);
-  float upper = mix(-1.35, .34, uEyes.x) + arch;
-  float lower = max(upper, min(mix(1.3, .36, uEyes.x) + arch, mix(1.3, -.12, uEyes.y) - arch * 1.6 + .3 * uEyes.y));
-  float soft = .07;
-  float lid = max(smoothstep(upper + soft, upper - soft, n.y), smoothstep(lower - soft, lower + soft, n.y));
-  lid *= smoothstep(1.1, .97, d);
-  if (lid <= 0.) return col * (1. - .35 * uEyes.x * smoothstep(.5, 0., n.y - upper));
-  vec3 skin = pic(patchAt + (vP - c) * .8).rgb;
-  skin *= .62 + .42 * sqrt(max(0., 1. - d * d * .8)); // round over the eyeball
-  float seam = min(abs(n.y - upper), abs(n.y - lower));
-  skin = mix(vec3(.13, .08, .06), skin, smoothstep(.02, .17, seam));
-  return mix(col, skin, lid);
-}
-void main() {
-  vec4 t = texture2D(uTex, vUv);
-  if (uIsHead == 1 && t.a > .5) {
-    t.rgb = eye(t.rgb, vec2(213.5, 155.5), vec2(36., 32.), vec2(218., 157.), vec2(182., 214.));
-    t.rgb = eye(t.rgb, vec2(333., 150.), vec2(19., 30.), vec2(327., 149.), vec2(352., 212.));
-  }
-  gl_FragColor = t;
-}`;
+/** How far the canvas reaches past the button, as parts of its size, so wings and jumps are never cut. */
+const REACH = { left: 0.62, right: 0.46, top: 0.4, bottom: 0.06 };
+/** Where it stands in the button, and how much of the button's height one metre of owl takes. */
+const STAND = { x: 0.42, y: 0.945, scale: 1.12 };
+const ASPECT = 51 / 50;
 
 /** How quickly each part answers, in 1/s: heads snap round, a body has weight. */
 const SPEED: Partial<Record<keyof OwlPose, number>> = {
-  yaw: 15, pitch: 15, roll: 17, lift: 60, shiftX: 40, crouch: 30, lean: 12, puff: 14, lidU: 45, lidL: 24, wrist: 26, wingR: 24, wingL: 24, pupil: 9,
+  yaw: 13, pitch: 13, roll: 14, turn: 9, lift: 60, shiftX: 40, crouch: 30, lean: 11, sway: 11, puff: 13, openL: 13, openR: 13, raiseL: 24, raiseR: 24,
+  wristL: 24, wristR: 24, stepL: 24, stepR: 24, lidU: 45, lidL: 22, wink: 45, beak: 40, pupil: 10,
 };
 
-const GRID = 26;
+/** At rest it stands a little towards the passport. */
+const HOME = { yaw: 5, pitch: 1 };
 
-function buildProgram(gl: WebGL2RenderingContext): WebGLProgram | null {
-  const prog = gl.createProgram();
-  if (!prog) return null;
-  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
-    const s = gl.createShader(type);
-    if (!s) return null;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    gl.attachShader(prog, s);
-    gl.deleteShader(s); // goes away with the program
-  }
-  gl.linkProgram(prog);
-  if (gl.getProgramParameter(prog, gl.LINK_STATUS)) return prog;
-  console.warn('Owl shader failed', gl.getProgramInfoLog(prog));
-  gl.deleteProgram(prog);
-  return null;
-}
+const wantsStill = () =>
+  typeof window !== 'undefined' &&
+  (!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData);
 
 /**
- * The landing page owl. One picture cut into jointed parts, each moved from its own joint, so it
- * keeps its photographic plumage. It notices what the visitor points at and answers when touched.
+ * The landing page owl: a jointed 3D model that flies in, notices what the visitor points at and
+ * answers when touched. The model loads only when the visitor gets near it.
  */
-export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProps) {
+export default function LiveOwlGuide({ className = '', onSay, cheer = false }: LiveOwlGuideProps) {
   const wrapRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const shadowRef = useRef<HTMLSpanElement>(null);
-  const tapRef = useRef<((x: number, y: number) => void) | null>(null);
+  const tapRef = useRef<((at: { x: number; y: number } | null) => void) | null>(null);
+  const cheerRef = useRef<(() => void) | null>(null);
   const sayRef = useRef(onSay);
   sayRef.current = onSay;
-  const [still, setStill] = useState(
-    () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-  );
+  const [still, setStill] = useState(wantsStill);
+
+  useEffect(() => {
+    if (cheer) cheerRef.current?.();
+  }, [cheer]);
 
   useEffect(() => {
     if (still) return;
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
-    const gl = canvas?.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true });
-    const prog = gl && buildProgram(gl);
-    if (!canvas || !wrap || !gl || !prog) {
-      setStill(true);
-      return;
-    }
+    if (!canvas || !wrap) return;
 
-    gl.useProgram(prog);
-    const verts: number[] = [];
-    for (let y = 0; y < GRID; y++)
-      for (let x = 0; x < GRID; x++)
-        for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) verts.push((x + i) / GRID, (y + j) / GRID);
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(gl.getAttribLocation(prog, 'aGrid'));
-    gl.vertexAttribPointer(gl.getAttribLocation(prog, 'aGrid'), 2, gl.FLOAT, false, 0, 0);
-    const u = Object.fromEntries(
-      ['uRect', 'uSheetAt', 'uSheet', 'uView', 'uPart', 'uHead', 'uHeadOff', 'uWings', 'uTail', 'uBody', 'uRoot', 'uBreath', 'uIsHead', 'uEyes']
-        .map((n) => [n, gl.getUniformLocation(prog, n)]),
-    );
-    gl.uniform2f(u.uSheet, SHEET[0], SHEET[1]);
-    gl.uniform4f(
-      u.uView, BOX.x - REACH.left * BOX.w, BOX.y - REACH.top * BOX.h,
-      BOX.w * (1 + REACH.left + REACH.right), BOX.h * (1 + REACH.top + REACH.bottom),
-    );
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-
-    const texture = gl.createTexture();
-    let ready = false;
     let disposed = false;
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      if (disposed) return;
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      ready = true;
-      wake();
+    let stage: import('./owlStage').OwlStage | null = null;
+    let loading = false;
+    const load = () => {
+      if (loading) return;
+      loading = true;
+      import('./owlStage')
+        .then((m) => m.createOwlStage(canvas, { reach: REACH, stand: STAND, aspect: ASPECT }))
+        .then((made) => {
+          if (disposed) return made.dispose();
+          stage = made;
+          greet();
+          wake();
+        })
+        .catch((err) => {
+          console.warn('Owl failed to load', err);
+          if (!disposed) setStill(true);
+        });
     };
-    img.onerror = () => !disposed && setStill(true);
-    img.src = '/images/sadhya-owl-layers.webp';
 
     // ── What it is doing ────────────────────────────────────────────────
     const pose: OwlPose = { ...REST };
@@ -202,8 +81,9 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
     let gestureT = 0;
     let clock = 0;
     let arrived = false;
+    let inView = false;
     let look: { x: number; y: number } | null = null;
-    let glance = { yaw: 3, pitch: 0 };
+    let glance = HOME;
     let nextIdle = 5;
     let nextBlink = 2;
     let blinkT = -1;
@@ -218,6 +98,12 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
         gesture = next;
         gestureT = 0;
       }
+    };
+    const greet = () => {
+      if (arrived || !stage || !inView) return;
+      arrived = true;
+      Object.assign(pose, GESTURES.arrive.at(0));
+      play('arrive');
     };
     const say = (text: string | null, ms = 2600) => {
       window.clearTimeout(sayTimer);
@@ -243,32 +129,29 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
       }
       if (!gesture && clock > nextIdle) {
         nextIdle = clock + 3 + Math.random() * 3.5;
-        const r = Math.random();
         if (clock - quietSince > 45) play('doze');
-        else if (look) glance = { yaw: 0, pitch: 0 };
-        else if (r < 0.5) glance = { yaw: -20 + Math.random() * 32, pitch: -5 + Math.random() * 10 };
-        else if (r < 0.66) play('tilt');
-        else if (r < 0.78) play('ruffle');
-        else if (r < 0.89) play('stretch');
-        else play('wave');
+        else if (look) glance = HOME;
+        else if (Math.random() < 0.45) glance = { yaw: -34 + Math.random() * 68, pitch: -8 + Math.random() * 18 };
+        else play(idleGesture(Math.random()));
       }
 
       const spec = gesture ? GESTURES[gesture] : null;
       const target: OwlPose = { ...REST, ...spec?.at(gestureT) };
+      target.turn += 6;
       if (!spec?.ownsHead) {
         let face = glance;
         if (look) {
           const r = wrap.getBoundingClientRect();
-          face = headFor(look.x - (r.left + r.width * 0.41), look.y - (r.top + r.height * 0.31));
+          face = headFor(look.x - (r.left + r.width * STAND.x), look.y - (r.top + r.height * 0.3));
         }
-        target.yaw += face.yaw;
+        target.yaw += face.yaw - 6;
         target.pitch += face.pitch;
-        target.roll += face.yaw * 0.12;
-        target.lean += face.yaw * 0.07;
+        target.roll += face.yaw * 0.08;
+        target.turn += face.yaw * 0.16;
       }
-      target.tail += Math.sin(clock * 1.3) * 1.6;
-      target.wingR += Math.sin(clock * 1.7) * 1.4;
-      target.wrist += Math.sin(clock * 1.7 - 0.9) * 2;
+      target.tail += Math.sin(clock * 1.3) * 2;
+      target.tailYaw += Math.sin(clock * 0.9) * 3;
+      target.sway += Math.sin(clock * 0.7) * 0.8;
 
       if (clock > nextBlink && blinkT < 0) blinkT = 0;
       let blink = 0;
@@ -290,40 +173,20 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
         speed[k] = (speed[k] - w * push) * fade;
         pose[k] = target[k] + (gap + push) * fade;
       }
-      return Math.max(pose.lidU, blink);
-    };
-
-    const draw = (lid: number) => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
-      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
-      gl.viewport(0, 0, w, h);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform3f(u.uHead, pose.yaw, pose.pitch, pose.roll);
-      gl.uniform2f(u.uHeadOff, pose.headX, pose.headY);
-      gl.uniform3f(u.uWings, pose.wingR, pose.wrist, pose.wingL);
-      gl.uniform1f(u.uTail, pose.tail);
-      gl.uniform4f(u.uBody, pose.lean, pose.crouch, pose.puff, 0);
-      gl.uniform2f(u.uRoot, pose.shiftX, pose.lift);
-      gl.uniform1f(u.uBreath, Math.sin(clock * (gesture === 'doze' ? 1.2 : 1.9)));
-      gl.uniform3f(u.uEyes, lid, pose.lidL, pose.pupil);
-      PARTS.forEach((p, i) => {
-        gl.uniform1i(u.uPart, i);
-        gl.uniform1i(u.uIsHead, i === 4 ? 1 : 0);
-        gl.uniform4f(u.uRect, p[0], p[1], p[2], p[3]);
-        gl.uniform2f(u.uSheetAt, p[4], p[5]);
-        gl.drawArrays(gl.TRIANGLES, 0, GRID * GRID * 6);
+      // The eyes get there first, the head follows
+      const lead = (d: number, most: number) => Math.max(-most, Math.min(most, d * 0.4));
+      stage!.draw(pose, {
+        blink,
+        breath: Math.sin(clock * (gesture === 'doze' ? 1.2 : 1.9)),
+        gazeX: lead(target.yaw - pose.yaw, 13),
+        gazeY: lead(target.pitch - pose.pitch, 9),
       });
-      const shown = arrived ? Math.min(1, Math.max(0, (pose.shiftX + 225) / 110)) : 0;
+
+      const shown = arrived ? Math.min(1, Math.max(0, (pose.shiftX + 62) / 24)) : 0;
       canvas.style.opacity = String(shown);
       if (shadowRef.current) {
-        const air = Math.min(1, pose.lift / 90);
-        shadowRef.current.style.transform = `translateX(${((pose.shiftX / BOX.w) * wrap.clientWidth).toFixed(1)}px) scale(${1 - air * 0.4})`;
+        const air = Math.min(1, pose.lift / 20);
+        shadowRef.current.style.transform = `translateX(${((pose.shiftX / 100) * STAND.scale * wrap.clientHeight).toFixed(1)}px) scale(${1 - air * 0.4})`;
         shadowRef.current.style.opacity = String(shown * (1 - air * 0.55));
       }
     };
@@ -336,10 +199,10 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
       last = now;
-      draw(step(dt));
+      step(dt);
     };
     const wake = () => {
-      const run = ready && onScreen && !document.hidden;
+      const run = !!stage && onScreen && !document.hidden;
       if (run && !raf) {
         last = 0;
         raf = requestAnimationFrame(frame);
@@ -348,14 +211,20 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
         raf = 0;
       }
     };
+    const near = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        near.disconnect();
+        load();
+      },
+      { rootMargin: '900px 0px' },
+    );
+    near.observe(wrap);
     const seen = new IntersectionObserver(
       ([entry]) => {
         onScreen = entry.isIntersecting;
-        if (!arrived && entry.intersectionRatio >= 0.5) {
-          arrived = true;
-          pose.shiftX = GESTURES.arrive.at(0).shiftX ?? 0;
-          play('arrive');
-        }
+        inView = entry.intersectionRatio >= 0.5;
+        greet();
         wake();
       },
       { threshold: [0, 0.5] },
@@ -367,6 +236,8 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
     let noticed: Element | null = null;
     let noticeTimer = 0;
     let pointer: { x: number; y: number } | null = null;
+    let farewell = 0;
+    let missed = false;
     const notice = (el: Element | null, at: { x: number; y: number }, moved = false) => {
       if (el === noticed && !moved) return;
       noticed = el;
@@ -374,7 +245,7 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
       noticeTimer = window.setTimeout(() => {
         const isPassport = !!el?.closest('[data-owl-show]');
         look = el ? lookPointFor(el.getBoundingClientRect(), at) : null;
-        if (!el) glance = { yaw: 3, pitch: 0 };
+        if (!el) glance = HOME;
         if (isPassport && !showing) play('present');
         if (!isPassport && gesture === 'present') gesture = null;
         if (!isPassport && queued === 'present') queued = null;
@@ -383,6 +254,7 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
     };
     const over = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
+      window.clearTimeout(farewell);
       pointer = { x: e.clientX, y: e.clientY };
       if (onScreen) {
         stir();
@@ -398,6 +270,13 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
     const gone = () => {
       pointer = null;
       notice(null, { x: 0, y: 0 });
+      // Sorry to see the visitor go, but only says so once
+      window.clearTimeout(farewell);
+      farewell = window.setTimeout(() => {
+        if (missed || !onScreen || !arrived || gesture) return;
+        missed = true;
+        play('sad');
+      }, 900);
     };
     let scrollTimer = 0;
     const scrolled = () => {
@@ -411,51 +290,59 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
     document.addEventListener('scroll', scrolled, { passive: true, capture: true });
     document.documentElement.addEventListener('pointerleave', gone);
 
-    tapRef.current = (x, y) => {
-      if (!arrived) return;
+    tapRef.current = (at) => {
+      if (!arrived || !stage) return;
       const now = performance.now();
-      taps = [...taps.filter((t) => now - t < 5000), now];
+      taps = [...taps.filter((t) => now - t < TAP_MEMORY_MS), now];
       if (stir()) {
         say('Hoo? I was only resting my eyes');
         return;
       }
       if (gesture && GESTURES[gesture].locked) return;
       // From the keyboard there is no place to touch: say hello
-      const reply = x < 0 ? { gesture: 'wave' as const, text: 'Hello there!' } : owlReply(zoneAt(x, y), taps, now);
+      const zone: OwlZone | null = at ? stage.zoneAt(at.x, at.y) : null;
+      const reply = zone ? owlReply(zone, taps, now) : { gesture: 'wave' as const, text: 'Hello there!' };
       play(reply.gesture);
       say(reply.text);
+    };
+    cheerRef.current = () => {
+      if (!arrived) return;
+      stir();
+      play('celebrate');
+      say('Hoo-ray! Thanks for sharing');
     };
 
     return () => {
       disposed = true;
       cancelAnimationFrame(raf);
+      near.disconnect();
       seen.disconnect();
       window.clearTimeout(noticeTimer);
       window.clearTimeout(scrollTimer);
       window.clearTimeout(sayTimer);
+      window.clearTimeout(farewell);
       document.removeEventListener('visibilitychange', wake);
       document.removeEventListener('pointerover', over);
       document.removeEventListener('focusin', focus);
       document.removeEventListener('scroll', scrolled, { capture: true });
       document.documentElement.removeEventListener('pointerleave', gone);
       tapRef.current = null;
-      gl.deleteTexture(texture);
-      gl.deleteBuffer(buffer);
-      gl.deleteProgram(prog);
+      cheerRef.current = null;
+      stage?.dispose();
     };
   }, [still]);
 
   if (still) {
     return (
-      <div className={`relative select-none ${className}`}>
+      <div className={`relative aspect-[51/50] select-none ${className}`}>
         <img
-          src="/images/sadhya-owl-guide.webp"
-          alt="Owl in brass spectacles pointing a wing at the 2026 Student Passport"
-          width={582}
+          src="/images/sadhya-owl-still.webp"
+          alt="The Sadhya owl beside the 2026 Student Passport"
+          width={653}
           height={640}
           loading="lazy"
           decoding="async"
-          className="h-auto w-full select-none"
+          className="h-full w-full select-none object-contain"
         />
       </div>
     );
@@ -467,17 +354,13 @@ export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProp
       type="button"
       data-companion
       aria-label="Say hello to the Sadhya owl"
-      onClick={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        if (e.detail === 0) tapRef.current?.(-1, -1);
-        else tapRef.current?.(BOX.x + ((e.clientX - r.left) / r.width) * BOX.w, BOX.y + ((e.clientY - r.top) / r.height) * BOX.h);
-      }}
+      onClick={(e) => tapRef.current?.(e.detail === 0 ? null : { x: e.clientX, y: e.clientY })}
       className={`relative block aspect-[51/50] cursor-pointer touch-manipulation select-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#8ba32b] ${className}`}
     >
       <span
         ref={shadowRef}
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-[4.5%] left-[17%] h-[10%] w-[48%] bg-[radial-gradient(closest-side,rgba(15,23,42,0.42),rgba(15,23,42,0.16)_55%,transparent)] opacity-0 dark:bg-[radial-gradient(closest-side,rgba(0,0,0,0.85),rgba(0,0,0,0.4)_55%,transparent)]"
+        className="pointer-events-none absolute bottom-[1%] left-[14%] h-[10%] w-[56%] bg-[radial-gradient(closest-side,rgba(15,23,42,0.42),rgba(15,23,42,0.16)_55%,transparent)] opacity-0 dark:bg-[radial-gradient(closest-side,rgba(0,0,0,0.85),rgba(0,0,0,0.4)_55%,transparent)]"
       />
       <canvas
         ref={canvasRef}
