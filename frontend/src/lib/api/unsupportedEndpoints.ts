@@ -16,23 +16,12 @@ export interface UnsupportedEndpoint {
   reason: string;
 }
 
-const STUDY_GROUPS = 'Study Groups (Chats page)';
-const GROUPS_REASON = 'The study-groups backend implements only list, create and add-member (routes/studyGroups.routes.ts); group detail, join/invite, membership edits and leave were never built.';
 const CHANNELS = 'Group channels (Chats page)';
-const CHANNELS_REASON = 'No channel/message backend exists for study groups.';
+const CHANNELS_REASON = 'groupChannel.service/repository exist in the backend but no route exposes them; channels and messages are not available yet.';
 const CIRCLE = 'Study Circle (Chats page)';
 const CIRCLE_REASON = 'No study-circle knowledge/chat/graph backend exists.';
 
 export const UNSUPPORTED_ENDPOINTS: UnsupportedEndpoint[] = [
-  { method: 'GET', path: '/study-groups/:id', feature: STUDY_GROUPS, reason: GROUPS_REASON },
-  { method: 'PATCH', path: '/study-groups/:id', feature: STUDY_GROUPS, reason: GROUPS_REASON },
-  { method: 'DELETE', path: '/study-groups/:id', feature: STUDY_GROUPS, reason: GROUPS_REASON },
-  { method: 'POST', path: '/study-groups/join', feature: STUDY_GROUPS, reason: GROUPS_REASON },
-  { method: 'POST', path: '/study-groups/:id/invite', feature: STUDY_GROUPS, reason: GROUPS_REASON },
-  { method: 'POST', path: '/study-groups/:id/leave', feature: STUDY_GROUPS, reason: GROUPS_REASON },
-  { method: 'PATCH', path: '/study-groups/:id/members/:memberId', feature: STUDY_GROUPS, reason: GROUPS_REASON },
-  { method: 'DELETE', path: '/study-groups/:id/members/:memberId', feature: STUDY_GROUPS, reason: GROUPS_REASON },
-
   { method: 'GET', path: '/study-groups/:id/channels', feature: CHANNELS, reason: CHANNELS_REASON },
   { method: 'POST', path: '/study-groups/:id/channels', feature: CHANNELS, reason: CHANNELS_REASON },
   { method: 'PATCH', path: '/study-groups/:id/channels/:channelId', feature: CHANNELS, reason: CHANNELS_REASON },

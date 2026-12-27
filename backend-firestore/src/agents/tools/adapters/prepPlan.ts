@@ -499,14 +499,39 @@ export function buildExamPrepPlan(input: PrepPlanInput): PrepPlanResult {
   const learnWeeks = Math.max(1, Math.ceil(phases.learn / 7));
   const phaseOfDay = (d: number) => (d < phases.learn ? 'learn' : d < phases.learn + phases.practise ? 'practise' : 'revise') as 'learn' | 'practise' | 'revise';
 
-  // Spread each subject's units evenly over the learning weeks.
+  // Fill the learning weeks in order, each up to what its days can hold (the same daily budget the
+  // day-by-day schedule uses), taking subjects in proportion to their share: always the subject
+  // furthest behind its share next. A week's milestone is then exactly what its days can do.
   const perWeek: Array<Map<string, PlannedUnit[]>> = Array.from({ length: learnWeeks }, () => new Map());
-  for (const [subject, list_] of scheduled) {
-    list_.forEach((u, i) => {
-      const w = Math.min(learnWeeks - 1, Math.floor((i * learnWeeks) / Math.max(1, list_.length)));
-      const m = perWeek[w];
-      m.set(subject, [...(m.get(subject) ?? []), u]);
-    });
+  const learnDaysIn = (w: number) => Math.max(0, Math.min(phases.learn, (w + 1) * 7) - w * 7);
+  const weekCapacity = (w: number) => Math.floor(learnDaysIn(w) * daily * (1 - REVIEW_SHARE));
+  const queues = new Map([...scheduled.entries()].map(([s, us]) => [s, [...us]]));
+  const shareOf = new Map(shares.map((s) => [s.subject, s.share]));
+  const taken = new Map<string, number>();
+  let takenTotal = 0;
+  let week = 0;
+  let used = 0;
+  while ([...queues.values()].some((q) => q.length)) {
+    const next = [...queues.entries()]
+      .filter(([, q]) => q.length)
+      .map(([subject]) => ({ subject, behind: (shareOf.get(subject) ?? 0) * (takenTotal + FIRST_PASS) - (taken.get(subject) ?? 0) }))
+      .sort((a, b) => b.behind - a.behind)[0].subject;
+    const u = queues.get(next)!.shift()!;
+    if (used > 0 && used + u.cost > weekCapacity(week)) {
+      if (week < learnWeeks - 1) {
+        week++;
+        used = 0;
+      } else {
+        // The last learning week is full: not crammed in, counted as not covered.
+        unscheduled.push(u);
+        continue;
+      }
+    }
+    const m = perWeek[week];
+    m.set(next, [...(m.get(next) ?? []), u]);
+    used += u.cost;
+    taken.set(next, (taken.get(next) ?? 0) + u.cost);
+    takenTotal += u.cost;
   }
 
   // The recorded pattern of the first stage in scope, for the practice and test milestones.
@@ -625,7 +650,7 @@ export function buildExamPrepPlan(input: PrepPlanInput): PrepPlanResult {
   const strategy: NonNullable<StudyPlanSpec['strategy']> = [
     {
       title: 'Every day',
-      detail: `${learnWeeksLabel}: learn a topic, then practise it straight away. From the third day, spend the last ${MINUTES.REVISE} minutes on what you studied two days earlier — weak material comes back after two days in Sadhya's planner.`,
+      detail: `${learnWeeksLabel}: learn a topic, then practise it straight away. From the third day, spend the last ${Math.min(MINUTES.REVISE, Math.floor(daily * REVIEW_SHARE))} minutes on what you studied two days earlier — weak material comes back after two days in Sadhya's planner.`,
     },
     {
       title: 'Every week',

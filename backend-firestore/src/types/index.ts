@@ -99,6 +99,9 @@ export interface StudyGroup {
   notebookIds: string[];
   plannerIds: string[];
   createdAt: number;
+  updatedAt?: number;
+  /** Join code shown to members; generated on first read of the group detail. */
+  inviteCode?: string;
   weeklyChallenges?: { id: string; title: string; completedBy: string[] }[];
 }
 
