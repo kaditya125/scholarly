@@ -1,430 +1,495 @@
 import { useEffect, useRef, useState } from 'react';
+import { lookPointFor, noticeableAt } from '../../lib/companionGuide';
+import { CHANNELS, GESTURES, REST, headFor, owlReply, zoneAt, type OwlGesture, type OwlPose } from '../../lib/owlMotion';
 
 interface LiveOwlGuideProps {
-  hovered?: boolean;
   className?: string;
+  /** A short line for the speech bubble; null puts the usual one back. */
+  onSay?: (text: string | null) => void;
 }
 
-const VERT_SRC = `
-attribute vec2 aPos;
-varying vec2 vCanvasUv;
+/** Each part: its place in the owl picture (x0, y0, x1, y1), then in the layer sheet (x, y). Drawn in this order. */
+const PARTS = [
+  [24, 469, 148, 581, 730, 330], // tail
+  [318, 233, 575, 448, 380, 320], // open wing
+  [60, 178, 388, 633, 0, 0], // body and legs
+  [5, 259, 169, 566, 730, 0], // folded wing
+  [61, 7, 393, 301, 380, 0], // head
+  [200, 145, 392, 224, 700, 480], // spectacles
+];
+const SHEET = [904, 559];
+
+/** The box in picture pixels, and how far the canvas reaches past it so hops and wing beats are never cut. */
+const BOX = { x: -84, y: -68, w: 766, h: 751 };
+const REACH = { left: 0.34, right: 0.1, top: 0.2, bottom: 0.04 };
+
+const VERT = `
+attribute vec2 aGrid;
+uniform vec4 uRect; uniform vec2 uSheetAt; uniform vec2 uSheet; uniform vec4 uView; uniform int uPart;
+uniform vec3 uHead; uniform vec2 uHeadOff; uniform vec3 uWings; uniform float uTail;
+uniform vec4 uBody; uniform vec2 uRoot; uniform float uBreath;
+varying vec2 vUv; varying vec2 vP;
+vec2 turn(vec2 p, vec2 c, float a) { // + is anticlockwise on screen
+  float s = sin(radians(a)), k = cos(radians(a)); p -= c;
+  return c + vec2(p.x * k + p.y * s, p.y * k - p.x * s);
+}
 void main() {
-  vCanvasUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
-  gl_Position = vec4(aPos, 0.0, 1.0);
-}
-`;
+  vec2 p = mix(uRect.xy, uRect.zw, aGrid);
+  vP = p;
+  vUv = (uSheetAt + p - uRect.xy) / uSheet;
+  float lean = uBody.x, crouch = uBody.y, puff = uBody.z;
+  if (uPart == 0) p = turn(p, vec2(114., 505.), -uTail);
+  if (uPart == 1) {
+    p = turn(p, vec2(446., 332.), uWings.y * smoothstep(400., 520., p.x));
+    p = turn(p, vec2(374., 322.), uWings.x);
+  }
+  if (uPart == 3) p = turn(p, vec2(112., 292.), -uWings.z * (.75 + .25 * smoothstep(300., 520., p.y)));
+  if (uPart >= 4) {
+    // The face stands out from the head like a dome, so turning slides it across
+    vec2 q = (p - vec2(232., 165.)) / vec2(168., 152.);
+    float z = 78. * max(0., 1. - dot(q, q));
+    vec2 b = (p - vec2(302., 206.)) / vec2(26., 34.);
+    z += 16. * exp(-dot(b, b));
+    if (uPart == 5) z += 9.;
+    p += z * sin(radians(uHead.xy));
+    p = turn(p, vec2(226., 262.), -uHead.z);
+    p += uHeadOff + vec2(uHead.x * .28, 0.);
+    p = mix(p, vec2(226., 262.) + (p - vec2(226., 262.)) * (1. + .025 * puff), 1.);
+  }
+  float held = uPart == 2 ? smoothstep(598., 548., p.y) : 1.; // feet stay planted
+  float chest = exp(-pow((p.y - 420.) / 120., 2.));
+  if (uPart < 4) {
+    p.x += (p.x - 222.) * chest * held * (.013 * uBreath + .075 * puff);
+    p.y -= held * smoothstep(560., 300., p.y) * 2.6 * uBreath;
+  } else p.y -= 2.6 * uBreath;
+  p.y += crouch * held;
+  p = mix(p, turn(p, vec2(230., 575.), -lean), held);
+  p += vec2(uRoot.x, -uRoot.y);
+  gl_Position = vec4((p.x - uView.x) / uView.z * 2. - 1., 1. - (p.y - uView.y) / uView.w * 2., 0., 1.);
+}`;
 
-/**
- * Inverse-UV skeletal deformation shader for the photorealistic Sadhya owl cutout:
- * - Feet stay firmly locked to the ground baseline (no floating/sliding).
- * - Belly/chest expands rhythmically with organic breathing.
- * - Outstretched right wing rotates around its real shoulder hinge (idle + hover double-wave).
- * - Head tilts and turns with subtle 2.5D parallax tracking the user's cursor.
- * - Natural curved feathered eyelids blink smoothly behind the brass spectacle rims.
- */
-const FRAG_SRC = `
+const FRAG = `
 precision highp float;
-varying vec2 vCanvasUv;
-
-uniform sampler2D uTex;
-uniform float uBreath;
-uniform float uWingAngle;
-uniform float uHeadTilt;
-uniform float uTailSway;
-uniform float uBlink;
-uniform float uHop;
-uniform vec2 uLook;
-uniform vec2 uAspect; // (w / h, 1.0)
-
-vec2 rot2(vec2 p, float a) {
-  float c = cos(a);
-  float s = sin(a);
-  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+uniform sampler2D uTex; uniform int uIsHead; uniform vec3 uEyes; uniform vec4 uRect; uniform vec2 uSheetAt; uniform vec2 uSheet;
+varying vec2 vUv; varying vec2 vP;
+vec4 pic(vec2 p) { return texture2D(uTex, (uSheetAt + p - uRect.xy) / uSheet); }
+vec3 eye(vec3 col, vec2 c, vec2 r, vec2 pupil, vec2 patchAt) {
+  vec2 n = (vP - c) / r; float d = length(n);
+  if (d > 1.12) return col;
+  // Wider or narrower pupil: slide the iris in or out around it, the rim stays
+  vec2 o = vP - pupil; float l = length(o) / 32.;
+  if (l < 1.) col = mix(col, pic(pupil + o * (1. - uEyes.z * 1.6 * (1. - l) * smoothstep(0., .3, l + .12))).rgb, smoothstep(1.02, .9, d));
+  float arch = .2 * (1. - n.x * n.x);
+  float upper = mix(-1.35, .34, uEyes.x) + arch;
+  float lower = max(upper, min(mix(1.3, .36, uEyes.x) + arch, mix(1.3, -.12, uEyes.y) - arch * 1.6 + .3 * uEyes.y));
+  float soft = .07;
+  float lid = max(smoothstep(upper + soft, upper - soft, n.y), smoothstep(lower - soft, lower + soft, n.y));
+  lid *= smoothstep(1.1, .97, d);
+  if (lid <= 0.) return col * (1. - .35 * uEyes.x * smoothstep(.5, 0., n.y - upper));
+  vec3 skin = pic(patchAt + (vP - c) * .8).rgb;
+  skin *= .62 + .42 * sqrt(max(0., 1. - d * d * .8)); // round over the eyeball
+  float seam = min(abs(n.y - upper), abs(n.y - lower));
+  skin = mix(vec3(.13, .08, .06), skin, smoothstep(.02, .17, seam));
+  return mix(col, skin, lid);
 }
-
-// Compute signed ellipse normalized radius (< 1 inside)
-float ellipseDist(vec2 uv, vec2 center, vec2 radii) {
-  vec2 d = (uv - center) / radii;
-  return length(d);
-}
-
 void main() {
-  // Generous canvas padding so wing wave & head tilt never clip at quad border
-  // Source owl occupies center-left/bottom inside padded canvas
-  vec2 uv = (vCanvasUv - vec2(0.11, 0.09)) / vec2(0.76, 0.85);
-
-  // Subtle aspect-aware helper for physically circular rotations
-  float ax = uAspect.x;
-
-  // Ground anchor: 0 at feet (y >= 0.90), 1 above ankles (y <= 0.72)
-  float feetLock = smoothstep(0.89, 0.70, uv.y);
-
-  // Overall gentle body lean toward gaze + playful hover lift on torso only
-  uv.x -= uLook.x * 0.011 * feetLock;
-  uv.y += uHop * 0.016 * feetLock;
-
-  // Outstretched right wing region mask (viewer's right, wing pointing to passport)
-  float wingMask = smoothstep(0.54, 0.65, uv.x)
-                 * smoothstep(0.28, 0.37, uv.y)
-                 * smoothstep(0.78, 0.64, uv.y);
-
-  // Rotate wing around real shoulder hinge (0.60, 0.54)
-  if (wingMask > 0.001) {
-    vec2 wPivot = vec2(0.60, 0.54);
-    vec2 rel = vec2((uv.x - wPivot.x) * ax, uv.y - wPivot.y);
-    vec2 rRel = rot2(rel, -uWingAngle * wingMask);
-    uv.x = wPivot.x + rRel.x / ax;
-    uv.y = wPivot.y + rRel.y;
+  vec4 t = texture2D(uTex, vUv);
+  if (uIsHead == 1 && t.a > .5) {
+    t.rgb = eye(t.rgb, vec2(213.5, 155.5), vec2(36., 32.), vec2(218., 157.), vec2(182., 214.));
+    t.rgb = eye(t.rgb, vec2(333., 150.), vec2(19., 30.), vec2(327., 149.), vec2(352., 212.));
   }
+  gl_FragColor = t;
+}`;
 
-  // Head + ear-tufts pivot mask (excludes outstretched wing)
-  float headMask = smoothstep(0.49, 0.33, uv.y) * (1.0 - wingMask * 0.92);
-  if (headMask > 0.001) {
-    vec2 hPivot = vec2(0.43, 0.39);
-    vec2 rel = vec2((uv.x - hPivot.x) * ax, uv.y - hPivot.y);
-    vec2 rRel = rot2(rel, -uHeadTilt * headMask);
-    uv.x = hPivot.x + rRel.x / ax;
-    uv.y = hPivot.y + rRel.y;
+/** How quickly each part answers, in 1/s: heads snap round, a body has weight. */
+const SPEED: Partial<Record<keyof OwlPose, number>> = {
+  yaw: 15, pitch: 15, roll: 17, lift: 60, shiftX: 40, crouch: 30, lean: 12, puff: 14, lidU: 45, lidL: 24, wrist: 26, wingR: 24, wingL: 24, pupil: 9,
+};
 
-    // 2.5D head parallax shift (stronger at center face/beak, zero at crown edge)
-    float faceSphere = smoothstep(0.36, 0.06, length(vec2((uv.x - 0.45) * ax, uv.y - 0.25)));
-    uv -= uLook * vec2(0.016, 0.012) * faceSphere;
-    // Slight feather tip counter-sway on ear tufts
-    float tuftMask = smoothstep(0.18, 0.03, uv.y);
-    uv.x -= sin(uHeadTilt * 6.0) * 0.004 * tuftMask;
+const GRID = 26;
+
+function buildProgram(gl: WebGL2RenderingContext): WebGLProgram | null {
+  const prog = gl.createProgram();
+  if (!prog) return null;
+  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
+    const s = gl.createShader(type);
+    if (!s) return null;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    gl.attachShader(prog, s);
+    gl.deleteShader(s); // goes away with the program
   }
-
-  // Organic breathing swell centered on chest/belly (0.42, 0.60)
-  vec2 bCenter = vec2(0.42, 0.60);
-  vec2 bDiff = uv - bCenter;
-  float bZone = exp(-dot(bDiff / vec2(0.28, 0.24), bDiff / vec2(0.28, 0.24)));
-  bZone *= feetLock * (1.0 - wingMask * 0.7);
-  uv -= bDiff * vec2(0.030, 0.020) * uBreath * bZone;
-
-  // Tail / folded left-wing micro counterbalance sway
-  float tailMask = smoothstep(0.34, 0.06, uv.x) * smoothstep(0.42, 0.66, uv.y) * feetLock;
-  uv.x -= uTailSway * 0.010 * tailMask;
-
-  // Outside source texture bounds -> clean transparent
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-    gl_FragColor = vec4(0.0);
-    return;
-  }
-
-  vec4 tex = texture2D(uTex, uv);
-  if (tex.a < 0.004) {
-    gl_FragColor = vec4(0.0);
-    return;
-  }
-
-  vec3 rgb = tex.rgb;
-
-  // Preserve antique-brass spectacle rims in front of eyelids
-  float dRimL = abs(ellipseDist(uv, vec2(0.416, 0.286), vec2(0.056, 0.051)) - 1.0);
-  float dRimR = abs(ellipseDist(uv, vec2(0.595, 0.278), vec2(0.053, 0.048)) - 1.0);
-  float onBrassRim = smoothstep(0.11, 0.04, min(dRimL, dRimR));
-
-  // Subtle natural upper+lower eyelid blink behind glasses
-  if (uBlink > 0.002 && onBrassRim < 0.9) {
-    float eyeL = ellipseDist(uv, vec2(0.365, 0.236), vec2(0.056, 0.044));
-    float eyeR = ellipseDist(uv, vec2(0.574, 0.234), vec2(0.036, 0.041));
-
-    // Process each eye socket cleanly
-    for (int i = 0; i < 2; i++) {
-      vec2 ec = i == 0 ? vec2(0.365, 0.236) : vec2(0.574, 0.234);
-      vec2 er = i == 0 ? vec2(0.056, 0.044) : vec2(0.036, 0.041);
-      float ed = i == 0 ? eyeL : eyeR;
-      if (ed < 1.03) {
-        // Vertical position inside eye (-1 top, +1 bottom)
-        float ny = (uv.y - ec.y) / er.y;
-        float nx = (uv.x - ec.x) / er.x;
-        // Curved arch contour for cute owl blink
-        float arch = -0.14 * (nx * nx);
-        float upperEdge = mix(-1.08, 0.72, uBlink) + arch;
-        float lowerEdge = mix(1.08, 0.56, uBlink) + arch * 0.5;
-
-        float maskInEye = smoothstep(1.02, 0.88, ed);
-        float upperLid = smoothstep(upperEdge + 0.14, upperEdge - 0.12, ny);
-        float lowerLid = smoothstep(lowerEdge - 0.14, lowerEdge + 0.12, ny);
-        float lid = clamp(max(upperLid, lowerLid) * maskInEye * (1.0 - onBrassRim), 0.0, 1.0);
-
-        if (lid > 0.01) {
-          // Soft feathered chestnut-cream lid shading matching owl's brow plumage
-          float lidShade = clamp((ny + 1.0) * 0.5, 0.0, 1.0);
-          vec3 lidCol = mix(vec3(0.76, 0.64, 0.51), vec3(0.55, 0.42, 0.30), lidShade);
-          // Delicate darker lash line right along the closing edge
-          float lashDist = abs(ny - upperEdge);
-          float lash = smoothstep(0.22, 0.02, lashDist) * smoothstep(0.05, 0.25, uBlink);
-          lidCol = mix(lidCol, vec3(0.18, 0.12, 0.08), lash * 0.85);
-          // Subtle ambient crease shadow on the visible iris right below the descending lid
-          float castShad = smoothstep(0.32, 0.0, ny - upperEdge) * smoothstep(upperEdge, upperEdge + 0.28, ny) * uBlink;
-          rgb *= (1.0 - castShad * 0.28);
-          rgb = mix(rgb, lidCol, lid);
-        }
-      }
-    }
-  }
-
-  // Tiny living catchlight glint inside each pupil shifting subtly toward cursor
-  if (uBlink < 0.72) {
-    float vis = 1.0 - smoothstep(0.32, 0.70, uBlink);
-    vec2 gOff = uLook * vec2(0.0045, 0.003);
-    float glintL = smoothstep(0.0065, 0.001, length(vec2((uv.x - (0.376 + gOff.x)) * ax, uv.y - (0.214 + gOff.y))));
-    float glintR = smoothstep(0.0055, 0.001, length(vec2((uv.x - (0.578 + gOff.x)) * ax, uv.y - (0.214 + gOff.y))));
-    rgb += vec3(0.95, 0.96, 1.0) * (glintL + glintR) * 0.26 * vis * (1.0 - onBrassRim);
-  }
-
-  gl_FragColor = vec4(rgb * tex.a, tex.a);
-}
-`;
-
-function compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
-  const s = gl.createShader(type);
-  if (!s) return null;
-  gl.shaderSource(s, src);
-  gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    gl.deleteShader(s);
-    return null;
-  }
-  return s;
+  gl.linkProgram(prog);
+  if (gl.getProgramParameter(prog, gl.LINK_STATUS)) return prog;
+  console.warn('Owl shader failed', gl.getProgramInfoLog(prog));
+  gl.deleteProgram(prog);
+  return null;
 }
 
 /**
- * Photorealistic 3D-rendered owl character brought to life at 60fps via a tiny single-draw WebGL
- * skeletal-warp & eyelid-blink shader, with an automatic transparent <img> fallback.
+ * The landing page owl. One picture cut into jointed parts, each moved from its own joint, so it
+ * keeps its photographic plumage. It notices what the visitor points at and answers when touched.
  */
-export default function LiveOwlGuide({ hovered = false, className = '' }: LiveOwlGuideProps) {
-  const wrapRef = useRef<HTMLDivElement>(null);
+export default function LiveOwlGuide({ className = '', onSay }: LiveOwlGuideProps) {
+  const wrapRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const hoveredRef = useRef(hovered);
-  const pointerTargetRef = useRef({ x: 0.45, y: -0.05 }); // naturally glances toward the passport!
-  const [fallback, setFallback] = useState(false);
+  const shadowRef = useRef<HTMLSpanElement>(null);
+  const tapRef = useRef<((x: number, y: number) => void) | null>(null);
+  const sayRef = useRef(onSay);
+  sayRef.current = onSay;
+  const [still, setStill] = useState(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
 
   useEffect(() => {
-    hoveredRef.current = hovered;
-  }, [hovered]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setFallback(true);
-      return;
-    }
-
+    if (still) return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
-    if (!gl) {
-      setFallback(true);
+    const wrap = wrapRef.current;
+    const gl = canvas?.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true });
+    const prog = gl && buildProgram(gl);
+    if (!canvas || !wrap || !gl || !prog) {
+      setStill(true);
       return;
     }
 
-    const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
-    if (!vs || !fs) {
-      setFallback(true);
-      return;
-    }
-
-    const prog = gl.createProgram();
-    if (!prog) {
-      setFallback(true);
-      return;
-    }
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      setFallback(true);
-      return;
-    }
     gl.useProgram(prog);
+    const verts: number[] = [];
+    for (let y = 0; y < GRID; y++)
+      for (let x = 0; x < GRID; x++)
+        for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) verts.push((x + i) / GRID, (y + j) / GRID);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(gl.getAttribLocation(prog, 'aGrid'));
+    gl.vertexAttribPointer(gl.getAttribLocation(prog, 'aGrid'), 2, gl.FLOAT, false, 0, 0);
+    const u = Object.fromEntries(
+      ['uRect', 'uSheetAt', 'uSheet', 'uView', 'uPart', 'uHead', 'uHeadOff', 'uWings', 'uTail', 'uBody', 'uRoot', 'uBreath', 'uIsHead', 'uEyes']
+        .map((n) => [n, gl.getUniformLocation(prog, n)]),
+    );
+    gl.uniform2f(u.uSheet, SHEET[0], SHEET[1]);
+    gl.uniform4f(
+      u.uView, BOX.x - REACH.left * BOX.w, BOX.y - REACH.top * BOX.h,
+      BOX.w * (1 + REACH.left + REACH.right), BOX.h * (1 + REACH.top + REACH.bottom),
+    );
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(prog, 'aPos');
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-    const uTex = gl.getUniformLocation(prog, 'uTex');
-    const uBreath = gl.getUniformLocation(prog, 'uBreath');
-    const uWingAngle = gl.getUniformLocation(prog, 'uWingAngle');
-    const uHeadTilt = gl.getUniformLocation(prog, 'uHeadTilt');
-    const uTailSway = gl.getUniformLocation(prog, 'uTailSway');
-    const uBlink = gl.getUniformLocation(prog, 'uBlink');
-    const uHop = gl.getUniformLocation(prog, 'uHop');
-    const uLook = gl.getUniformLocation(prog, 'uLook');
-    const uAspect = gl.getUniformLocation(prog, 'uAspect');
-
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-    let disposed = false;
+    const texture = gl.createTexture();
     let ready = false;
-    let rafId = 0;
-
+    let disposed = false;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
     img.decoding = 'async';
     img.onload = () => {
       if (disposed) return;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.uniform1i(uTex, 0);
-      gl.uniform2f(uAspect, img.naturalWidth / img.naturalHeight, 1.0);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       ready = true;
+      wake();
     };
-    img.onerror = () => {
-      if (!disposed) setFallback(true);
-    };
-    img.src = '/images/sadhya-owl-guide.webp';
+    img.onerror = () => !disposed && setStill(true);
+    img.src = '/images/sadhya-owl-layers.webp';
 
-    // Track pointer smoothly across the viewport relative to the owl
-    const onPointerMove = (e: PointerEvent) => {
-      const el = wrapRef.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width * 0.45;
-      const cy = r.top + r.height * 0.30;
-      const nx = Math.max(-1, Math.min(1, (e.clientX - cx) / 360));
-      const ny = Math.max(-1, Math.min(1, (e.clientY - cy) / 280));
-      pointerTargetRef.current = { x: nx, y: ny };
-    };
-    const onPointerLeave = () => {
-      pointerTargetRef.current = { x: 0.45, y: -0.05 };
-    };
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    document.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    // ── What it is doing ────────────────────────────────────────────────
+    const pose: OwlPose = { ...REST };
+    const speed: OwlPose = { ...REST };
+    let gesture: OwlGesture | null = null;
+    let queued: OwlGesture | null = null;
+    let gestureT = 0;
+    let clock = 0;
+    let arrived = false;
+    let look: { x: number; y: number } | null = null;
+    let glance = { yaw: 3, pitch: 0 };
+    let nextIdle = 5;
+    let nextBlink = 2;
+    let blinkT = -1;
+    let quietSince = 0;
+    let taps: number[] = [];
+    let sayTimer = 0;
+    let showing = false; // the visitor is on the passport
 
-    let lookX = 0.42;
-    let lookY = -0.04;
-    let hopVal = 0;
-    let waveBoost = 0;
-    let nextBlinkAt = performance.now() + 2600;
-    let blinkStart = -1;
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const tw = Math.max(1, Math.round(rect.width * dpr));
-      const th = Math.max(1, Math.round(rect.height * dpr));
-      if (canvas.width !== tw || canvas.height !== th) {
-        canvas.width = tw;
-        canvas.height = th;
+    const play = (next: OwlGesture) => {
+      if (gesture && GESTURES[gesture].locked) queued = next;
+      else {
+        gesture = next;
+        gestureT = 0;
       }
-      gl.viewport(0, 0, tw, th);
+    };
+    const say = (text: string | null, ms = 2600) => {
+      window.clearTimeout(sayTimer);
+      sayRef.current?.(text);
+      if (text) sayTimer = window.setTimeout(() => sayRef.current?.(null), ms);
+    };
+    const stir = () => {
+      quietSince = clock;
+      if (gesture !== 'doze') return false;
+      play('ruffle');
+      return true;
     };
 
-    const start = performance.now();
-    const render = (now: number) => {
-      if (disposed) return;
-      rafId = requestAnimationFrame(render);
-      if (!ready) return;
+    const step = (dt: number) => {
+      clock += dt;
+      gestureT += dt;
+      if (gesture && gestureT >= GESTURES[gesture].length && !GESTURES[gesture].hold) {
+        if (gesture === 'arrive') queued ??= 'wave';
+        gesture = queued ?? (showing ? 'present' : null);
+        queued = null;
+        gestureT = 0;
+        nextIdle = Math.max(nextIdle, clock + 2.5);
+      }
+      if (!gesture && clock > nextIdle) {
+        nextIdle = clock + 3 + Math.random() * 3.5;
+        const r = Math.random();
+        if (clock - quietSince > 45) play('doze');
+        else if (look) glance = { yaw: 0, pitch: 0 };
+        else if (r < 0.5) glance = { yaw: -20 + Math.random() * 32, pitch: -5 + Math.random() * 10 };
+        else if (r < 0.66) play('tilt');
+        else if (r < 0.78) play('ruffle');
+        else if (r < 0.89) play('stretch');
+        else play('wave');
+      }
 
-      resize();
-      const t = (now - start) * 0.001;
+      const spec = gesture ? GESTURES[gesture] : null;
+      const target: OwlPose = { ...REST, ...spec?.at(gestureT) };
+      if (!spec?.ownsHead) {
+        let face = glance;
+        if (look) {
+          const r = wrap.getBoundingClientRect();
+          face = headFor(look.x - (r.left + r.width * 0.41), look.y - (r.top + r.height * 0.31));
+        }
+        target.yaw += face.yaw;
+        target.pitch += face.pitch;
+        target.roll += face.yaw * 0.12;
+        target.lean += face.yaw * 0.07;
+      }
+      target.tail += Math.sin(clock * 1.3) * 1.6;
+      target.wingR += Math.sin(clock * 1.7) * 1.4;
+      target.wrist += Math.sin(clock * 1.7 - 0.9) * 2;
 
-      // Damped spring toward cursor gaze (plus gentle curious drift toward passport)
-      const tx = pointerTargetRef.current.x + Math.sin(t * 0.72) * 0.14;
-      const ty = pointerTargetRef.current.y + Math.sin(t * 1.15) * 0.08;
-      lookX += (tx - lookX) * 0.075;
-      lookY += (ty - lookY) * 0.075;
-
-      // Hover excitement (enthusiastic wing wave + little eager lean)
-      const targetBoost = hoveredRef.current ? 1 : 0;
-      waveBoost += (targetBoost - waveBoost) * 0.09;
-      const targetHop = hoveredRef.current ? Math.abs(Math.sin(t * 6.0)) * 0.65 : 0;
-      hopVal += (targetHop - hopVal) * 0.14;
-
-      // Natural breathing cycle (~3.6s per breath)
-      const breath = Math.sin(t * 1.72) * 0.5 + 0.5;
-
-      // Friendly inviting right-wing wave: periodic gentle idle wave + lively hover double-wave
-      const idleCycle = Math.pow(Math.max(0, Math.sin(t * 0.9)), 2.2);
-      const idleWave = Math.sin(t * 4.4) * 0.105 * idleCycle + Math.sin(t * 1.8) * 0.04;
-      const hoverWave = Math.sin(t * 8.2) * 0.175 + 0.06;
-      const wingAngle = idleWave * (1 - waveBoost) + hoverWave * waveBoost;
-
-      // Head curiosity tilt + subtle tail feather sway
-      const headTilt = lookX * 0.068 + Math.sin(t * 0.85) * 0.028 + waveBoost * 0.032;
-      const tailSway = Math.sin(t * 1.65 + 1.1) * 0.65 + wingAngle * 1.6;
-
-      // Realistic quick blink every 3.4 - 5.6 seconds (occasional double blink!)
+      if (clock > nextBlink && blinkT < 0) blinkT = 0;
       let blink = 0;
-      if (now >= nextBlinkAt && blinkStart < 0) {
-        blinkStart = now;
-      }
-      if (blinkStart >= 0) {
-        const dt = (now - blinkStart) / 195; // crisp 195ms owl blink
-        if (dt <= 1.0) {
-          blink = Math.sin(dt * Math.PI);
-        } else {
-          blinkStart = -1;
-          nextBlinkAt = now + (Math.random() < 0.22 ? 260 : 3200 + Math.random() * 2600);
+      if (blinkT >= 0) {
+        blinkT += dt;
+        blink = blinkT < 0.07 ? blinkT / 0.07 : Math.max(0, 1 - (blinkT - 0.1) / 0.13);
+        if (blinkT > 0.24) {
+          blinkT = -1;
+          nextBlink = clock + (Math.random() < 0.2 ? 0.14 : 2.4 + Math.random() * 3.2);
         }
       }
 
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform1f(uBreath, breath);
-      gl.uniform1f(uWingAngle, wingAngle);
-      gl.uniform1f(uHeadTilt, headTilt);
-      gl.uniform1f(uTailSway, tailSway);
-      gl.uniform1f(uBlink, blink);
-      gl.uniform1f(uHop, hopVal);
-      gl.uniform2f(uLook, lookX, lookY);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // Critically damped springs: any change of mind stays smooth
+      for (const k of CHANNELS) {
+        const w = SPEED[k] ?? 16;
+        const gap = pose[k] - target[k];
+        const push = (speed[k] + w * gap) * dt;
+        const fade = Math.exp(-w * dt);
+        speed[k] = (speed[k] - w * push) * fade;
+        pose[k] = target[k] + (gap + push) * fade;
+      }
+      return Math.max(pose.lidU, blink);
     };
 
-    rafId = requestAnimationFrame(render);
+    const draw = (lid: number) => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform3f(u.uHead, pose.yaw, pose.pitch, pose.roll);
+      gl.uniform2f(u.uHeadOff, pose.headX, pose.headY);
+      gl.uniform3f(u.uWings, pose.wingR, pose.wrist, pose.wingL);
+      gl.uniform1f(u.uTail, pose.tail);
+      gl.uniform4f(u.uBody, pose.lean, pose.crouch, pose.puff, 0);
+      gl.uniform2f(u.uRoot, pose.shiftX, pose.lift);
+      gl.uniform1f(u.uBreath, Math.sin(clock * (gesture === 'doze' ? 1.2 : 1.9)));
+      gl.uniform3f(u.uEyes, lid, pose.lidL, pose.pupil);
+      PARTS.forEach((p, i) => {
+        gl.uniform1i(u.uPart, i);
+        gl.uniform1i(u.uIsHead, i === 4 ? 1 : 0);
+        gl.uniform4f(u.uRect, p[0], p[1], p[2], p[3]);
+        gl.uniform2f(u.uSheetAt, p[4], p[5]);
+        gl.drawArrays(gl.TRIANGLES, 0, GRID * GRID * 6);
+      });
+      const shown = arrived ? Math.min(1, Math.max(0, (pose.shiftX + 225) / 110)) : 0;
+      canvas.style.opacity = String(shown);
+      if (shadowRef.current) {
+        const air = Math.min(1, pose.lift / 90);
+        shadowRef.current.style.transform = `translateX(${((pose.shiftX / BOX.w) * wrap.clientWidth).toFixed(1)}px) scale(${1 - air * 0.4})`;
+        shadowRef.current.style.opacity = String(shown * (1 - air * 0.55));
+      }
+    };
+
+    // ── Runs only while on screen ───────────────────────────────────────
+    let raf = 0;
+    let last = 0;
+    let onScreen = false;
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+      last = now;
+      draw(step(dt));
+    };
+    const wake = () => {
+      const run = ready && onScreen && !document.hidden;
+      if (run && !raf) {
+        last = 0;
+        raf = requestAnimationFrame(frame);
+      } else if (!run && raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+    const seen = new IntersectionObserver(
+      ([entry]) => {
+        onScreen = entry.isIntersecting;
+        if (!arrived && entry.intersectionRatio >= 0.5) {
+          arrived = true;
+          pose.shiftX = GESTURES.arrive.at(0).shiftX ?? 0;
+          play('arrive');
+        }
+        wake();
+      },
+      { threshold: [0, 0.5] },
+    );
+    seen.observe(wrap);
+    document.addEventListener('visibilitychange', wake);
+
+    // ── Notices controls and cards, never the pointer over blank space ──
+    let noticed: Element | null = null;
+    let noticeTimer = 0;
+    let pointer: { x: number; y: number } | null = null;
+    const notice = (el: Element | null, at: { x: number; y: number }, moved = false) => {
+      if (el === noticed && !moved) return;
+      noticed = el;
+      window.clearTimeout(noticeTimer);
+      noticeTimer = window.setTimeout(() => {
+        const isPassport = !!el?.closest('[data-owl-show]');
+        look = el ? lookPointFor(el.getBoundingClientRect(), at) : null;
+        if (!el) glance = { yaw: 3, pitch: 0 };
+        if (isPassport && !showing) play('present');
+        if (!isPassport && gesture === 'present') gesture = null;
+        if (!isPassport && queued === 'present') queued = null;
+        showing = isPassport;
+      }, el ? 120 : 260);
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      pointer = { x: e.clientX, y: e.clientY };
+      if (onScreen) {
+        stir();
+        notice(noticeableAt(e.target as Element), pointer);
+      }
+    };
+    const focus = (e: FocusEvent) => {
+      const el = noticeableAt(e.target as Element);
+      if (!el?.matches(':focus-visible')) return;
+      const r = el.getBoundingClientRect();
+      notice(el, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    };
+    const gone = () => {
+      pointer = null;
+      notice(null, { x: 0, y: 0 });
+    };
+    let scrollTimer = 0;
+    const scrolled = () => {
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        if (pointer && onScreen) notice(noticeableAt(document.elementFromPoint(pointer.x, pointer.y)), pointer, true);
+      }, 140);
+    };
+    document.addEventListener('pointerover', over, { passive: true });
+    document.addEventListener('focusin', focus);
+    document.addEventListener('scroll', scrolled, { passive: true, capture: true });
+    document.documentElement.addEventListener('pointerleave', gone);
+
+    tapRef.current = (x, y) => {
+      if (!arrived) return;
+      const now = performance.now();
+      taps = [...taps.filter((t) => now - t < 5000), now];
+      if (stir()) {
+        say('Hoo? I was only resting my eyes');
+        return;
+      }
+      if (gesture && GESTURES[gesture].locked) return;
+      // From the keyboard there is no place to touch: say hello
+      const reply = x < 0 ? { gesture: 'wave' as const, text: 'Hello there!' } : owlReply(zoneAt(x, y), taps, now);
+      play(reply.gesture);
+      say(reply.text);
+    };
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('pointerleave', onPointerLeave);
-      gl.deleteTexture(tex);
-      gl.deleteBuffer(buf);
+      cancelAnimationFrame(raf);
+      seen.disconnect();
+      window.clearTimeout(noticeTimer);
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(sayTimer);
+      document.removeEventListener('visibilitychange', wake);
+      document.removeEventListener('pointerover', over);
+      document.removeEventListener('focusin', focus);
+      document.removeEventListener('scroll', scrolled, { capture: true });
+      document.documentElement.removeEventListener('pointerleave', gone);
+      tapRef.current = null;
+      gl.deleteTexture(texture);
+      gl.deleteBuffer(buffer);
       gl.deleteProgram(prog);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
     };
-  }, []);
+  }, [still]);
 
-  if (fallback) {
+  if (still) {
     return (
-      <div ref={wrapRef} className={`relative select-none ${className}`}>
+      <div className={`relative select-none ${className}`}>
         <img
           src="/images/sadhya-owl-guide.webp"
-          alt="Realistic 3D scholarly owl wearing brass spectacles gesturing toward the 2026 Student Passport"
+          alt="Owl in brass spectacles pointing a wing at the 2026 Student Passport"
           width={582}
           height={640}
           loading="lazy"
           decoding="async"
-          className="h-auto w-full select-none drop-shadow-[0_14px_20px_rgba(12,24,18,0.28)]"
+          className="h-auto w-full select-none"
         />
       </div>
     );
   }
 
   return (
-    <div
+    <button
       ref={wrapRef}
-      role="img"
-      aria-label="Live animated 3D scholarly owl wearing brass spectacles gesturing toward the 2026 Student Passport"
-      className={`relative aspect-[51/50] select-none ${className}`}
+      type="button"
+      data-companion
+      aria-label="Say hello to the Sadhya owl"
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        if (e.detail === 0) tapRef.current?.(-1, -1);
+        else tapRef.current?.(BOX.x + ((e.clientX - r.left) / r.width) * BOX.w, BOX.y + ((e.clientY - r.top) / r.height) * BOX.h);
+      }}
+      className={`relative block aspect-[51/50] cursor-pointer touch-manipulation select-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#8ba32b] ${className}`}
     >
+      <span
+        ref={shadowRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-[4.5%] left-[17%] h-[10%] w-[48%] bg-[radial-gradient(closest-side,rgba(15,23,42,0.42),rgba(15,23,42,0.16)_55%,transparent)] opacity-0 dark:bg-[radial-gradient(closest-side,rgba(0,0,0,0.85),rgba(0,0,0,0.4)_55%,transparent)]"
+      />
       <canvas
         ref={canvasRef}
-        className="h-full w-full drop-shadow-[0_12px_18px_rgba(10,18,14,0.24)]"
+        aria-hidden="true"
+        className="pointer-events-none absolute max-w-none opacity-0"
+        style={{
+          left: `${-REACH.left * 100}%`,
+          top: `${-REACH.top * 100}%`,
+          width: `${(1 + REACH.left + REACH.right) * 100}%`,
+          height: `${(1 + REACH.top + REACH.bottom) * 100}%`,
+        }}
       />
-    </div>
+    </button>
   );
 }
