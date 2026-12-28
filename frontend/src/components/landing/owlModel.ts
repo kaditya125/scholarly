@@ -2,9 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { OwlPose, OwlZone } from '../../lib/owlMotion';
+import { takeOwl } from './owlFile';
 
-// ?v= makes returning browsers fetch a replaced model instead of a cached one; bump it with the file.
-const MODEL_URL = '/models/sadhya-owl.glb?v=1';
 const RAD = Math.PI / 180;
 
 /**
@@ -51,7 +50,7 @@ export interface OwlModel {
 export async function loadOwl(): Promise<OwlModel> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const { scene } = await loader.loadAsync(MODEL_URL);
+  const { scene } = await loader.parseAsync(await takeOwl(), '');
 
   const get = (name: string) => {
     const o = scene.getObjectByName(name);

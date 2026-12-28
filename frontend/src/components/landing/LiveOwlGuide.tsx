@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { lookPointFor, noticeableAt } from '../../lib/companionGuide';
 import { CHANNELS, GESTURES, REST, TAP_MEMORY_MS, headFor, idleGesture, owlReply, type OwlGesture, type OwlPose, type OwlZone } from '../../lib/owlMotion';
+import { fetchOwl } from './owlFile';
 
 interface LiveOwlGuideProps {
   className?: string;
@@ -25,13 +26,17 @@ const SPEED: Partial<Record<keyof OwlPose, number>> = {
 /** At rest it stands a little towards the passport. */
 const HOME = { yaw: 5, pitch: 1 };
 
+/** On a very slow line the files wait until the owl is nearly on screen, to leave the page the line. */
+const slowLine = () => /2g/.test((navigator as { connection?: { effectiveType?: string } }).connection?.effectiveType ?? '');
+
 const wantsStill = () =>
   typeof window !== 'undefined' &&
   (!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData);
 
 /**
  * The landing page owl: a jointed 3D model that flies in, notices what the visitor points at and
- * answers when touched. The model loads only when the visitor gets near it.
+ * answers when touched. The files start coming with the visitor's first scroll, so it is ready when
+ * they reach it; someone who never scrolls downloads nothing.
  */
 export default function LiveOwlGuide({ className = '', onSay, cheer = false }: LiveOwlGuideProps) {
   const wrapRef = useRef<HTMLButtonElement>(null);
@@ -56,9 +61,19 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
     let disposed = false;
     let stage: import('./owlStage').OwlStage | null = null;
     let loading = false;
+    // A failed early download is not the end of it: load() asks again
+    const fetchAhead = () => {
+      fetchOwl().catch(() => {});
+      import('./owlStage').catch(() => {});
+    };
+    const firstScroll = () => {
+      if (!slowLine()) fetchAhead();
+    };
+    document.addEventListener('scroll', firstScroll, { capture: true, passive: true, once: true });
     const load = () => {
       if (loading) return;
       loading = true;
+      fetchAhead();
       import('./owlStage')
         .then((m) => m.createOwlStage(canvas, { reach: REACH, stand: STAND, aspect: ASPECT }))
         .then((made) => {
@@ -217,7 +232,7 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
         near.disconnect();
         load();
       },
-      { rootMargin: '250px 0px' },
+      { rootMargin: '500px 0px' },
     );
     near.observe(wrap);
     const seen = new IntersectionObserver(
@@ -325,6 +340,7 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
       document.removeEventListener('pointerover', over);
       document.removeEventListener('focusin', focus);
       document.removeEventListener('scroll', scrolled, { capture: true });
+      document.removeEventListener('scroll', firstScroll, { capture: true });
       document.documentElement.removeEventListener('pointerleave', gone);
       tapRef.current = null;
       cheerRef.current = null;
