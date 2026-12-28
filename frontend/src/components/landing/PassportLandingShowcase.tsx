@@ -18,6 +18,7 @@ export default function PassportLandingShowcase() {
   const [tilt, setTilt] = useState({ rx: -1.5, ry: 3, hovered: false });
   const [owlSays, setOwlSays] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [shared, setShared] = useState(false);
 
   const primaryTo = user ? '/passport' : '/passport/preview';
   const primaryLabel = user ? 'Open My Passport' : 'Preview 2026 Passport';
@@ -32,13 +33,19 @@ export default function PassportLandingShowcase() {
   const handleShare = async () => {
     const shareUrl = `${window.location.origin}/passport/preview`;
     const text = 'Check out the Sadhya Student Passport 2026 — an interactive hardcover year-in-review diary.';
+    const thank = () => {
+      setShared(true);
+      window.setTimeout(() => setShared(false), 2400);
+    };
     try {
       if (typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({ title: 'Sadhya Student Passport 2026', text, url: shareUrl });
+        thank();
         return;
       }
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
+      thank();
       window.setTimeout(() => setCopied(false), 2400);
     } catch {
       // dismissed or denied
@@ -96,7 +103,7 @@ export default function PassportLandingShowcase() {
 
           {/* Right: the owl guide beside the passport preview */}
           <div className="relative flex w-full items-end justify-center lg:justify-end">
-            <div className="relative z-20 -mr-7 mb-[-9px] w-[126px] shrink-0 pt-5 sm:-mr-9 sm:mb-[-12px] sm:w-[172px]">
+            <div className="relative z-20 -mr-7 mb-[-9px] w-[134px] shrink-0 pt-5 sm:-mr-9 sm:mb-[-12px] sm:w-[196px]">
               <Link
                 to={primaryTo}
                 data-owl-show
@@ -110,7 +117,7 @@ export default function PassportLandingShowcase() {
                 </span>
               </Link>
 
-              <LiveOwlGuide onSay={setOwlSays} className="w-full" />
+              <LiveOwlGuide onSay={setOwlSays} cheer={shared} className="w-full" />
             </div>
 
             <Link
