@@ -58,6 +58,8 @@ export interface StudentMascot3DProps extends MascotTouchHandlers {
   onCompanionChange?: (companion: CompanionId) => void;
   /** Standing in the corner of the screen, which it enters from the right. */
   inCorner?: boolean;
+  /** Walking across the page: the glow of its usual place stays behind. */
+  isCrossing?: boolean;
   /** Show compact Male/Female companion toggle pill beneath the mascot. */
   showSwitcher?: boolean;
   /** Called once the 3D companion is on screen and can react (never in the static fallback). */
@@ -79,6 +81,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       onCompanionChange,
       showSwitcher = true,
       inCorner = false,
+      isCrossing = false,
       onReady,
       onTouch,
       onSpin,
@@ -246,6 +249,8 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
           onGone?.();
         } else innerRef.current.playWalkAway(onGone, onLeaving, opts);
       },
+      // While two of them change places there is nobody to send across
+      cross: (way, opts) => (!switchRef.current && innerRef.current?.cross(way, opts)) || false,
       enter,
       lookAt: (point) => innerRef.current?.lookAt(point),
       playHoverAck: () => innerRef.current?.playHoverAck(),
@@ -286,8 +291,9 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
         {/* Subtle ambient backing glow matching theme */}
         <div
           aria-hidden="true"
-          className="absolute inset-2 rounded-full pointer-events-none -z-10"
+          className="absolute inset-2 rounded-full pointer-events-none -z-10 transition-opacity duration-300"
           style={{
+            opacity: isCrossing ? 0 : 1,
             background: isDarkMode
               ? 'radial-gradient(circle, rgba(120,136,190,0.16), transparent 72%)'
               : 'radial-gradient(circle, rgba(215,232,250,0.42), transparent 72%)',

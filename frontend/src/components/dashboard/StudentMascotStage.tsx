@@ -45,6 +45,16 @@ export type MascotActionName =
 
 export type EntranceClip = 'Walk_In' | 'Walk_In_Right';
 
+export interface CrossOptions {
+  /** Pixels to walk before it counts as gone ('out' only). */
+  distance: number;
+  /** How far the canvas has to be carried along, in pixels; the walk itself covers the rest. */
+  carry: (px: number) => void;
+  /** Steps faster or slower while walking; 1 is a stroll. */
+  pace: () => number;
+  onDone: () => void;
+}
+
 export interface StudentMascotHandle {
   playGreeting: () => void;
   playIdle: () => void;
@@ -61,6 +71,12 @@ export interface StudentMascotHandle {
    * `hurry` skips the goodbye, and fades out at once when there is no time to finish a walk or fall.
    */
   playWalkAway: (onGone?: () => void, onLeaving?: () => void, opts?: { hurry?: boolean }) => void;
+  /**
+   * Walks across the page, step by step, as far as it takes. 'out' turns right and walks `distance`
+   * pixels away; 'back' turns round from wherever it is and walks home. Can be reversed mid-walk.
+   * False when it cannot walk (still loading, or the still picture).
+   */
+  cross: (way: 'out' | 'back', opts: CrossOptions) => boolean;
   /** Starts afresh in a new place: strolls in from the left, or from beyond the right edge. */
   enter: (clip: EntranceClip) => void;
   /** Turns eyes, then head, then shoulders to a point on screen; null looks back at the student. */
@@ -86,6 +102,22 @@ const FADE_OUT = [1.65, 3.0] as const;
 /** Where Walk_Away has said goodbye and turns to go. */
 const AFTER_GOODBYE = 1.2;
 const VANISH_SEC = 0.3;
+/** One full left-right step cycle of steady walking in each clip, repeated for longer distances. */
+const STRIDE = { Walk_Away: [2.3, 3.1667], Walk_In_Right: [1.067, 2.217] } as const;
+/** Smooths over the small difference between the last and first pose of a repeated step cycle. */
+const SEAM_SEC = 0.2;
+const HALF_VIEW = Math.tan(THREE.MathUtils.degToRad(35 / 2)) * 2.58;
+
+/** How far to the side the body is at a moment of a walk clip, in the model's own units. */
+const rootX = (clip: THREE.AnimationClip, time: number) => {
+  const track = clip.tracks.find((t) => t.name === 'Root.position');
+  if (!track) return 0;
+  const { times, values } = track;
+  let i = 0;
+  while (i < times.length - 2 && times[i + 1] <= time) i++;
+  const k = THREE.MathUtils.clamp((time - times[i]) / (times[i + 1] - times[i]), 0, 1);
+  return THREE.MathUtils.lerp(values[i * 3], values[i * 3 + 3], k);
+};
 
 /** Critically damped spring: starts and stops gently and never overshoots. */
 type Spring = { x: number; v: number };
@@ -157,6 +189,9 @@ function StudentRigActor({
   /** Seconds left of a quick fade when there is no time to walk off. */
   const vanishRef = useRef<number | null>(null);
   const waveOnArrivalRef = useRef(true);
+  /** Walking across the page. `carried` is the part of the way that repeated step cycles have covered. */
+  const crossRef = useRef<(CrossOptions & { clip: 'Walk_Away' | 'Walk_In_Right'; carried: number; turning: number }) | null>(null);
+  const seamRef = useRef<{ left: number; from: Map<THREE.Object3D, THREE.Quaternion>; turn: Map<THREE.Object3D, THREE.Quaternion> | null } | null>(null);
   const heldRef = useRef(held);
   heldRef.current = held;
   const idleTimerRef = useRef<number | null>(null);
@@ -329,6 +364,16 @@ function StudentRigActor({
         leaveNextRef.current = false;
         queueRef.current = [];
         playClip('Walk_Away', false, 0.3);
+        if (crossRef.current) actionsRef.current.Walk_Away!.time = AFTER_GOODBYE;
+        return;
+      }
+      const crossing = crossRef.current;
+      if (crossing?.clip === 'Walk_In_Right' && finishedName === 'Walk_In_Right') {
+        // Home again
+        crossRef.current = null;
+        crossing.carry(0);
+        playClip(queueRef.current.length ? queueRef.current.shift()!.clip : 'Smile', false, 0.3);
+        crossing.onDone();
         return;
       }
       if (finishedName === 'Walk_In_Right' && !waveOnArrivalRef.current) {
@@ -492,7 +537,7 @@ function StudentRigActor({
   /** Turns a bone in the companion's own frame, on top of the running clip. */
   const turnBone = (bone: THREE.Object3D | null, yaw: number, pitch: number) => {
     if (!bone?.parent || !groupRef.current) return;
-    poseRef.current.set(bone, bone.quaternion.clone());
+    if (!poseRef.current.has(bone)) poseRef.current.set(bone, bone.quaternion.clone());
     const facing = groupRef.current.getWorldQuaternion(new THREE.Quaternion());
     const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
     const world = facing.clone().multiply(turn).multiply(facing.invert());
@@ -521,6 +566,8 @@ function StudentRigActor({
       onGoneRef.current = onGone ?? null;
       onLeavingRef.current = onLeaving ?? null;
       queueRef.current = [];
+      crossRef.current?.carry(0);
+      crossRef.current = null;
       if (isTravelling()) {
         if (opts?.hurry) vanishRef.current = VANISH_SEC;
         else leaveNextRef.current = true;
@@ -529,8 +576,59 @@ function StudentRigActor({
       playClip('Walk_Away', false, 0.28);
       if (opts?.hurry) actionsRef.current.Walk_Away!.time = AFTER_GOODBYE;
     },
+    cross: (way, opts) => {
+      const actions = actionsRef.current;
+      const clip = way === 'out' ? 'Walk_Away' : 'Walk_In_Right';
+      const action = actions[clip];
+      if (!action || !actions[way === 'out' ? 'Walk_In_Right' : 'Walk_Away'] || !bones.root || heldRef.current) return false;
+      const before = crossRef.current;
+      const at = before ? rootX(actions[before.clip]!.getClip(), actions[before.clip]!.time) + before.carried : 0;
+      const [from, to] = STRIDE[clip];
+      const track = action.getClip();
+      queueRef.current = [];
+      onGoneRef.current = null;
+      onLeavingRef.current = null;
+      if (walkRef.current || (!before && isTravelling())) {
+        // Mid-trip, falling or still arriving: finish that first
+        if (way === 'back') return false;
+        if (before) return false;
+        crossRef.current = { ...opts, clip, carried: 0, turning: 0 };
+        leaveNextRef.current = true;
+        return true;
+      }
+      if (way === 'back' && at < 0.04) {
+        // It had only just turned to go
+        crossRef.current = null;
+        leaveNextRef.current = false;
+        opts.carry(0);
+        if (currentClipRef.current === 'Walk_Away') playClip('Smile', false, 0.35);
+        opts.onDone();
+        return true;
+      }
+      let time = AFTER_GOODBYE;
+      let carried = 0;
+      if (at >= 0.04) {
+        // Pick the clip up at the step where it stands now, whole step cycles away from the rest
+        const first = rootX(track, way === 'out' ? 1.5 : from);
+        const last = rootX(track, way === 'out' ? to : track.duration);
+        const stride = Math.abs(rootX(track, to) - rootX(track, from));
+        while (at - carried > Math.max(first, last)) carried += stride;
+        time = way === 'out' ? 1.5 : from;
+        const falls = way === 'back';
+        while (time < track.duration && (falls ? rootX(track, time) > at - carried : rootX(track, time) < at - carried)) time += 1 / 120;
+      }
+      crossRef.current = { ...opts, clip, carried, turning: at >= 0.04 ? 1 : 0 };
+      leaveNextRef.current = false;
+      seamRef.current = null;
+      playClip(clip, false, 0.32);
+      action.time = time;
+      return true;
+    },
     enter: (clip) => {
       if (!actionsRef.current[clip]) return;
+      crossRef.current?.carry(0);
+      crossRef.current = null;
+      seamRef.current = null;
       // Nothing to blend from: it was somewhere else a moment ago
       mixerRef.current?.stopAllAction();
       currentClipRef.current = null;
@@ -586,7 +684,50 @@ function StudentRigActor({
     // The mixer skips bones whose value did not change, so take last frame's extra turn off first
     poseRef.current.forEach((q, bone) => bone.quaternion.copy(q));
     poseRef.current.clear();
+    const cross = crossRef.current;
+    const crossAction = cross && currentClipRef.current === cross.clip && !walkRef.current ? actionsRef.current[cross.clip] : undefined;
+    if (cross && crossAction) {
+      // Turning round takes the speed out of a walk first
+      cross.turning = Math.max(0, cross.turning - dt / 0.6);
+      crossAction.timeScale = cross.pace() * (1 - 0.85 * THREE.MathUtils.smoothstep(cross.turning, 0, 0.8));
+    }
     mixerRef.current.update(dt);
+    if (cross && crossAction && crossRef.current === cross && bones.root) {
+      const track = crossAction.getClip();
+      const [from, to] = STRIDE[cross.clip];
+      const stride = Math.abs(rootX(track, to) - rootX(track, from));
+      const again = cross.clip === 'Walk_Away' || cross.carried > 0.001;
+      if (again && crossAction.time >= to) {
+        // Same leg forward as one cycle ago: repeat it, and carry the canvas on by the ground it covered
+        const pose = new Map<THREE.Object3D, THREE.Quaternion>();
+        clonedScene.traverse((o) => { if ((o as THREE.Bone).isBone && o !== bones.root) pose.set(o, o.quaternion.clone()); });
+        crossAction.time -= to - from;
+        cross.carried += cross.clip === 'Walk_Away' ? stride : -stride;
+        if (cross.carried < 0.001) cross.carried = 0;
+        mixerRef.current.update(0);
+        seamRef.current = { left: SEAM_SEC, from: pose, turn: null };
+      }
+      const x = rootX(track, crossAction.time);
+      bones.root.position.x = x; // not blended with the clip before, so the feet stay where they were put
+      const perUnit = (gl.domElement.clientHeight / (2 * HALF_VIEW)) * (groupRef.current?.scale.x ?? 1);
+      cross.carry(cross.carried * perUnit);
+      if (cross.clip === 'Walk_Away' && (x + cross.carried) * perUnit >= cross.distance) {
+        gl.domElement.style.opacity = '0';
+        cross.onDone();
+        return;
+      }
+    }
+    const seam = seamRef.current;
+    if (seam) {
+      seam.turn ??= new Map([...seam.from].map(([bone, was]) => [bone, was.clone().multiply(bone.quaternion.clone().invert())]));
+      const k = THREE.MathUtils.smoothstep(seam.left / SEAM_SEC, 0, 1);
+      seam.turn.forEach((turn, bone) => {
+        poseRef.current.set(bone, bone.quaternion.clone());
+        bone.quaternion.premultiply(new THREE.Quaternion().slerp(turn, k));
+      });
+      seam.left -= dt;
+      if (seam.left <= 0) seamRef.current = null;
+    }
 
     const walk = walkRef.current;
     if (walk && bones.root) {
@@ -653,7 +794,7 @@ function StudentRigActor({
     // Fade with the walk itself, so opacity and steps can never drift apart
     const walkName = walk?.clip ?? cur;
     let opacity = heldRef.current ? 0 : 1;
-    if (walkName === 'Walk_In' || walkName === 'Walk_In_Right' || walkName === 'Walk_Away') {
+    if (!crossRef.current && (walkName === 'Walk_In' || walkName === 'Walk_In_Right' || walkName === 'Walk_Away')) {
       const time = walk && walk.holdUntil === Infinity ? walk.time : actionsRef.current[walkName]?.time ?? 0;
       if (walkName === 'Walk_In_Right') opacity *= THREE.MathUtils.smoothstep(time, 0.1, 0.5); // still off screen
       else if (walkName === 'Walk_In') opacity *= THREE.MathUtils.smoothstep(time, FADE_IN[0], FADE_IN[1]);

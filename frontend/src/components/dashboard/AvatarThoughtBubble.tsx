@@ -21,9 +21,40 @@ interface AvatarThoughtBubbleProps {
   className?: string;
 }
 
-/** Cloud outline, stretched to the bubble with a non-scaling stroke so the puffs stay crisp at any size. */
-const CLOUD_PATH =
-  "M38 90 C16 92 4 76 14 62 C0 52 6 30 28 30 C28 12 54 4 70 14 C82 0 114 -2 126 12 C140 0 172 2 178 18 C202 12 234 26 224 48 C240 60 230 88 204 86 C196 100 164 102 150 92 C132 102 102 102 88 92 C72 102 46 100 38 90 Z";
+/**
+ * A volumetric cloud: ray-marched ahead of time, with light scattering through its density, and saved
+ * as three moments of the same slowly changing cloud. Cross-fading them makes it billow without any
+ * work for the graphics card while the page scrolls.
+ */
+function VolumetricCloud({ isDarkMode, tint }: { isDarkMode: boolean; tint?: string }) {
+  const image = `url(/images/dashboard/thought-cloud-${isDarkMode ? "night" : "day"}.webp)`;
+  return (
+    <span aria-hidden className="absolute -z-10 -inset-x-[13%] -top-[17%] -bottom-[17%] pointer-events-none">
+      <span
+        className="absolute inset-x-[7%] top-[24%] bottom-[-5%] rounded-[50%] blur-md"
+        style={{ background: tint ?? (isDarkMode ? "rgba(0,0,0,0.5)" : "rgba(100,125,165,0.24)"), opacity: tint ? 0.55 : 1 }}
+      />
+      <span className="thought-cloud absolute inset-0">
+        {["0%", "50%", "100%"].map((y) => (
+          <span key={y} className="absolute inset-0 bg-no-repeat" style={{ backgroundImage: image, backgroundSize: "100% 300%", backgroundPosition: `0 ${y}` }} />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** A wisp of the same cloud; two of them lead down beside the companion's head. */
+function CloudPuff({ isDarkMode, className, style }: { isDarkMode: boolean; className: string; style?: React.CSSProperties }) {
+  return (
+    <img
+      aria-hidden
+      alt=""
+      src={`/images/dashboard/thought-puff-${isDarkMode ? "night" : "day"}.webp`}
+      className={`absolute pointer-events-none max-w-none ${isDarkMode ? "" : "drop-shadow-[0_2px_3px_rgba(90,115,155,0.35)]"} ${className}`}
+      style={style}
+    />
+  );
+}
 
 const TONE: Record<SpeechTone, { light: string; dark: string; accent: string }> = {
   friendly: { light: "#cfe3c4", dark: "#3b4a2b", accent: "text-[#4f8a3a] dark:text-[#c8e558]" },
@@ -42,7 +73,6 @@ function SpeechCloud({ speech, isDarkMode, align, onAction }: {
 }) {
   const reduceMotion = useReducedMotion();
   const tone = TONE[speech.tone];
-  const paint = { backgroundColor: isDarkMode ? "#1c1c1f" : "#ffffff", borderColor: isDarkMode ? tone.dark : tone.light };
   const side = align === "right" ? "right" : "left";
   const angry = speech.tone === "angry";
   return (
@@ -56,16 +86,7 @@ function SpeechCloud({ speech, isDarkMode, align, onAction }: {
         isDarkMode ? "text-slate-100" : "text-slate-800"
       }`}
     >
-      <svg
-        aria-hidden
-        viewBox="0 0 240 100"
-        preserveAspectRatio="none"
-        className={`absolute inset-0 w-full h-full -z-10 overflow-visible ${
-          isDarkMode ? "drop-shadow-[0_5px_12px_rgba(0,0,0,0.45)]" : "drop-shadow-[0_5px_12px_rgba(15,23,42,0.12)]"
-        }`}
-      >
-        <path vectorEffect="non-scaling-stroke" strokeWidth={2} style={{ fill: paint.backgroundColor, stroke: paint.borderColor }} d={CLOUD_PATH} />
-      </svg>
+      <VolumetricCloud isDarkMode={isDarkMode} tint={isDarkMode ? tone.dark : tone.light} />
       <p className="text-[13px] leading-[1.4] font-medium text-balance">{speech.text}</p>
       {speech.note && (
         <p className={`mt-1 flex items-center gap-1 text-[11.5px] font-semibold ${tone.accent}`}>
@@ -82,8 +103,8 @@ function SpeechCloud({ speech, isDarkMode, align, onAction }: {
         </button>
       )}
       {/* Cloud tail: two shrinking puffs down to the companion's head */}
-      <span aria-hidden style={{ ...paint, [side]: 26 }} className="absolute -bottom-[7px] w-3.5 h-3.5 rounded-full border-2" />
-      <span aria-hidden style={{ ...paint, [side]: 18 }} className="absolute -bottom-[17px] w-2 h-2 rounded-full border-2" />
+      <CloudPuff isDarkMode={isDarkMode} className="-bottom-[14px] w-[17px]" style={{ [side]: align === "right" ? 26 : 68 }} />
+      <CloudPuff isDarkMode={isDarkMode} className="-bottom-[23px] w-[10px]" style={{ [side]: align === "right" ? 18 : 59 }} />
     </motion.div>
   );
 }
@@ -141,13 +162,6 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
   if (speechOnly || doubts.length === 0) return null;
   const question = doubts[index % doubts.length];
 
-  const surface = isDarkMode
-    ? "bg-[#1c1c1f] border-white/15"
-    : "bg-white border-slate-200";
-  const cloudPaint = isDarkMode
-    ? "fill-[#1c1c1f] stroke-white/15 group-hover:stroke-white/30"
-    : "fill-white stroke-slate-200 group-hover:stroke-slate-300";
-
   return (
     <div className={`pointer-events-none ${className}`}>
       <motion.button
@@ -171,22 +185,7 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
           isDarkMode ? "text-slate-200" : "text-slate-700"
         }`}
       >
-        {/* Cloud outline. Stretched to the button with a non-scaling 1px stroke, so the puffs stay
-            crisp at both widths; the soft shadow lifts it off either theme's background. */}
-        <svg
-          aria-hidden
-          viewBox="0 0 240 100"
-          preserveAspectRatio="none"
-          className={`absolute inset-0 w-full h-full -z-10 transition-colors ${cloudPaint} ${
-            isDarkMode ? "drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]" : "drop-shadow-[0_2px_6px_rgba(15,23,42,0.08)]"
-          }`}
-        >
-          <path
-            vectorEffect="non-scaling-stroke"
-            strokeWidth={1}
-            d={CLOUD_PATH}
-          />
-        </svg>
+        <VolumetricCloud isDarkMode={isDarkMode} />
 
         <AnimatePresence mode="wait" initial={false}>
           {thinking ? (
@@ -220,7 +219,7 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
               <span className="block text-[12px] sm:text-[12.5px] leading-[1.35] font-medium line-clamp-2">
                 {question}
               </span>
-              <span className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-[#6ca855] dark:text-[#c8e558] opacity-80 group-hover:opacity-100">
+              <span className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-[#467a33] dark:text-[#c8e558]">
                 Ask Sadhya <ArrowUpRight className="w-3 h-3" />
               </span>
             </motion.span>
@@ -228,8 +227,8 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
         </AnimatePresence>
 
         {/* Thought-cloud tail: two shrinking puffs trailing down toward the avatar's head. */}
-        <span aria-hidden className={`absolute -bottom-[7px] left-6 w-3 h-3 rounded-full border ${surface}`} />
-        <span aria-hidden className={`absolute -bottom-[16px] left-3.5 w-[7px] h-[7px] rounded-full border ${surface}`} />
+        <CloudPuff isDarkMode={isDarkMode} className="-bottom-[14px] left-[68px] w-[17px]" />
+        <CloudPuff isDarkMode={isDarkMode} className="-bottom-[23px] left-[59px] w-[10px]" />
       </motion.button>
     </div>
   );
