@@ -1,10 +1,10 @@
 /**
- * Sample doubts the dashboard avatar "thinks" in its thought cloud. Each is a real, answerable
+ * Sample doubts the dashboard avatar "thinks" in its hand-drawn bubble. Each is a real, answerable
  * question a student of that exam typically asks; clicking one sends it to the AI tutor.
  *
  * Keyed by the same ExamAvatarKey as examAvatars.ts, so the avatar and its doubts always agree.
  * Every exam has its own list (no sharing), and every question is ≤ 48 characters so it fits the
- * cloud in two lines at phone width.
+ * bubble in two lines at phone width.
  */
 import { normalizeExam, type ExamAvatarKey } from './examAvatars';
 
