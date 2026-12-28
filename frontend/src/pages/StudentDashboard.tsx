@@ -117,10 +117,11 @@ export default function StudentDashboard() {
   const launch = useLaunchTest();
   const mascotRef = useRef<StudentMascotHandle | null>(null);
   const mascotSlotRef = useRef<HTMLDivElement | null>(null);
+  const nameRef = useRef<HTMLSpanElement | null>(null);
   const mascotBoxRef = useRef<HTMLDivElement | null>(null);
   const lastThinkRef = useRef(0);
   const companion = useCompanion(user?.uid, mascotRef, mascotSlotRef);
-  const dock = useDockedCompanion(mascotSlotRef, mascotBoxRef, mascotRef);
+  const dock = useDockedCompanion(mascotSlotRef, mascotBoxRef, nameRef, mascotRef);
   const lastExplainRef = useRef(0);
   const lastEmptyAskRef = useRef(0);
 
@@ -254,7 +255,7 @@ export default function StudentDashboard() {
               dock.place !== "header" ? "z-40" : "z-10"
             )}
           >
-            {/* Once the header scrolls away the companion walks off and comes along in the corner, to keep helping */}
+            {/* Once the header scrolls away the companion walks off, fades out and comes along in the corner, to keep helping */}
             <div
               ref={mascotBoxRef}
               data-companion-place={dock.place}
@@ -350,7 +351,7 @@ export default function StudentDashboard() {
 
             <h1 className="text-[24px] sm:text-[34px] font-semibold tracking-[-0.035em] leading-[1.1] text-slate-900 dark:text-white">
               {getGreeting()},{' '}
-              <span className="text-[#6ca855] dark:text-[#c8e558]">
+              <span ref={nameRef} className="text-[#6ca855] dark:text-[#c8e558]">
                 {firstName}
               </span>
             </h1>
