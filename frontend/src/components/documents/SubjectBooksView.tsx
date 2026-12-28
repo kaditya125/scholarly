@@ -119,7 +119,7 @@ export function SubjectBooksView({ subject, books, onBack, onOpenBook }: Subject
       )}
 
       {/* ── Compact & Aesthetic Book Cards Grid ───────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-3.5 pb-12">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-7 pb-12">
         {visible.map((book, i) => (
           <PremiumBookCard key={book.notebookId} book={book} onOpen={onOpenBook} index={i} />
         ))}
