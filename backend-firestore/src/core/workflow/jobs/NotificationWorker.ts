@@ -207,7 +207,7 @@ class NotificationWorker {
       const activeChannels = recommendation.recommendedChannels.filter(ch => {
         if (ch === 'in_app') return true;
         if (ch === 'push') return preferences.channels.inApp && preferences.channels.push;
-        if (ch === 'email') return preferences.channels.email;
+        if (ch === 'email') return preferences.channels.email && notificationService.emailAllowed(preferences, payload.category);
         if (ch === 'whatsapp') return preferences.channels.whatsapp && preferences.whatsappNumber;
         if (ch === 'sms') return preferences.channels.sms && preferences.phoneNumber;
         return false;

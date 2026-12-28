@@ -1,6 +1,6 @@
 import { container, TOKENS } from '../di/container';
 import { IMemoryProvider } from '../interfaces/IMemoryProvider';
-import { db } from '../../config/firebase';
+import { notificationService } from '../../services/notification/notification.service';
 import { UserProfileService } from '../../services/userProfile.service';
 
 export interface CompanionTriggerResult {
@@ -77,12 +77,15 @@ export class ProactiveCompanion {
     // In a real system, this might push a notification to FCM (Firebase Cloud Messaging),
     // send an email, or insert an unread message into their chat history.
     
-    await db.collection('users').doc(userId).collection('notifications').add({
+    await notificationService.notifyInApp({
+      userId,
+      category: 'recommendation',
       type: 'PROACTIVE_COMPANION',
-      action,
-      message,
-      read: false,
-      timestamp: new Date().toISOString()
+      title: 'A suggestion from your study companion',
+      body: message,
+      priority: 'medium',
+      actionUrl: '/chat',
+      metadata: { action },
     });
 
     return { userId, triggered: true, action, message };

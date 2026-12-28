@@ -28,7 +28,9 @@ import {
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { formatDistanceToNow } from 'date-fns';
+import { useNavigate } from 'react-router-dom';
 import { NotificationPayload } from '../../lib/api/notifications';
+import { actionStateFor, safeInternalPath } from '../../lib/notificationActions';
 
 interface NotificationItemProps {
   notification: NotificationPayload;
@@ -59,6 +61,7 @@ const TYPE_CONFIG: Record<string, { icon: React.ElementType; bg: string; text: s
 };
 
 export function NotificationItem({ notification, onRead, onArchive, onAction, onSelectDetail }: NotificationItemProps) {
+  const navigate = useNavigate();
   const isUnread = !notification.isRead;
   const config = TYPE_CONFIG[notification.type] || TYPE_CONFIG[notification.category] || TYPE_CONFIG.system;
   const Icon = config.icon;
@@ -84,13 +87,14 @@ export function NotificationItem({ notification, onRead, onArchive, onAction, on
 
   const handleBtnClick = (e: React.MouseEvent, action: string) => {
     e.stopPropagation();
-    const actionState = action.toLowerCase().includes('accept') ? 'accepted' 
-      : action.toLowerCase().includes('decline') ? 'declined'
-      : action.toLowerCase().includes('join') ? 'joined'
-      : 'ignored';
-    if (onAction) {
-      onAction(notification.id, actionState);
+    const actionState = actionStateFor(action);
+    if (actionState) {
+      onAction?.(notification.id, actionState);
+      return;
     }
+    if (isUnread) onRead(notification.id);
+    const path = safeInternalPath(notification.actionUrl);
+    if (path) navigate(path);
   };
 
   const handleCardClick = () => {

@@ -166,7 +166,7 @@ export class DmService {
       type: 'dm.received',
       title: `New Message from ${senderName}`,
       body: notificationBody,
-      actionUrl: `/messages/${uid}`,
+      actionUrl: `/community?tab=chats&dm=${uid}`,
       priority: 'high'
     });
 

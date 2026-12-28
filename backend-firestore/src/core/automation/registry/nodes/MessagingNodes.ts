@@ -56,9 +56,9 @@ export const SendInAppNotificationNode: WorkflowNodeHandler = {
     }
 
     // Idempotency check: notification already created for this execution?
-    const existingSnap = await db
-      .collection('notifications')
-      .where('userId', '==', studentId)
+    // Written to the student's own inbox: the root `notifications` collection is read by nothing.
+    const inbox = db.collection('users').doc(studentId).collection('notifications');
+    const existingSnap = await inbox
       .where('workflowExecutionId', '==', ctx.executionId)
       .limit(1)
       .get();
@@ -73,15 +73,18 @@ export const SendInAppNotificationNode: WorkflowNodeHandler = {
       };
     }
 
-    const notifRef = db.collection('notifications').doc();
+    const notifRef = inbox.doc();
     await notifRef.set({
       id: notifRef.id,
       userId: studentId,
       title: config.title,
       body: config.body,
       category: config.category || 'learning',
+      type: 'automation.message',
+      priority: 'medium',
       actionUrl: config.actionUrl || '',
-      read: false,
+      isRead: false,
+      isArchived: false,
       createdAt: new Date().toISOString(),
       workflowExecutionId: ctx.executionId
     });

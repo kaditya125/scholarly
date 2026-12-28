@@ -19,36 +19,38 @@ export interface NotificationPayload {
   createdAt: string;
 }
 
+/** The settings screen's values; the server keeps only the keys it knows. */
+export type NotificationPreferences = Record<string, any>;
+
+/** What a page may add to the signed-in student's own inbox (the server enforces the same list). */
+export interface SelfNotification {
+  type: 'welcome' | 'podcast_ready' | 'test_scheduled' | 'quiz_completed' | 'assessment' | 'achievement' | 'system';
+  category: 'learning' | 'ai' | 'achievement' | 'system';
+  title: string;
+  body: string;
+  priority?: 'high' | 'medium' | 'low';
+  actionUrl?: string;
+  actions?: string[];
+  /** Letters, digits, - and _. The same key is stored once. */
+  dedupeKey?: string;
+}
+
 export const notificationsApi = {
-  /**
-   * Fetches paginated notifications via REST API.
-   * Note: In practice, we use Firestore onSnapshot for real-time sync, 
-   * but this is useful for initial hydration or fallback.
-   */
-  getNotifications: async (limit: number = 20, cursor?: string) => {
-    const params = new URLSearchParams({ limit: String(limit) });
-    if (cursor) params.append('cursor', cursor);
-    const { data } = await api.get<{ notifications: NotificationPayload[] }>(`/notifications?${params}`);
+  getNotifications: async (limit: number) => {
+    const { data } = await api.get<{ notifications: NotificationPayload[]; hasMore: boolean }>('/notifications', { params: { limit } });
     return data;
   },
-
-  markAsRead: async (id: string) => {
-    const { data } = await api.post(`/notifications/${id}/read`);
-    return data;
+  create: async (payload: SelfNotification) => {
+    // The server refuses longer text; a long quiz title should be shortened, not lose the notification.
+    await api.post('/notifications', { ...payload, title: payload.title.slice(0, 100), body: payload.body.slice(0, 500) });
   },
-
-  markAllAsRead: async () => {
-    const { data } = await api.post<{ success: boolean; count: number }>('/notifications/mark-all-read');
-    return data;
+  markAsRead: async (id: string) => { await api.post(`/notifications/${id}/read`); },
+  markAllAsRead: async () => { await api.post('/notifications/mark-all-read'); },
+  archive: async (id: string) => { await api.post(`/notifications/${id}/archive`); },
+  setAction: async (id: string, actionState: string) => { await api.post(`/notifications/${id}/action`, { actionState }); },
+  getPreferences: async (): Promise<NotificationPreferences> => {
+    const { data } = await api.get<{ preferences: NotificationPreferences }>('/notifications/preferences');
+    return data.preferences;
   },
-
-  archive: async (id: string) => {
-    const { data } = await api.post(`/notifications/${id}/archive`);
-    return data;
-  },
-
-  updatePreferences: async (preferences: Record<string, boolean>) => {
-    const { data } = await api.put('/notifications/preferences', preferences);
-    return data;
-  }
+  updatePreferences: async (preferences: NotificationPreferences) => { await api.put('/notifications/preferences', preferences); },
 };

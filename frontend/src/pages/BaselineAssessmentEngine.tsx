@@ -29,6 +29,7 @@ export default function BaselineAssessmentEngine() {
     trackHover,
     loadError,
     retry,
+    digitalTwin,
   } = useAdaptiveAssessment({ autoStart: false });
 
   const [showPreModal, setShowPreModal] = useState(true);
@@ -57,6 +58,8 @@ export default function BaselineAssessmentEngine() {
         sendRealNotification({
           userId: user.uid,
           type: 'assessment',
+          // One per result, so a later retake is announced too.
+          dedupeKey: `baseline-${digitalTwin?.updatedAt ?? 'complete'}`,
           category: 'ai',
           title: '🧠 AI Baseline Assessment Complete!',
           body: 'Your academic calibration is finished. Your Student Digital Twin and personalized roadmap are active.',

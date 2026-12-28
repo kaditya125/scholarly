@@ -71,6 +71,7 @@ export default function QuizAttemptPage() {
         sendRealNotification({
           userId: user.uid,
           type: 'quiz_completed',
+          dedupeKey: `quiz-${attemptId}`,
           category: 'learning',
           title: `🎯 Quiz Completed: "${(attempt as any)?.quizTitle || (attempt as any)?.title || 'Practice Test'}"`,
           body: `Your answers have been scored. View your detailed breakdown, accuracy stats, and next recommendations.`,

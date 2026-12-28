@@ -33,6 +33,7 @@ import {
 import { useNotificationStore } from '../lib/store/useNotificationStore';
 import { useNotificationsSync } from '../lib/hooks/useNotificationsSync';
 import { NotificationPayload } from '../lib/api/notifications';
+import { actionStateFor, safeInternalPath } from '../lib/notificationActions';
 import { cn } from '../lib/utils';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -116,11 +117,14 @@ function NotificationDetailModal({
   const Icon = config.icon;
 
   const handleActionClick = (action: string) => {
-    const actionState = action.toLowerCase().includes('accept') ? 'accepted'
-      : action.toLowerCase().includes('decline') ? 'declined'
-      : action.toLowerCase().includes('join') ? 'joined'
-      : 'ignored';
-    onAction(notification.id, actionState);
+    const actionState = actionStateFor(action);
+    onClose();
+    if (actionState) {
+      onAction(notification.id, actionState);
+      return;
+    }
+    const path = safeInternalPath(notification.actionUrl);
+    if (path) navigate(path);
   };
 
   const formattedDate = notification.createdAt
@@ -220,8 +224,9 @@ function NotificationDetailModal({
                 <button
                   onClick={() => {
                     onClose();
-                    if (notification.actionUrl?.startsWith('/')) {
-                      navigate(notification.actionUrl);
+                    const path = safeInternalPath(notification.actionUrl);
+                    if (path) {
+                      navigate(path);
                     } else if (notification.actionUrl) {
                       window.open(notification.actionUrl, '_blank');
                     }
@@ -549,11 +554,14 @@ export default function Notifications() {
                                       key={act}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        const actionState = act.toLowerCase().includes('accept') ? 'accepted'
-                                          : act.toLowerCase().includes('decline') ? 'declined'
-                                          : act.toLowerCase().includes('join') ? 'joined'
-                                          : 'ignored';
-                                        handleAction(n.id, actionState);
+                                        const actionState = actionStateFor(act);
+                                        if (actionState) {
+                                          handleAction(n.id, actionState);
+                                          return;
+                                        }
+                                        if (isUnread) markAsRead(n.id);
+                                        const path = safeInternalPath(n.actionUrl);
+                                        if (path) navigate(path);
                                       }}
                                       className={cn(
                                         "px-4 py-1.5 rounded-full text-[11.5px] font-semibold transition-all shadow-2xs cursor-pointer active:scale-98",

@@ -1,5 +1,6 @@
 import { auth } from '../config/firebase';
 import { connectionRepository, pairId } from '../repositories/connection.repository';
+import { notificationService } from './notification/notification.service';
 import {
   Block,
   Connection,
@@ -433,6 +434,7 @@ export class ConnectionService {
           respondedAt: now,
           updatedAt: now,
         });
+        await this.notifyPeer(uid, targetId, 'friend_accepted');
         return accepted;
       }
       // Previously declined → re-open as a fresh pending request from the caller.
@@ -446,6 +448,7 @@ export class ConnectionService {
         updatedAt: now,
       };
       await this.repo.setConnection(reopened);
+      await this.notifyPeer(uid, targetId, 'friend_request');
       return reopened;
     }
 
@@ -459,7 +462,29 @@ export class ConnectionService {
       updatedAt: now,
     };
     await this.repo.setConnection(connection);
+    await this.notifyPeer(uid, targetId, 'friend_request');
     return connection;
+  }
+
+  /** Tells `toUid` about a request or acceptance. The sender's name comes from the directory, never the client. */
+  private async notifyPeer(fromUid: string, toUid: string, type: 'friend_request' | 'friend_accepted'): Promise<void> {
+    const sender = await this.repo.getDirectory(fromUid).catch(() => null);
+    const name = sender?.displayName || 'A learner';
+    const isRequest = type === 'friend_request';
+    await notificationService.notifyInApp({
+      userId: toUid,
+      category: 'social',
+      type,
+      title: (isRequest ? `${name} sent you a connection request` : `${name} accepted your connection request`).slice(0, 100),
+      body: isRequest
+        ? 'Accept to start messaging and studying together.'
+        : 'You are now connected and can message each other.',
+      priority: 'high',
+      avatar: sender?.photoURL,
+      actions: isRequest ? ['Accept', 'Decline'] : [],
+      actionUrl: isRequest ? '/community?tab=people' : `/community?tab=chats&dm=${fromUid}`,
+      metadata: isRequest ? { requesterId: fromUid } : {},
+    });
   }
 
   /** Accepts or declines a pending request. Only the recipient may respond. */
@@ -471,6 +496,7 @@ export class ConnectionService {
     const now = Date.now();
     const status = accept ? 'accepted' : 'declined';
     await this.repo.updateConnection(conn.id, { status, respondedAt: now, updatedAt: now });
+    if (accept) await this.notifyPeer(uid, otherId, 'friend_accepted');
     return { ...conn, status, respondedAt: now, updatedAt: now };
   }
 
