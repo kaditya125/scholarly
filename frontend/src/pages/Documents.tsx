@@ -8,7 +8,7 @@ import { useBookLibrary } from '../hooks/ai/useDocuments';
 import { useNotebooks } from '../hooks/ai/useNotebook';
 import { usePyqSources } from '../hooks/ai/usePyqSources';
 import { documentTypeLabel, paperLabel, PyqSource } from '../lib/api/pyq';
-import { LibraryBook } from '../components/documents/LibraryBook';
+import { CARD_GRID, LeatherCard } from '../components/documents/LeatherCard';
 import { LibraryCompanion } from '../components/documents/LibraryCompanion';
 import { DocumentTypeRail } from '../components/documents/DocumentTypeRail';
 import { PremiumBookCard } from '../components/documents/PremiumBookCard';
@@ -35,7 +35,7 @@ const Section = ({ title, count, children }: { title: string; count: number; chi
 );
 
 const Shelf = ({ children }: { children: React.ReactNode }) => (
-  <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">{children}</div>
+  <div className={CARD_GRID}>{children}</div>
 );
 
 const Empty = ({ line }: { line: string }) => (
@@ -48,7 +48,7 @@ const Empty = ({ line }: { line: string }) => (
 const NotebookBook: React.FC<{ notebook: any; index: number; onOpen: (id: string) => void }> = ({ notebook: n, index, onOpen }) => {
   const files = n.stats?.documentCount ?? 0;
   return (
-    <LibraryBook
+    <LeatherCard
       index={index}
       spec={personalJournal({ id: n.id, title: n.title, files })}
       title={n.title}
@@ -75,10 +75,9 @@ type TypeId = 'all' | 'curriculum' | 'mine' | 'papers';
  * previous-year papers live in the PYQ registry — both already in the backend, neither reachable
  * from here, so "Documents" was a misnomer for a slice of what the product holds.
  *
- * It then became a grid of identical flat tiles, which said nothing about what each one was. Now every
- * document is a physical book, and the kind of book says what it is: cloth-bound volumes for subjects,
- * leather journals for a student's own notebooks, half-bound archives for exams, stapled booklets for
- * single papers. Titles, counts and colours come from the document itself (lib/library3d/bookSpec).
+ * It then became flat tiles, and after that drawn 3D books, which the founder found generic. Every
+ * document now wears the Student Passport's card: leather in its subject's colour on the cutting mat,
+ * with an emblem, title and counts that come from the document itself (LeatherCard, bookSpec).
  *
  * Structure is a type rail over a shared search and grid, so the three sources read as one
  * library rather than three pages stitched together. Curriculum keeps its existing drill-down
@@ -361,7 +360,7 @@ export default function Documents() {
                     <Section title="Question papers" count={matched.papers.length}>
                       <Shelf>
                         {matched.papers.slice(0, 48).map((p, i) => (
-                          <LibraryBook
+                          <LeatherCard
                             key={p.sourceId}
                             index={i}
                             spec={paperBooklet({ sourceId: p.sourceId, label: paperLabel(p), overline: documentTypeLabel(p.documentType), examName: p.examName })}
@@ -393,13 +392,14 @@ export default function Documents() {
                   ) : (
                     <Shelf>
                       {collections.map(({ subject, books: list, chapters }, i) => (
-                        <LibraryBook
+                        <LeatherCard
                           key={subject}
                           index={i}
                           spec={subjectVolume(subject, list.length, chapters)}
                           title={subject}
                           subtitle={`${list.length} book${list.length === 1 ? '' : 's'}`}
                           facts={[`${chapters} chapters`]}
+                          action="Explore"
                           onClick={() => setSelectedSubject(subject)}
                         />
                       ))}
@@ -431,13 +431,14 @@ export default function Documents() {
                       {examGroups.map(({ examName, papers: list, span }, i) => {
                         const years = span ? (span.from === span.to ? `${span.from}` : `${span.from}–${span.to}`) : null;
                         return (
-                          <LibraryBook
+                          <LeatherCard
                             key={examName}
                             index={i}
                             spec={examArchive(examName, list.length, years)}
                             title={examName}
                             subtitle={`${list.length} paper${list.length === 1 ? '' : 's'}`}
                             facts={[years, list[0]?.authority]}
+                            action="Explore"
                             onClick={() => setSelectedExam(examName)}
                           />
                         );

@@ -59,6 +59,16 @@ const pick = <T,>(list: T[], seed: string) => list[hash(seed) % list.length];
 const thickness = (count: number, perUnit: number, min: number, max: number) =>
   Math.min(max, min + Math.sqrt(Math.max(count, 0)) * perUnit);
 
+/** Books of one subject come from the same dye lot, never from exactly the same hide. */
+export function dye(hex: string, seed: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const a = (((hash(seed) % 5) - 2) * 8 * Math.PI) / 180; // -16 to +16 degrees round the colour wheel
+  const [c, s] = [Math.cos(a), Math.sin(a) / Math.sqrt(3)];
+  const third = (1 - c) / 3;
+  const mix = (x: number, y: number, z: number) => Math.round(Math.min(255, Math.max(0, x * (c + third) + y * (third - s) + z * (third + s))));
+  return `#${[mix(r, g, b), mix(g, b, r), mix(b, r, g)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
 const subjectLook = (subject: string) => SUBJECTS[subject] ?? { color: pick(CLOTHS, subject), foil: GOLD, motif: 'rays' as Motif };
 
 export function subjectVolume(subject: string, books: number, chapters: number): BookSpec {
@@ -80,6 +90,7 @@ export function curriculumBook(b: { notebookId: string; title: string; bookName?
     overline: b.className,
     footline: b.subject,
     ...subjectLook(b.subject),
+    color: dye(subjectLook(b.subject).color, b.notebookId),
     size: [1, 1.34, thickness(b.chapterCount, 0.03, 0.08, 0.22)],
     coverUrl,
   };
@@ -120,7 +131,7 @@ export function paperBooklet(p: { sourceId: string; label: string; overline?: st
     overline: p.overline,
     footline: p.year ? String(p.year) : undefined,
     color: '#f7f2e7',
-    foil: pick(CLOTHS, p.examName ?? p.label),
+    foil: dye(pick(CLOTHS, p.examName ?? p.label), p.sourceId),
     motif: 'none',
     size: [1, 1.38, 0.035],
   };

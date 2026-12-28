@@ -93,3 +93,15 @@ export function pageEdges() {
   edges.anisotropy = 8;
   return edges;
 }
+
+/** A blurred rectangle: the shadow of something box-shaped under a large soft lamp. */
+export function softShadow(blur: number) {
+  const c = canvas(128, 128);
+  const ctx = c.getContext('2d')!;
+  // Drawn out of view so that only its shadow lands on the canvas
+  ctx.shadowColor = '#000';
+  ctx.shadowBlur = blur;
+  ctx.shadowOffsetX = 256;
+  ctx.fillRect(-256 + 32, 32, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
