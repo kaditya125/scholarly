@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Search, Loader2, X, FolderOpen, Library, FileText, ScrollText, Layers, Inbox,
 } from 'lucide-react';
@@ -7,8 +7,9 @@ import { useNavigate } from 'react-router-dom';
 import { useBookLibrary } from '../hooks/ai/useDocuments';
 import { useNotebooks } from '../hooks/ai/useNotebook';
 import { usePyqSources } from '../hooks/ai/usePyqSources';
-import { paperLabel, PyqSource } from '../lib/api/pyq';
-import { DocumentTile } from '../components/documents/DocumentTile';
+import { documentTypeLabel, paperLabel, PyqSource } from '../lib/api/pyq';
+import { LibraryBook } from '../components/documents/LibraryBook';
+import { LibraryCompanion } from '../components/documents/LibraryCompanion';
 import { DocumentTypeRail } from '../components/documents/DocumentTypeRail';
 import { PremiumBookCard } from '../components/documents/PremiumBookCard';
 import { SubjectBooksView } from '../components/documents/SubjectBooksView';
@@ -16,9 +17,51 @@ import { BookDetailView } from '../components/documents/BookDetailView';
 import { PyqExamView } from '../components/documents/PyqExamView';
 import { PyqPaperView } from '../components/documents/PyqPaperView';
 import { BookSummary } from '../lib/api/documents';
+import { examArchive, paperBooklet, personalJournal, subjectVolume } from '../lib/library3d/bookSpec';
 
 const classNum = (c?: string) => (c ? parseInt(c.replace(/\D/g, ''), 10) || 0 : 0);
 const EASE = [0.16, 1, 0.3, 1] as const;
+
+// Defined out here on purpose: inside the page they would be new components on every render, and each
+// keystroke in the search box would throw away and rebuild every book.
+const Section = ({ title, count, children }: { title: string; count: number; children: React.ReactNode }) => (
+  <section className="mb-11">
+    <div className="mb-3 flex items-baseline gap-2.5">
+      <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h2>
+      <span className="text-[12px] tabular-nums text-slate-500 dark:text-slate-400">{count}</span>
+    </div>
+    {children}
+  </section>
+);
+
+const Shelf = ({ children }: { children: React.ReactNode }) => (
+  <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">{children}</div>
+);
+
+const Empty = ({ line }: { line: string }) => (
+  <div className="rounded-2xl border border-dashed border-slate-200 px-5 py-8 text-center dark:border-white/10">
+    <Inbox className="mx-auto mb-2 h-5 w-5 text-slate-400 dark:text-slate-500" />
+    <p className="text-[12.5px] text-slate-500 dark:text-slate-400">{line}</p>
+  </div>
+);
+
+const NotebookBook: React.FC<{ notebook: any; index: number; onOpen: (id: string) => void }> = ({ notebook: n, index, onOpen }) => {
+  const files = n.stats?.documentCount ?? 0;
+  return (
+    <LibraryBook
+      index={index}
+      spec={personalJournal({ id: n.id, title: n.title, files })}
+      title={n.title}
+      subtitle={`${files} file${files === 1 ? '' : 's'}`}
+      facts={[
+        n.stats?.flashcardsCount ? `${n.stats.flashcardsCount} flashcards` : null,
+        n.stats?.quizCount ? `${n.stats.quizCount} quizzes` : null,
+        n.isPinned ? 'Pinned' : null,
+      ]}
+      onClick={() => onOpen(n.id)}
+    />
+  );
+};
 
 type TypeId = 'all' | 'curriculum' | 'mine' | 'papers';
 
@@ -32,9 +75,10 @@ type TypeId = 'all' | 'curriculum' | 'mine' | 'papers';
  * previous-year papers live in the PYQ registry — both already in the backend, neither reachable
  * from here, so "Documents" was a misnomer for a slice of what the product holds.
  *
- * And the covers spent five colour ramps on decoration. The app's accent is a single lime; a grid
- * of pink, blue, purple, orange and teal rectangles competes with it and emphasises nothing. The
- * tiles now carry one accent each and let type and spacing do the work.
+ * It then became a grid of identical flat tiles, which said nothing about what each one was. Now every
+ * document is a physical book, and the kind of book says what it is: cloth-bound volumes for subjects,
+ * leather journals for a student's own notebooks, half-bound archives for exams, stapled booklets for
+ * single papers. Titles, counts and colours come from the document itself (lib/library3d/bookSpec).
  *
  * Structure is a type rail over a shared search and grid, so the three sources read as one
  * library rather than three pages stitched together. Curriculum keeps its existing drill-down
@@ -52,6 +96,19 @@ export default function Documents() {
   const [selectedBook, setSelectedBook] = useState<BookSummary | null>(null);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [selectedPaper, setSelectedPaper] = useState<PyqSource | null>(null);
+
+  // An opened book starts at its top, and going back returns to the shelf it was taken from
+  const place = selectedPaper ? `paper:${selectedPaper.sourceId}` : selectedBook ? `book:${selectedBook.notebookId}`
+    : selectedExam ? `exam:${selectedExam}` : selectedSubject ? `subject:${selectedSubject}` : 'shelves';
+  const scrolled = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const scroller = document.querySelector('main');
+    if (!scroller) return;
+    scroller.scrollTop = place === 'shelves' || scrolled.current.has(place) ? scrolled.current.get(place) ?? scroller.scrollTop : 0;
+    const remember = () => scrolled.current.set(place, scroller.scrollTop);
+    scroller.addEventListener('scroll', remember, { passive: true });
+    return () => scroller.removeEventListener('scroll', remember);
+  }, [place]);
 
   const q = search.trim().toLowerCase();
 
@@ -137,6 +194,18 @@ export default function Documents() {
     [myNotebooks],
   );
 
+  // The companion's pile wears the student's own library: subjects first, then notebooks and exams
+  const pile = useMemo(
+    () =>
+      [
+        ...collections.map((c) => subjectVolume(c.subject, c.books.length, c.chapters)),
+        ...myNotebooks.map((n: any) => personalJournal({ id: n.id, title: n.title, files: n.stats?.documentCount ?? 0 })),
+        ...examGroups.map((g) => examArchive(g.examName, g.papers.length)),
+      ].slice(0, 8),
+    [collections, myNotebooks, examGroups],
+  );
+  const openNotebook = (id: string) => navigate(`/notebooks?id=${id}`);
+
   const isLoading = booksLoading || notebooksLoading || papersLoading;
 
   const types = [
@@ -193,86 +262,57 @@ export default function Documents() {
   const showMine = type === 'all' || type === 'mine';
   const showPapers = type === 'all' || type === 'papers';
 
-  const Section = ({ title, count, children }: { title: string; count: number; children: React.ReactNode }) => (
-    <section className="mb-9">
-      <div className="flex items-baseline gap-2.5 mb-3.5">
-        <h2 className="text-[13px] font-semibold text-slate-900 dark:text-white tracking-tight">{title}</h2>
-        <span className="text-[12px] text-slate-400 dark:text-slate-500 tabular-nums">{count}</span>
-      </div>
-      {children}
-    </section>
-  );
-
-  const Grid = ({ children }: { children: React.ReactNode }) => (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">{children}</div>
-  );
-
-  const Empty = ({ line }: { line: string }) => (
-    <div className="rounded-2xl border border-dashed border-slate-200 dark:border-white/10 px-5 py-8 text-center">
-      <Inbox className="w-5 h-5 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-      <p className="text-[12.5px] text-slate-500 dark:text-slate-400">{line}</p>
-    </div>
-  );
-
   return (
     <div className="w-full min-h-full pb-14 bg-slate-50 dark:bg-[#131315] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-7">
-        {/* ── Header ─────────────────────────────────────────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
-          <div>
-            <div className="flex items-center gap-2.5 mb-1.5">
-              <div className="w-9 h-9 rounded-xl bg-[#8ba32b]/10 dark:bg-[#c8e558]/10 text-[#8ba32b] dark:text-[#c8e558] flex items-center justify-center border border-[#8ba32b]/20 dark:border-[#c8e558]/20 shrink-0">
-                <FolderOpen className="w-5 h-5" />
+        {/* ── Header: the title, tabs and search, with the companion reading beside them ──────── */}
+        <div className="mb-8 flex flex-col gap-x-8 lg:min-h-[316px] lg:flex-row lg:items-center">
+          <div className="min-w-0 flex-1">
+            <div className="mb-1.5 flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#8ba32b]/20 bg-[#8ba32b]/10 text-[#8ba32b] dark:border-[#c8e558]/20 dark:bg-[#c8e558]/10 dark:text-[#c8e558]">
+                <FolderOpen className="h-5 w-5" />
               </div>
-              <h1 className="text-2xl sm:text-[28px] font-bold text-slate-900 dark:text-white tracking-tight">
-                Documents
-              </h1>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">Documents</h1>
             </div>
-            <p className="text-[13px] text-slate-500 dark:text-slate-400 max-w-2xl">
+            <p className="max-w-xl text-[13px] text-slate-500 dark:text-slate-400">
               Curriculum textbooks, your own uploads and previous-year papers — read, search and
               start a tutor session from any of them.
             </p>
-          </div>
+            <p className="mb-5 mt-2 text-[13px] text-slate-500 dark:text-slate-400">
+              <span className="font-semibold tabular-nums text-slate-900 dark:text-white">{totalChapters}</span> chapters
+              <span className="mx-2 opacity-50">·</span>
+              <span className="font-semibold tabular-nums text-slate-900 dark:text-white">{availablePapers.length}</span> papers
+            </p>
+            <div className="flex max-w-[38rem] flex-col gap-3">
+            <DocumentTypeRail types={types} active={type} onChange={(id) => setType(id as TypeId)} />
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] flex items-baseline gap-1.5">
-              <span className="text-[12px] text-slate-500 dark:text-slate-400">Chapters</span>
-              <span className="text-[12.5px] font-semibold text-slate-900 dark:text-white tabular-nums">
-                {totalChapters}
-              </span>
+            <div className="relative">
+              <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search books, uploads and papers…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-11 pr-10 py-2.5 bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] rounded-2xl text-[13.5px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8ba32b]/20 dark:focus:ring-[#c8e558]/20 focus:border-[#8ba32b] dark:focus:border-[#c8e558] transition-all"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] flex items-baseline gap-1.5">
-              <span className="text-[12px] text-slate-500 dark:text-slate-400">Papers</span>
-              <span className="text-[12.5px] font-semibold text-slate-900 dark:text-white tabular-nums">
-                {availablePapers.length}
-              </span>
             </div>
           </div>
-        </div>
-
-        {/* ── Type rail + search ─────────────────────────────────────────────────────────── */}
-        <div className="flex flex-col lg:flex-row lg:items-center gap-3 mb-8">
-          <DocumentTypeRail types={types} active={type} onChange={(id) => setType(id as TypeId)} />
-
-          <div className="relative flex-1 lg:max-w-md">
-            <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search books, uploads and papers…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-11 pr-10 py-2.5 bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] rounded-2xl text-[13.5px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8ba32b]/20 dark:focus:ring-[#c8e558]/20 focus:border-[#8ba32b] dark:focus:border-[#c8e558] transition-all"
+          {!isLoading && (
+            <LibraryCompanion
+              books={pile}
+              className="order-first -mt-3 mb-2 h-[210px] w-full sm:h-[260px] lg:order-none lg:-mr-6 lg:mb-0 lg:mt-0 lg:h-[316px] lg:w-[46%] lg:max-w-[560px]"
             />
-            {search && (
-              <button
-                onClick={() => setSearch('')}
-                aria-label="Clear search"
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
         {/* ── Content ───────────────────────────────────────────────────────────────────── */}
@@ -301,44 +341,33 @@ export default function Documents() {
                 <>
                   {matched.books.length > 0 && (
                     <Section title="Curriculum" count={matched.books.length}>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+                      <Shelf>
                         {matched.books.map((b, i) => (
                           <PremiumBookCard key={b.notebookId} book={b} onOpen={setSelectedBook} index={i} />
                         ))}
-                      </div>
+                      </Shelf>
                     </Section>
                   )}
                   {matched.notebooks.length > 0 && (
                     <Section title="My documents" count={matched.notebooks.length}>
-                      <Grid>
+                      <Shelf>
                         {matched.notebooks.map((n: any, i: number) => (
-                          <DocumentTile
-                            key={n.id}
-                            index={i}
-                            icon={FileText}
-                            title={n.title}
-                            subtitle={`${n.stats?.documentCount ?? 0} file${(n.stats?.documentCount ?? 0) === 1 ? '' : 's'}`}
-                            facts={[
-                              n.stats?.flashcardsCount ? `${n.stats.flashcardsCount} flashcards` : null,
-                              n.stats?.quizCount ? `${n.stats.quizCount} quizzes` : null,
-                            ]}
-                            onClick={() => navigate(`/notebooks?id=${n.id}`)}
-                          />
+                          <NotebookBook key={n.id} notebook={n} index={i} onOpen={openNotebook} />
                         ))}
-                      </Grid>
+                      </Shelf>
                     </Section>
                   )}
                   {matched.papers.length > 0 && (
                     <Section title="Question papers" count={matched.papers.length}>
-                      <Grid>
+                      <Shelf>
                         {matched.papers.slice(0, 48).map((p, i) => (
-                          <DocumentTile
+                          <LibraryBook
                             key={p.sourceId}
                             index={i}
-                            icon={ScrollText}
+                            spec={paperBooklet({ sourceId: p.sourceId, label: paperLabel(p), overline: documentTypeLabel(p.documentType), examName: p.examName })}
                             title={paperLabel(p)}
                             subtitle={p.authority}
-                            facts={[p.language, p.documentType]}
+                            facts={[documentTypeLabel(p.documentType), p.language]}
                             status={
                               p.availabilityStatus === 'AVAILABLE'
                                 ? { label: 'Available', tone: 'ready' }
@@ -347,7 +376,7 @@ export default function Documents() {
                             onClick={() => setSelectedPaper(p)}
                           />
                         ))}
-                      </Grid>
+                      </Shelf>
                     </Section>
                   )}
                 </>
@@ -362,19 +391,19 @@ export default function Documents() {
                   {collections.length === 0 ? (
                     <Empty line="No curriculum books indexed yet." />
                   ) : (
-                    <Grid>
+                    <Shelf>
                       {collections.map(({ subject, books: list, chapters }, i) => (
-                        <DocumentTile
+                        <LibraryBook
                           key={subject}
                           index={i}
-                          icon={Library}
+                          spec={subjectVolume(subject, list.length, chapters)}
                           title={subject}
                           subtitle={`${list.length} book${list.length === 1 ? '' : 's'}`}
                           facts={[`${chapters} chapters`]}
                           onClick={() => setSelectedSubject(subject)}
                         />
                       ))}
-                    </Grid>
+                    </Shelf>
                   )}
                 </Section>
               )}
@@ -384,23 +413,11 @@ export default function Documents() {
                   {myNotebooks.length === 0 ? (
                     <Empty line="Nothing uploaded yet — add a PDF or notes from any notebook." />
                   ) : (
-                    <Grid>
+                    <Shelf>
                       {myNotebooks.map((n: any, i: number) => (
-                        <DocumentTile
-                          key={n.id}
-                          index={i}
-                          icon={FileText}
-                          title={n.title}
-                          subtitle={`${n.stats?.documentCount ?? 0} file${(n.stats?.documentCount ?? 0) === 1 ? '' : 's'}`}
-                          facts={[
-                            n.stats?.flashcardsCount ? `${n.stats.flashcardsCount} flashcards` : null,
-                            n.stats?.quizCount ? `${n.stats.quizCount} quizzes` : null,
-                            n.isPinned ? 'Pinned' : null,
-                          ]}
-                          onClick={() => navigate(`/notebooks?id=${n.id}`)}
-                        />
+                        <NotebookBook key={n.id} notebook={n} index={i} onOpen={openNotebook} />
                       ))}
-                    </Grid>
+                    </Shelf>
                   )}
                 </Section>
               )}
@@ -410,22 +427,22 @@ export default function Documents() {
                   {examGroups.length === 0 ? (
                     <Empty line="No previous-year papers available yet." />
                   ) : (
-                    <Grid>
-                      {examGroups.map(({ examName, papers: list, span }, i) => (
-                        <DocumentTile
-                          key={examName}
-                          index={i}
-                          icon={ScrollText}
-                          title={examName}
-                          subtitle={`${list.length} paper${list.length === 1 ? '' : 's'}`}
-                          facts={[
-                            span ? (span.from === span.to ? `${span.from}` : `${span.from}–${span.to}`) : null,
-                            list[0]?.authority,
-                          ]}
-                          onClick={() => setSelectedExam(examName)}
-                        />
-                      ))}
-                    </Grid>
+                    <Shelf>
+                      {examGroups.map(({ examName, papers: list, span }, i) => {
+                        const years = span ? (span.from === span.to ? `${span.from}` : `${span.from}–${span.to}`) : null;
+                        return (
+                          <LibraryBook
+                            key={examName}
+                            index={i}
+                            spec={examArchive(examName, list.length, years)}
+                            title={examName}
+                            subtitle={`${list.length} paper${list.length === 1 ? '' : 's'}`}
+                            facts={[years, list[0]?.authority]}
+                            onClick={() => setSelectedExam(examName)}
+                          />
+                        );
+                      })}
+                    </Shelf>
                   )}
                 </Section>
               )}

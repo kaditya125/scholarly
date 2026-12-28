@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import { ArrowLeft, ScrollText, FileCheck2, KeyRound, FileText } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { motion } from 'motion/react';
 import { PyqSource, paperVariant, documentTypeLabel } from '../../lib/api/pyq';
-import { DocumentTile } from './DocumentTile';
+import { LibraryBook } from './LibraryBook';
+import { paperBooklet } from '../../lib/library3d/bookSpec';
 
 /**
  * Every paper for one exam, grouped by year.
@@ -23,14 +24,6 @@ interface Props {
 }
 
 const EASE = [0.16, 1, 0.3, 1] as const;
-
-/** Answer keys and solution sets are different things to a student; give them different glyphs. */
-function glyphFor(t?: string) {
-  if (t === 'SOLUTION_SET') return FileCheck2;
-  if (t === 'ANSWER_KEY') return KeyRound;
-  if (t === 'QUESTION_PAPER') return FileText;
-  return ScrollText;
-}
 
 export function PyqExamView({ examName, papers, onBack, onOpenPaper }: Props) {
   const byYear = useMemo(() => {
@@ -75,12 +68,18 @@ export function PyqExamView({ examName, papers, onBack, onOpenPaper }: Props) {
             <span className="text-[12px] text-slate-400 dark:text-slate-500 tabular-nums">{list.length}</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-7">
             {list.map((p, i) => (
-              <DocumentTile
+              <LibraryBook
                 key={p.sourceId}
                 index={i}
-                icon={glyphFor(p.documentType)}
+                spec={paperBooklet({
+                  sourceId: p.sourceId,
+                  label: paperVariant(p),
+                  overline: documentTypeLabel(p.documentType),
+                  year: p.year,
+                  examName,
+                })}
                 title={paperVariant(p)}
                 subtitle={documentTypeLabel(p.documentType)}
                 facts={[p.language?.toUpperCase(), p.authority]}
