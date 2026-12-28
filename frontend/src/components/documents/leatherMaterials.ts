@@ -152,3 +152,15 @@ export function useMaterials(color: string, name: EmblemName): Materials {
   }, [color, name]);
   return materials;
 }
+
+const leafPictures = () => ({ left: ready.get('leaves-left'), right: ready.get('leaves-right') });
+/** Only the leaves, for scenes that bring their own book. */
+export function useLeaves() {
+  const [pictures, setPictures] = useState(leafPictures);
+  useEffect(() => {
+    let gone = false;
+    void Promise.allSettled([left(), right()]).then(() => { if (!gone) setPictures(leafPictures()); });
+    return () => { gone = true; };
+  }, []);
+  return pictures;
+}

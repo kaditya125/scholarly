@@ -47,7 +47,7 @@ const SUBJECTS: Record<string, { color: string; foil: string; motif: Motif }> = 
 };
 /** Quiet bookbinding colours for everything without a subject of its own. */
 const CLOTHS = ['#2f3e52', '#5a2f35', '#34513f', '#6a4c2a', '#443a5c', '#1f4a55', '#574a3a', '#3b3f46'];
-const LEATHERS = ['#5b3420', '#22324f', '#29452f', '#4a2230', '#3a3029'];
+const LEATHERS = ['#74283a', '#27397a', '#27583f', '#7a4120', '#54306a', '#1d5863'];
 
 export const hash = (s: string) => {
   let h = 2166136261;
@@ -116,7 +116,7 @@ export function examArchive(exam: string, papers: number, years?: string | null)
     title: exam,
     overline: 'Question papers',
     footline: years ?? undefined,
-    color: pick(CLOTHS, exam),
+    color: pick(LEATHERS, exam),
     foil: CREAM,
     motif: 'none',
     size: [1.02, 1.36, thickness(papers, 0.011, 0.17, 0.36)],
@@ -131,7 +131,7 @@ export function paperBooklet(p: { sourceId: string; label: string; overline?: st
     overline: p.overline,
     footline: p.year ? String(p.year) : undefined,
     color: '#f7f2e7',
-    foil: dye(pick(CLOTHS, p.examName ?? p.label), p.sourceId),
+    foil: dye(LEATHERS[(hash(p.examName ?? p.label) + (p.year ?? 0)) % LEATHERS.length], p.sourceId),
     motif: 'none',
     size: [1, 1.38, 0.035],
   };

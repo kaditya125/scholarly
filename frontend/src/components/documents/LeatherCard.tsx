@@ -4,10 +4,12 @@ import {
   ArrowRight, Atom, BookOpen, Calculator, Dna, FlaskConical, Globe2, Hexagon, KeyRound, Landmark,
   Languages, Leaf, type LucideIcon, NotebookPen, Scale, ScrollText, TrendingUp, Trophy,
 } from 'lucide-react';
-import { hash, type BookSpec } from '../../lib/library3d/bookSpec';
+import type { BookSpec } from '../../lib/library3d/bookSpec';
 import { cn } from '../../lib/utils';
 import type { EmblemName } from './dotEmblems';
-import { useMaterials } from './leatherMaterials';
+import matUrl from '../../assets/books/mat.webp';
+import { faceOf, formOf, seedOf, shadowOf, useCover } from './coverPress';
+import { useLeaves, useMaterials } from './leatherMaterials';
 import '../passport/passport-promo.css';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
@@ -30,14 +32,6 @@ function emblemOf(spec: BookSpec): EmblemName {
   return spec.motif === 'none' ? 'rays' : spec.motif;
 }
 
-/** The small print in the cover's top right corner, where the passport carries its year. */
-function cornerOf(spec: BookSpec) {
-  if (spec.kind === 'journal') return 'NOTES';
-  if (spec.kind === 'archive') return 'PYQ';
-  if (spec.kind === 'booklet') return spec.footline ?? 'PYQ';
-  return spec.overline ?? '';
-}
-
 /** In shares of the cover's width, so the print keeps its size on the book however wide the card is. */
 const titleSize = (t: string) => {
   const longest = Math.max(...t.split(/\s+/).map((w) => w.length));
@@ -50,12 +44,12 @@ const Shadow = ({ image, className }: { image?: string; className?: string }) =>
   <div className={cn('absolute inset-[-20%] bg-[length:100%_100%]', className)} style={{ backgroundImage: image }} />
 );
 
-/** The document as a leather-bound volume on the cutting mat: the Student Passport's own materials. */
-function LeatherScene({ spec }: { spec: BookSpec }) {
-  const seed = hash(spec.title + spec.kind);
+/** A textbook as a leather-bound volume on the cutting mat: the Student Passport's own materials. */
+function PassportScene({ spec }: { spec: BookSpec }) {
+  const seed = seedOf(spec);
   const emblem = emblemOf(spec);
   const Icon = ICONS[emblem];
-  const leather = spec.kind === 'booklet' ? spec.foil : spec.color;
+  const leather = spec.color;
   const materials = useMaterials(leather, emblem);
   const tag = TAGS[seed % TAGS.length];
   return (
@@ -103,7 +97,7 @@ function LeatherScene({ spec }: { spec: BookSpec }) {
             <div className="flex items-start justify-between gap-1 pl-1.5">
               <span className="w-[13%] shrink-0 font-bold tracking-[0.1em] text-white/80" style={SMALL_PRINT}>SADHYA</span>
               <span className="line-clamp-3 min-w-0 text-center font-black uppercase leading-[1.02] tracking-tight text-[#f7f9ff]" style={{ fontSize: titleSize(spec.title) }}>{spec.title}</span>
-              <span className="flex w-[13%] shrink-0 justify-end whitespace-nowrap font-bold uppercase text-white/80" style={SMALL_PRINT}>{cornerOf(spec)}</span>
+              <span className="flex w-[13%] shrink-0 justify-end whitespace-nowrap font-bold uppercase text-white/80" style={SMALL_PRINT}>{spec.overline}</span>
             </div>
             <div className="flex min-h-0 flex-1 items-center justify-center pb-[8%] pl-1.5 pt-1">
               <div className="h-full w-[66%] bg-contain bg-center bg-no-repeat" style={{ backgroundImage: materials.emblem }} />
@@ -123,6 +117,47 @@ function LeatherScene({ spec }: { spec: BookSpec }) {
   );
 }
 
+/**
+ * The document as one of Sadhya's 3D books (journal, notebook or portfolio) on the cutting mat, with the Student Passport card's
+ * motion: the book lifts, a sticker slides out, the foil catches the light and leaves sway.
+ */
+function BookScene({ spec }: { spec: BookSpec }) {
+  const seed = seedOf(spec);
+  const Icon = ICONS[emblemOf(spec)];
+  const cover = useCover(spec);
+  const leaves = useLeaves();
+  const form = formOf(spec);
+  const right = form !== 'portfolio';
+  const tag = TAGS[seed % TAGS.length];
+  return (
+    <div className="relative aspect-[16/10] w-full select-none overflow-hidden rounded-xl bg-cover" style={{ backgroundImage: `url("${matUrl}")` }} aria-hidden="true">
+      {cover && (
+        <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+          <div className="absolute inset-0 bg-cover opacity-60 transition-[transform,opacity] duration-500 ease-out group-hover:translate-x-[1.5%] group-hover:translate-y-[3%] group-hover:opacity-45" style={{ backgroundImage: `url("${shadowOf(form)}")` }} />
+          {/* A sticker tucked under the cover, lying on the mat */}
+          <div className={cn('absolute top-[27%] w-[15%]', right ? 'right-[14%]' : 'left-[12%]')} style={{ transform: right ? 'matrix(0.96,-0.26,0.5,0.8,0,0)' : 'matrix(0.96,0.24,-0.5,0.8,0,0)' }}>
+            <div className={cn('flex aspect-[5/4] items-center rounded-[4px] border-[1.5px] border-[#fcfbf7] bg-[#f8f5ec] transition-transform duration-500 ease-out', right ? 'justify-end pr-[12%] group-hover:translate-x-[24%]' : 'justify-start pl-[12%] group-hover:-translate-x-[24%]')} style={{ color: tag }}>
+              <Icon className="w-[42%]" strokeWidth={2.4} />
+            </div>
+          </div>
+          <div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:-translate-y-[3.5%] group-hover:-rotate-[1.5deg] group-hover:scale-[1.05]">
+            <img src={cover} alt="" draggable={false} className="absolute inset-0 h-full w-full" />
+            <div className="absolute inset-0" style={{ clipPath: faceOf(form) }}>
+              <div className="sp-promo-foil-sweep absolute -inset-y-8 left-0 w-[58%]" />
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Leaves swaying in the window light */}
+      <div className="pointer-events-none absolute inset-0 opacity-[0.36]">
+        <div className="sp-promo-sway-a absolute inset-0 bg-cover bg-center" style={{ backgroundImage: leaves.left }} />
+        <div className="sp-promo-sway-b absolute inset-0 bg-cover bg-center" style={{ backgroundImage: leaves.right }} />
+      </div>
+    </div>
+  );
+}
+
 export interface LeatherCardProps {
   spec: BookSpec;
   title: string;
@@ -137,7 +172,7 @@ export interface LeatherCardProps {
 
 /** A document card in the exact style of the dashboard's Student Passport card. */
 export function LeatherCard({ spec, title, subtitle, facts = [], status, onClick, index = 0, action = 'Open' }: LeatherCardProps) {
-  const scene = useMemo(() => <LeatherScene spec={spec} />, [spec.key]);
+  const scene = useMemo(() => (spec.kind === 'textbook' ? <PassportScene spec={spec} /> : <BookScene spec={spec} />), [spec.key]);
   // An exam can hold hundreds of papers; only the covers about to be seen are laid out and animated
   const bay = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
