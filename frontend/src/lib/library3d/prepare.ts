@@ -9,8 +9,6 @@ const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE
  * Returns what must stay alive as long as the scene does.
  */
 export async function prepareScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, isGone = () => false) {
-  // Reading back compiler logs waits for the compiler; the materials here are all three.js' own
-  gl.debug.checkShaderErrors = import.meta.env.DEV;
   const main = gl.compileAsync(scene, camera);
 
   const kept: THREE.Material[] = [];

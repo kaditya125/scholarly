@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import type { BookSpec } from '../../lib/library3d/bookSpec';
 import { cn } from '../../lib/utils';
-import type { EmblemName } from './dotEmblems';
+import type { EmblemName } from '../../lib/library3d/dotEmblems';
 import matUrl from '../../assets/books/mat.webp';
 import { faceOf, formOf, seedOf, shadowOf, useCover } from './coverPress';
 import { useLeaves, useMaterials } from './leatherMaterials';

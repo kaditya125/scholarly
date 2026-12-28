@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Search, Loader2, X, FolderOpen, Library, FileText, ScrollText, Layers, Inbox,
+  Search, Loader2, X, Inbox,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -184,10 +184,6 @@ export default function Documents() {
     };
   }, [q, books, myNotebooks, availablePapers]);
 
-  const totalChapters = useMemo(
-    () => books.reduce((acc, b) => acc + (b.chapterCount || 0), 0),
-    [books],
-  );
   const myFileCount = useMemo(
     () => myNotebooks.reduce((n: number, nb: any) => n + (nb.stats?.documentCount || 0), 0),
     [myNotebooks],
@@ -200,7 +196,7 @@ export default function Documents() {
         ...collections.map((c) => subjectVolume(c.subject, c.books.length, c.chapters)),
         ...myNotebooks.map((n: any) => personalJournal({ id: n.id, title: n.title, files: n.stats?.documentCount ?? 0 })),
         ...examGroups.map((g) => examArchive(g.examName, g.papers.length)),
-      ].slice(0, 8),
+      ].slice(0, 10),
     [collections, myNotebooks, examGroups],
   );
   const openNotebook = (id: string) => navigate(`/notebooks?id=${id}`);
@@ -208,10 +204,10 @@ export default function Documents() {
   const isLoading = booksLoading || notebooksLoading || papersLoading;
 
   const types = [
-    { id: 'all', label: 'All', icon: Layers, count: books.length + myNotebooks.length + availablePapers.length },
-    { id: 'curriculum', label: 'Curriculum', icon: Library, count: books.length },
-    { id: 'mine', label: 'My documents', icon: FileText, count: myFileCount },
-    { id: 'papers', label: 'Question papers', icon: ScrollText, count: availablePapers.length },
+    { id: 'all', label: 'All', count: books.length + myNotebooks.length + availablePapers.length },
+    { id: 'curriculum', label: 'Curriculum', count: books.length },
+    { id: 'mine', label: 'My documents', count: myFileCount },
+    { id: 'papers', label: 'Question papers', count: availablePapers.length },
   ];
 
   // ── Drill-downs keep their existing views ───────────────────────────────────────────────────
@@ -264,54 +260,43 @@ export default function Documents() {
   return (
     <div className="w-full min-h-full pb-14 bg-slate-50 dark:bg-[#131315] text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-7">
-        {/* ── Header: the title, tabs and search, with the companion reading beside them ──────── */}
-        <div className="mb-8 flex flex-col gap-x-8 lg:min-h-[316px] lg:flex-row lg:items-center">
-          <div className="min-w-0 flex-1">
-            <div className="mb-1.5 flex items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#8ba32b]/20 bg-[#8ba32b]/10 text-[#8ba32b] dark:border-[#c8e558]/20 dark:bg-[#c8e558]/10 dark:text-[#c8e558]">
-                <FolderOpen className="h-5 w-5" />
-              </div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-[28px]">Documents</h1>
-            </div>
-            <p className="max-w-xl text-[13px] text-slate-500 dark:text-slate-400">
-              Curriculum textbooks, your own uploads and previous-year papers — read, search and
-              start a tutor session from any of them.
+        {/* ── Header: what this is and a way to find things; the companion's desk stands on the tabs ── */}
+        <div className="flex flex-col gap-x-8 md:h-[336px] md:flex-row md:items-end">
+          <div className="min-w-0 pb-7 md:w-[45%] md:shrink-0 md:pb-16">
+            <h1 className="text-[34px] font-semibold leading-none tracking-[-0.035em] text-slate-900 dark:text-white sm:text-[46px]">Documents</h1>
+            <p className="mt-3.5 max-w-lg text-[15px] leading-relaxed text-slate-600 dark:text-slate-400">
+              Your textbooks, notes and past papers. Open one and start studying.
             </p>
-            <p className="mb-5 mt-2 text-[13px] text-slate-500 dark:text-slate-400">
-              <span className="font-semibold tabular-nums text-slate-900 dark:text-white">{totalChapters}</span> chapters
-              <span className="mx-2 opacity-50">·</span>
-              <span className="font-semibold tabular-nums text-slate-900 dark:text-white">{availablePapers.length}</span> papers
-            </p>
-            <div className="flex max-w-[38rem] flex-col gap-3">
-            <DocumentTypeRail types={types} active={type} onChange={(id) => setType(id as TypeId)} />
-
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+            <div className="relative mt-7 max-w-[30rem]">
+              <Search className="absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500 dark:text-slate-400" />
               <input
                 type="text"
-                placeholder="Search books, uploads and papers…"
+                aria-label="Search your documents"
+                placeholder="Physics, JEE Main 2024, my notes…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-11 pr-10 py-2.5 bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] rounded-2xl text-[13.5px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8ba32b]/20 dark:focus:ring-[#c8e558]/20 focus:border-[#8ba32b] dark:focus:border-[#c8e558] transition-all"
+                className="h-[52px] w-full rounded-xl border border-slate-300 bg-white pl-12 pr-11 text-[15px] text-slate-900 transition-colors placeholder:text-slate-500 hover:border-slate-400 focus:border-[#8ba32b] focus:outline-none focus:ring-4 focus:ring-[#8ba32b]/15 dark:border-white/15 dark:bg-[#1a1a1e] dark:text-white dark:placeholder:text-slate-400 dark:hover:border-white/25 dark:focus:border-[#c8e558] dark:focus:ring-[#c8e558]/15"
               />
               {search && (
                 <button
                   onClick={() => setSearch('')}
                   aria-label="Clear search"
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer rounded-lg p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="h-4 w-4" />
                 </button>
               )}
-            </div>
             </div>
           </div>
           {!isLoading && (
             <LibraryCompanion
               books={pile}
-              className="order-first -mt-3 mb-2 h-[210px] w-full sm:h-[260px] lg:order-none lg:-mr-6 lg:mb-0 lg:mt-0 lg:h-[316px] lg:w-[46%] lg:max-w-[560px]"
+              className="order-first mb-4 h-[230px] w-full sm:h-[290px] md:order-none md:mb-0 md:h-full md:min-w-0 md:flex-1"
             />
           )}
+        </div>
+        <div className="mb-8">
+          <DocumentTypeRail types={types} active={type} onChange={(id) => setType(id as TypeId)} />
         </div>
 
         {/* ── Content ───────────────────────────────────────────────────────────────────── */}
