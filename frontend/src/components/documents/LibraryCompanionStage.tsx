@@ -3,11 +3,10 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { COMPANION_MODELS, type CompanionId } from '../dashboard/StudentMascotStage';
 import type { BookSpec } from '../../lib/library3d/bookSpec';
 import { prepareScene } from '../../lib/library3d/prepare';
-import { softShadow } from '../../lib/library3d/surfaces';
+import { cuttingMat, softShadow } from '../../lib/library3d/surfaces';
 import { LibraryDirector } from '../../lib/library3d/libraryDirector';
 import type { StoryState } from '../../lib/library3d/libraryStory';
 
@@ -58,6 +57,24 @@ function looseHairFollowsHead(mesh: THREE.SkinnedMesh) {
   mesh.geometry = geometry;
 }
 
+/** Three soft lamps in a grey room, for reflections. Unlit planes, because a lit room took a second to compile. */
+function studio() {
+  const room = new THREE.Scene();
+  room.background = new THREE.Color(0.62, 0.62, 0.62);
+  const plane = new THREE.PlaneGeometry(1, 1);
+  const lamps: [number, number, number, number, number, number][] = [[-3, 4, 3, 4, 4, 5], [3, 2, 2, 3, 3, 2], [0, 5, -3, 5, 2, 4]];
+  const paints = lamps.map(([x, y, z, w, h, power]) => {
+    const paint = new THREE.MeshBasicMaterial({ color: new THREE.Color(power, power, power), side: THREE.DoubleSide });
+    const lamp = new THREE.Mesh(plane, paint);
+    lamp.position.set(x, y, z);
+    lamp.scale.set(w, h, 1);
+    lamp.lookAt(0, 0, 0);
+    room.add(lamp);
+    return paint;
+  });
+  return { room, dispose: () => { plane.dispose(); paints.forEach((p) => p.dispose()); } };
+}
+
 function Scene({ companion, isDark, books, settled, still, onPrepared, onState, onReady, moment }: Omit<LibraryCompanionStageProps, 'active'> & { onPrepared: () => void }) {
   const { gl, scene, camera, size } = useThree();
   const model = useGLTF(COMPANION_MODELS[companion]);
@@ -97,11 +114,11 @@ function Scene({ companion, isDark, books, settled, still, onPrepared, onState, 
 
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
-    const room = new RoomEnvironment();
-    const env = pmrem.fromScene(room, 0.05).texture;
+    const lamps = studio();
+    const env = pmrem.fromScene(lamps.room, 0.05).texture;
     scene.environment = env;
     scene.environmentIntensity = 0.34;
-    room.dispose();
+    lamps.dispose();
     pmrem.dispose();
     return () => { scene.environment = null; env.dispose(); };
   }, [gl, scene]);
@@ -114,30 +131,32 @@ function Scene({ companion, isDark, books, settled, still, onPrepared, onState, 
       m.scale.set(w, d, 1);
       return m;
     };
-    const pile = make(1.5, 1.1);
-    pile.position.set(-0.42, 0.002, 0.04);
-    const small = make(0.8, 0.62);
+    const pile = make(0.98, 0.86);
+    pile.position.set(-0.36, 0.002, 0.02);
+    const small = make(0.44, 0.52);
     small.position.set(0.99, 0.002, -0.58);
     const feet = make(0.42, 0.34);
     feet.position.y = 0.003;
     return { map, pile, small, feet };
   }, []);
+  const mat = useMemo(cuttingMat, []);
+  useEffect(() => mat.dispose, [mat]);
+
   useEffect(() => () => {
     shade.map.dispose();
     [shade.pile, shade.small, shade.feet].forEach((m) => { m.geometry.dispose(); m.material.dispose(); });
   }, [shade]);
 
-  // Frames the whole set: the pile on the left, the way in on the right
+  // Frames the whole mat: the pile on the left, the way in on the right
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const aspect = size.width / size.height;
-    const wide = aspect > 1.15;
-    const height = wide ? 2.2 : Math.max(2.2, 1.9 / aspect);
+    // High enough for the companion on the pile, wide enough for the whole mat
+    const height = Math.max(2.24, 3.25 / aspect);
     const dist = height / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
-    // Keep the pile the same distance from the left edge however wide the stage is
-    const x = wide ? (height * aspect) / 2 - 1.32 : -0.3;
-    cam.position.set(x, 0.84 + dist * 0.15, dist * 0.985);
-    cam.lookAt(x, 0.84, 0);
+    const x = 0.22;
+    cam.position.set(x, 0.8 + dist * 0.2, dist * 0.98);
+    cam.lookAt(x, 0.8, 0);
     cam.updateProjectionMatrix();
   }, [camera, size]);
 
@@ -174,7 +193,7 @@ function Scene({ companion, isDark, books, settled, still, onPrepared, onState, 
     shade.feet.position.z = at.z;
     const onFloor = 1 - THREE.MathUtils.smoothstep(0.75 - at.x, 0.35, 0.65);
     shade.feet.material.opacity = (isDark ? 0.6 : 0.3) * onFloor * director.presence;
-    shade.pile.material.opacity = shade.small.material.opacity = isDark ? 0.8 : 0.42;
+    shade.pile.material.opacity = shade.small.material.opacity = isDark ? 0.8 : 0.62;
     if (last.current !== director.state) {
       last.current = director.state;
       callbacks.current.onState?.(director.state);
@@ -216,6 +235,7 @@ function Scene({ companion, isDark, books, settled, still, onPrepared, onState, 
       />
       <directionalLight position={[2.6, 1.9, 1.4]} intensity={0.6} color="#dbe8ff" />
       <directionalLight position={[0.4, 2.3, -3]} intensity={0.7} color="#eaf2ff" />
+      <primitive object={mat.mesh} />
       <primitive object={shade.pile} />
       <primitive object={shade.small} />
       <primitive object={shade.feet} />
@@ -237,6 +257,8 @@ export default function LibraryCompanionStage({ active, ...scene }: LibraryCompa
       style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
       onCreated={({ gl }) => {
         gl.setClearColor(0x000000, 0);
+        // Before anything is compiled: reading back compiler logs waits for the graphics card
+        gl.debug.checkShaderErrors = import.meta.env.DEV;
         // Dropping the context waits for the graphics card and held the next page up for over a second.
         // It must happen, as a browser allows only 16 of them, but it can wait until that page is there.
         const drop = gl.forceContextLoss.bind(gl);

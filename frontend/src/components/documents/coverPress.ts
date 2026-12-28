@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { hash, type BookSpec } from '../../lib/library3d/bookSpec';
-import { DOT_EMBLEMS } from './dotEmblems';
+import { DOT_EMBLEMS } from '../../lib/library3d/dotEmblems';
 import journalUrl from '../../assets/books/journal.webp';
 import journalLight from '../../assets/books/journal-light.webp';
 import journalShadow from '../../assets/books/journal-shadow.webp';

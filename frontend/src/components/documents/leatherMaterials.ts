@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DOT_EMBLEMS, type EmblemName } from './dotEmblems';
+import { DOT_EMBLEMS, type EmblemName } from '../../lib/library3d/dotEmblems';
 import matTileUrl from '../../features/student-passport/assets/green-cutting-mat-tile.jpg';
 import leatherUrl from '../../features/student-passport/assets/cobalt-leather-cover.jpg';
 

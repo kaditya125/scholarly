@@ -35,9 +35,9 @@ class Quiet extends React.Component<{ children: React.ReactNode }, { failed: boo
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-const EDGES = 'linear-gradient(to right, transparent, #000 10px, #000 90%, transparent), linear-gradient(to top, transparent, #000 9%)';
+const EDGES = 'linear-gradient(to right, #000 93%, transparent)';
 const SOFT_EDGES: React.CSSProperties = {
-  maskImage: EDGES, maskComposite: 'intersect', WebkitMaskImage: EDGES, WebkitMaskComposite: 'source-in',
+  maskImage: EDGES, WebkitMaskImage: EDGES,
 };
 
 interface Props {

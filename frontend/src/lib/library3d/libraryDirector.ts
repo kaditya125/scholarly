@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BookSpec } from './bookSpec';
 import { buildBook, type BookModel } from './bookModel';
 import { CompanionRig, handTurn, vec, type HandGoal, type Side } from './companionRig';
+import { EDITIONS } from './coverArt';
 import { PAGE, ReadingBook } from './readingBook';
 import {
   beatAt, BODY, BOOK_AT, BOOK_OPEN, BOOK_TURN, CURL_L, CURL_R, FACE, GAZE, HAND_L, HAND_R, HIPS, HOLD_L, HOLD_R,
@@ -17,19 +18,19 @@ const HIP_HEIGHT = 0.66;
 const WALK = 'Walk_In_Right';
 
 /** Books of the pile: which way they lie, slightly askew as if put down by hand. */
-const PILE: { size: [number, number, number]; x: number; y: number; z: number; turn: number }[] = [
-  { size: [0.92, 1.36, 0.15], x: -0.42, y: 0.075, z: 0.0, turn: 0.015 },
-  { size: [0.84, 1.2, 0.12], x: -0.4, y: 0.21, z: 0.02, turn: -0.035 },
-  { size: [0.5, 0.64, 0.12], x: -0.32, y: 0.33, z: -0.15, turn: 0.05 },
-  { size: [0.48, 0.6, 0.1], x: -0.31, y: 0.44, z: -0.14, turn: -0.06 },
-  { size: [0.46, 0.57, 0.08], x: -0.32, y: 0.53, z: -0.13, turn: 0.035 },
+const PILE: { size: [number, number, number]; x: number; y: number; z: number; turn: number; look: keyof typeof EDITIONS }[] = [
+  { size: [0.92, 1.36, 0.15], x: -0.42, y: 0.075, z: 0.0, turn: 0.015, look: 'cobalt' },
+  { size: [0.84, 1.2, 0.12], x: -0.4, y: 0.21, z: 0.02, turn: -0.035, look: 'bone' },
+  { size: [0.5, 0.64, 0.12], x: -0.32, y: 0.33, z: -0.15, turn: 0.05, look: 'burgundy' },
+  { size: [0.48, 0.6, 0.1], x: -0.31, y: 0.44, z: -0.14, turn: -0.06, look: 'forest' },
+  { size: [0.46, 0.57, 0.08], x: -0.32, y: 0.53, z: -0.13, turn: 0.035, look: 'ink' },
   // The little stack beside the seat
-  { size: [0.4, 0.3, 0.13], x: -0.83, y: 0.335, z: 0.02, turn: 0.09 },
-  { size: [0.36, 0.29, 0.12], x: -0.82, y: 0.46, z: 0.03, turn: -0.12 },
-  { size: [0.33, 0.27, 0.1], x: -0.82, y: 0.57, z: 0.03, turn: 0.07 },
+  { size: [0.4, 0.3, 0.13], x: -0.83, y: 0.335, z: 0.02, turn: 0.09, look: 'clay' },
+  { size: [0.36, 0.29, 0.12], x: -0.82, y: 0.46, z: 0.03, turn: -0.12, look: 'lime' },
+  { size: [0.33, 0.27, 0.1], x: -0.82, y: 0.57, z: 0.03, turn: 0.07, look: 'sky' },
   // On the floor at the back, by the way in
-  { size: [0.5, 0.68, 0.12], x: 0.98, y: 0.06, z: -0.62, turn: -0.12 },
-  { size: [0.42, 0.58, 0.09], x: 1.0, y: 0.165, z: -0.6, turn: 0.1 },
+  { size: [0.5, 0.68, 0.12], x: 0.98, y: 0.06, z: -0.62, turn: -0.12, look: 'burgundy' },
+  { size: [0.42, 0.58, 0.09], x: 1.0, y: 0.165, z: -0.6, turn: 0.1, look: 'lime' },
 ];
 export const PILE_BOOKS = PILE.length;
 
@@ -95,7 +96,7 @@ export class LibraryDirector {
     this.hipsShift = vec(start.x + STAND.x - x, start.y - y, start.z + STAND.z - z);
 
     this.books = PILE.map((p, i) => {
-      const model = buildBook({ ...specs[i % specs.length], coverUrl: null, size: p.size });
+      const model = buildBook({ ...specs[i % specs.length], size: p.size }, EDITIONS[p.look]);
       model.group.rotation.set(-Math.PI / 2, Math.PI / 2 + p.turn, 0, 'YXZ');
       model.group.position.set(p.x, p.y, p.z);
       // The companion needs a brighter light than cloth does
@@ -103,7 +104,7 @@ export class LibraryDirector {
       this.set.add(model.group);
       return model;
     });
-    this.reading = new ReadingBook(readerSpec);
+    this.reading = new ReadingBook(readerSpec, EDITIONS.clay);
     this.set.add(this.reading.group);
   }
 

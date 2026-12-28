@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BookSpec } from './bookSpec';
-import { disposeSurface, plainCloth, printFront } from './coverArt';
+import { coverGrain, disposeSurface, printFront, type Edition } from './coverArt';
 import { canvas } from './surfaces';
 
 /** The book in the companion's hands. Its spine is the origin, pages face +Z and "up the page" is +Y. */
@@ -41,14 +41,14 @@ export class ReadingBook {
   private trash: { dispose(): void }[] = [];
   open = 0;
 
-  constructor(spec: BookSpec) {
-    const cloth = plainCloth(spec);
-    const print = printFront({ ...spec, size: [PAGE.w + 0.01, PAGE.h + 0.014, 0.03] });
-    const make = (s: typeof cloth) => new THREE.MeshStandardMaterial({ map: s.map, roughnessMap: s.orm, metalnessMap: s.orm, roughness: 1, metalness: 1, bumpMap: s.bump, bumpScale: 0.8 });
-    const [clothMat, frontMat] = [make(cloth), make(print)];
+  constructor(spec: BookSpec, ed: Edition) {
+    const print = printFront({ ...spec, size: [PAGE.w + 0.01, PAGE.h + 0.014, 0.03] }, ed);
+    const matte = { roughness: 0.58, bumpMap: coverGrain(), bumpScale: 0.4 };
+    const clothMat = new THREE.MeshStandardMaterial({ ...matte, color: ed.cover });
+    const frontMat = new THREE.MeshStandardMaterial({ ...matte, map: print.map });
     const edge = new THREE.MeshStandardMaterial({ color: '#e9dfc9', roughness: 0.95 });
     const [leftMap, rightMap] = [printedPage('left'), printedPage('right')];
-    this.trash.push({ dispose: () => { disposeSurface(cloth); disposeSurface(print); } }, clothMat, frontMat, edge, leftMap, rightMap);
+    this.trash.push({ dispose: () => disposeSurface(print) }, clothMat, frontMat, edge, leftMap, rightMap);
     const add = (g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], to: THREE.Object3D) => {
       const mesh = new THREE.Mesh(g, m);
       mesh.castShadow = mesh.receiveShadow = true;
