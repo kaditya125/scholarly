@@ -73,7 +73,7 @@ export interface StudentMascotHandle {
   playWalkAway: (onGone?: () => void, onLeaving?: () => void, opts?: { hurry?: boolean }) => void;
   /**
    * Walks across the page, step by step, as far as it takes. 'out' turns right and walks `distance`
-   * pixels away; 'back' turns round from wherever it is and walks home. Can be reversed mid-walk.
+   * pixels away, fading out on the way; 'back' turns round from wherever it is and walks home. Can be reversed mid-walk.
    * False when it cannot walk (still loading, or the still picture).
    */
   cross: (way: 'out' | 'back', opts: CrossOptions) => boolean;
@@ -93,6 +93,11 @@ export interface StudentMascotHandle {
 export const preloadCompanion = (id: CompanionId) => useGLTF.preload(COMPANION_MODELS[id]);
 
 const RESTING: MascotActionName[] = ['Idle_Breathing', 'Look_Around', 'Blink', 'Smile'];
+/** Share of the way after which it starts to dissolve; it is gone at the end. */
+const CROSS_FADE_FROM = 0.4;
+/** Speed of the stroll into the corner: unhurried, next to someone who is reading. */
+const CORNER_PACE = 0.68;
+
 /** The body travels in these: cutting in would drag the planted feet across the floor. */
 const TRAVELLING: MascotActionName[] = ['Walk_In', 'Walk_In_Right', 'Walk_Away', 'Fall_And_Rise', 'Stumble'];
 /** Seconds into the walk clips; the first step of Walk_Away is at 1.4 s. */
@@ -190,7 +195,7 @@ function StudentRigActor({
   const vanishRef = useRef<number | null>(null);
   const waveOnArrivalRef = useRef(true);
   /** Walking across the page. `carried` is the part of the way that repeated step cycles have covered. */
-  const crossRef = useRef<(CrossOptions & { clip: 'Walk_Away' | 'Walk_In_Right'; carried: number; turning: number }) | null>(null);
+  const crossRef = useRef<(CrossOptions & { clip: 'Walk_Away' | 'Walk_In_Right'; carried: number; turning: number; at: number }) | null>(null);
   const seamRef = useRef<{ left: number; from: Map<THREE.Object3D, THREE.Quaternion>; turn: Map<THREE.Object3D, THREE.Quaternion> | null } | null>(null);
   const heldRef = useRef(held);
   heldRef.current = held;
@@ -592,7 +597,7 @@ function StudentRigActor({
         // Mid-trip, falling or still arriving: finish that first
         if (way === 'back') return false;
         if (before) return false;
-        crossRef.current = { ...opts, clip, carried: 0, turning: 0 };
+        crossRef.current = { ...opts, clip, carried: 0, turning: 0, at: 0 };
         leaveNextRef.current = true;
         return true;
       }
@@ -617,7 +622,7 @@ function StudentRigActor({
         const falls = way === 'back';
         while (time < track.duration && (falls ? rootX(track, time) > at - carried : rootX(track, time) < at - carried)) time += 1 / 120;
       }
-      crossRef.current = { ...opts, clip, carried, turning: at >= 0.04 ? 1 : 0 };
+      crossRef.current = { ...opts, clip, carried, turning: at >= 0.04 ? 1 : 0, at: before?.at ?? 0 };
       leaveNextRef.current = false;
       seamRef.current = null;
       playClip(clip, false, 0.32);
@@ -641,6 +646,7 @@ function StudentRigActor({
       spinRef.current = { yaw: 0, velocity: 0, dragging: false };
       gl.domElement.style.opacity = '0';
       playClip(clip, false, 0.1);
+      if (clip === 'Walk_In_Right') actionsRef.current[clip]!.timeScale = CORNER_PACE;
     },
     lookAt: (point) => {
       lookPointRef.current = point;
@@ -711,7 +717,8 @@ function StudentRigActor({
       bones.root.position.x = x; // not blended with the clip before, so the feet stay where they were put
       const perUnit = (gl.domElement.clientHeight / (2 * HALF_VIEW)) * (groupRef.current?.scale.x ?? 1);
       cross.carry(cross.carried * perUnit);
-      if (cross.clip === 'Walk_Away' && (x + cross.carried) * perUnit >= cross.distance) {
+      cross.at = (x + cross.carried) * perUnit;
+      if (cross.clip === 'Walk_Away' && cross.at >= cross.distance) {
         gl.domElement.style.opacity = '0';
         cross.onDone();
         return;
@@ -794,7 +801,11 @@ function StudentRigActor({
     // Fade with the walk itself, so opacity and steps can never drift apart
     const walkName = walk?.clip ?? cur;
     let opacity = heldRef.current ? 0 : 1;
-    if (!crossRef.current && (walkName === 'Walk_In' || walkName === 'Walk_In_Right' || walkName === 'Walk_Away')) {
+    if (crossRef.current) {
+      // Tied to the ground covered, so turning back brings it into view again just as gradually
+      const { at, distance } = crossRef.current;
+      opacity *= 1 - THREE.MathUtils.smoothstep(at, distance * CROSS_FADE_FROM, distance);
+    } else if ((walkName === 'Walk_In' || walkName === 'Walk_In_Right' || walkName === 'Walk_Away')) {
       const time = walk && walk.holdUntil === Infinity ? walk.time : actionsRef.current[walkName]?.time ?? 0;
       if (walkName === 'Walk_In_Right') opacity *= THREE.MathUtils.smoothstep(time, 0.1, 0.5); // still off screen
       else if (walkName === 'Walk_In') opacity *= THREE.MathUtils.smoothstep(time, FADE_IN[0], FADE_IN[1]);

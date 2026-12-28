@@ -3,27 +3,29 @@ import type { StudentMascotHandle } from '../components/dashboard/StudentMascotS
 
 /** Longer than any walk; covers a render loop that stalls (hidden tab, lost WebGL context). */
 const LEAVE_LIMIT_MS = 4000;
-const CROSS_LIMIT_MS = 16000;
+const CROSS_LIMIT_MS = 12000;
 /** Gap kept under the top bar while it walks across the screen. */
 const TOP_GAP = 8;
 /** It sets off once its head reaches the top bar, and comes home only when clearly below it again. */
 const GO_BELOW = -4;
 const HOME_ABOVE = 28;
-/** Walking speed at pace 1, as a share of its own height per second. */
-const STROLL = 0.467;
-const CROSS_SEC = 5.5;
+/** A calm walk; a little quicker for someone who scrolls on. */
+const PACE = 1.15;
+const MAX_PACE = 1.6;
 
 /** header: at home. crossing: walking across the page, out or back. corner: with the student further down. */
 export type CompanionPlace = 'header' | 'crossing' | 'corner';
 
 /**
- * Keeps the companion with the student. As its place in the header scrolls away it turns and walks off
- * the right edge of the screen, then strolls into the bottom right corner. When the header is back it
+ * Keeps the companion with the student. As its place in the header scrolls away it turns, walks
+ * towards the student's name and fades out as it gets there, then strolls slowly into the bottom right
+ * corner. When the header is back it
  * turns round if it is still on its way, or leaves the corner and comes in at the header again.
  */
 export function useDockedCompanion(
   slotRef: RefObject<HTMLElement | null>,
   boxRef: RefObject<HTMLElement | null>,
+  nameRef: RefObject<HTMLElement | null>,
   mascotRef: RefObject<StudentMascotHandle | null>,
 ) {
   const [place, setPlace] = useState<CompanionPlace>('header');
@@ -73,12 +75,12 @@ export function useDockedCompanion(
       const r = rects();
       const mascot = mascotRef.current;
       if (!r || !mascot) return false;
-      // Far enough for the whole body to be past the right edge of the page
-      const distance = document.documentElement.clientWidth - r.slot.left - r.slot.width / 2 + r.slot.height * 0.3;
-      const pace = Math.min(2.1, Math.max(1.35, distance / (r.slot.height * STROLL * CROSS_SEC)));
+      const name = nameRef.current?.getBoundingClientRect();
+      const from = r.slot.left + r.slot.width / 2;
+      const distance = Math.max(r.slot.height * 0.6, name ? name.left + name.width / 2 - from : 0);
       const started = mascot.cross(way, {
         distance,
-        pace: () => Math.min(2.2, pace + now.scrolled / 1500), // keeps up with someone who scrolls on
+        pace: () => Math.min(MAX_PACE, PACE + now.scrolled / 2000),
         carry: (px) => {
           if (boxRef.current) boxRef.current.style.transform = px ? `translate3d(${px.toFixed(2)}px,0,0)` : '';
         },
@@ -159,7 +161,7 @@ export function useDockedCompanion(
       cancelAnimationFrame(now.raf);
       window.clearTimeout(now.timer);
     };
-  }, [slotRef, boxRef, mascotRef]);
+  }, [slotRef, boxRef, nameRef, mascotRef]);
 
   // Before the browser paints, so it is never seen standing in the new place first
   useLayoutEffect(() => {
