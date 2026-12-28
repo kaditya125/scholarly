@@ -46,12 +46,8 @@ export type MascotActionName =
 export type EntranceClip = 'Walk_In' | 'Walk_In_Right';
 
 export interface CrossOptions {
-  /** Pixels to walk before it counts as gone ('out' only). */
-  distance: number;
   /** How far the canvas has to be carried along, in pixels; the walk itself covers the rest. */
   carry: (px: number) => void;
-  /** Steps faster or slower while walking; 1 is a stroll. */
-  pace: () => number;
   onDone: () => void;
 }
 
@@ -72,8 +68,8 @@ export interface StudentMascotHandle {
    */
   playWalkAway: (onGone?: () => void, onLeaving?: () => void, opts?: { hurry?: boolean }) => void;
   /**
-   * Walks across the page, step by step, as far as it takes. 'out' turns right and walks `distance`
-   * pixels away, fading out on the way; 'back' turns round from wherever it is and walks home. Can be reversed mid-walk.
+   * Leaves on foot: 'out' turns right, walks a few steps and fades out, as when Boy and Girl change
+   * places; 'back' turns round from wherever it is and walks home. Can be reversed mid-walk.
    * False when it cannot walk (still loading, or the still picture).
    */
   cross: (way: 'out' | 'back', opts: CrossOptions) => boolean;
@@ -93,11 +89,6 @@ export interface StudentMascotHandle {
 export const preloadCompanion = (id: CompanionId) => useGLTF.preload(COMPANION_MODELS[id]);
 
 const RESTING: MascotActionName[] = ['Idle_Breathing', 'Look_Around', 'Blink', 'Smile'];
-/** Share of the way after which it starts to dissolve; it is gone at the end. */
-const CROSS_FADE_FROM = 0.4;
-/** Speed of the stroll into the corner: unhurried, next to someone who is reading. */
-const CORNER_PACE = 0.68;
-
 /** The body travels in these: cutting in would drag the planted feet across the floor. */
 const TRAVELLING: MascotActionName[] = ['Walk_In', 'Walk_In_Right', 'Walk_Away', 'Fall_And_Rise', 'Stumble'];
 /** Seconds into the walk clips; the first step of Walk_Away is at 1.4 s. */
@@ -646,7 +637,6 @@ function StudentRigActor({
       spinRef.current = { yaw: 0, velocity: 0, dragging: false };
       gl.domElement.style.opacity = '0';
       playClip(clip, false, 0.1);
-      if (clip === 'Walk_In_Right') actionsRef.current[clip]!.timeScale = CORNER_PACE;
     },
     lookAt: (point) => {
       lookPointRef.current = point;
@@ -695,7 +685,7 @@ function StudentRigActor({
     if (cross && crossAction) {
       // Turning round takes the speed out of a walk first
       cross.turning = Math.max(0, cross.turning - dt / 0.6);
-      crossAction.timeScale = cross.pace() * (1 - 0.85 * THREE.MathUtils.smoothstep(cross.turning, 0, 0.8));
+      crossAction.timeScale = 1 - 0.85 * THREE.MathUtils.smoothstep(cross.turning, 0, 0.8);
     }
     mixerRef.current.update(dt);
     if (cross && crossAction && crossRef.current === cross && bones.root) {
@@ -717,8 +707,8 @@ function StudentRigActor({
       bones.root.position.x = x; // not blended with the clip before, so the feet stay where they were put
       const perUnit = (gl.domElement.clientHeight / (2 * HALF_VIEW)) * (groupRef.current?.scale.x ?? 1);
       cross.carry(cross.carried * perUnit);
-      cross.at = (x + cross.carried) * perUnit;
-      if (cross.clip === 'Walk_Away' && cross.at >= cross.distance) {
+      cross.at = x + cross.carried;
+      if (cross.clip === 'Walk_Away' && cross.at >= rootX(track, FADE_OUT[1])) {
         gl.domElement.style.opacity = '0';
         cross.onDone();
         return;
@@ -803,8 +793,8 @@ function StudentRigActor({
     let opacity = heldRef.current ? 0 : 1;
     if (crossRef.current) {
       // Tied to the ground covered, so turning back brings it into view again just as gradually
-      const { at, distance } = crossRef.current;
-      opacity *= 1 - THREE.MathUtils.smoothstep(at, distance * CROSS_FADE_FROM, distance);
+      const away = actionsRef.current.Walk_Away!.getClip();
+      opacity *= 1 - THREE.MathUtils.smoothstep(crossRef.current.at, rootX(away, FADE_OUT[0]), rootX(away, FADE_OUT[1]));
     } else if ((walkName === 'Walk_In' || walkName === 'Walk_In_Right' || walkName === 'Walk_Away')) {
       const time = walk && walk.holdUntil === Infinity ? walk.time : actionsRef.current[walkName]?.time ?? 0;
       if (walkName === 'Walk_In_Right') opacity *= THREE.MathUtils.smoothstep(time, 0.1, 0.5); // still off screen

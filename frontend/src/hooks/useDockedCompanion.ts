@@ -9,29 +9,25 @@ const TOP_GAP = 8;
 /** It sets off once its head reaches the top bar, and comes home only when clearly below it again. */
 const GO_BELOW = -4;
 const HOME_ABOVE = 28;
-/** A calm walk; a little quicker for someone who scrolls on. */
-const PACE = 1.15;
-const MAX_PACE = 1.6;
 
 /** header: at home. crossing: walking across the page, out or back. corner: with the student further down. */
 export type CompanionPlace = 'header' | 'crossing' | 'corner';
 
 /**
- * Keeps the companion with the student. As its place in the header scrolls away it turns, walks
- * towards the student's name and fades out as it gets there, then strolls slowly into the bottom right
+ * Keeps the companion with the student. As its place in the header scrolls away it turns, walks a
+ * few steps and fades out, just as when Boy and Girl change places, then strolls into the bottom right
  * corner. When the header is back it
  * turns round if it is still on its way, or leaves the corner and comes in at the header again.
  */
 export function useDockedCompanion(
   slotRef: RefObject<HTMLElement | null>,
   boxRef: RefObject<HTMLElement | null>,
-  nameRef: RefObject<HTMLElement | null>,
   mascotRef: RefObject<StudentMascotHandle | null>,
 ) {
   const [place, setPlace] = useState<CompanionPlace>('header');
   /** Counts arrivals, so walking off and turning back within the corner is an arrival too. */
   const [arrivals, setArrivals] = useState(0);
-  const s = useRef({ place: 'header' as CompanionPlace, wanted: 'header' as 'header' | 'corner', dismissed: false, way: 'out' as 'out' | 'back', leaving: false, scrolled: 0, timer: 0, raf: 0 });
+  const s = useRef({ place: 'header' as CompanionPlace, wanted: 'header' as 'header' | 'corner', dismissed: false, way: 'out' as 'out' | 'back', leaving: false, timer: 0, raf: 0 });
 
   const updateRef = useRef<() => void>(() => {});
 
@@ -75,12 +71,7 @@ export function useDockedCompanion(
       const r = rects();
       const mascot = mascotRef.current;
       if (!r || !mascot) return false;
-      const name = nameRef.current?.getBoundingClientRect();
-      const from = r.slot.left + r.slot.width / 2;
-      const distance = Math.max(r.slot.height * 0.6, name ? name.left + name.width / 2 - from : 0);
       const started = mascot.cross(way, {
-        distance,
-        pace: () => Math.min(MAX_PACE, PACE + now.scrolled / 2000),
         carry: (px) => {
           if (boxRef.current) boxRef.current.style.transform = px ? `translate3d(${px.toFixed(2)}px,0,0)` : '';
         },
@@ -122,7 +113,6 @@ export function useDockedCompanion(
         const r = rects();
         // Jumped far down the page: nothing of it was left to see
         const seen = r && r.slot.bottom - r.line > r.slot.height * 0.45;
-        now.scrolled = 0;
         if (!seen || !cross('out')) arrive('corner');
         return;
       }
@@ -144,7 +134,6 @@ export function useDockedCompanion(
       const above = r.slot.top - r.line;
       if (above < GO_BELOW) now.wanted = 'corner';
       else if (above > HOME_ABOVE) now.wanted = 'header';
-      now.scrolled = Math.max(0, -above);
       update();
     };
     const onScroll = () => {
@@ -161,7 +150,7 @@ export function useDockedCompanion(
       cancelAnimationFrame(now.raf);
       window.clearTimeout(now.timer);
     };
-  }, [slotRef, boxRef, nameRef, mascotRef]);
+  }, [slotRef, boxRef, mascotRef]);
 
   // Before the browser paints, so it is never seen standing in the new place first
   useLayoutEffect(() => {
