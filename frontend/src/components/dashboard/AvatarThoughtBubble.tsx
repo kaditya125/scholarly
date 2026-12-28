@@ -21,38 +21,38 @@ interface AvatarThoughtBubbleProps {
   className?: string;
 }
 
-/**
- * A volumetric cloud: ray-marched ahead of time, with light scattering through its density, and saved
- * as three moments of the same slowly changing cloud. Cross-fading them makes it billow without any
- * work for the graphics card while the page scrolls.
- */
-function VolumetricCloud({ isDarkMode, tint }: { isDarkMode: boolean; tint?: string }) {
-  const image = `url(/images/dashboard/thought-cloud-${isDarkMode ? "night" : "day"}.webp)`;
-  return (
-    <span aria-hidden className="absolute -z-10 -inset-x-[13%] -top-[17%] -bottom-[17%] pointer-events-none">
-      <span
-        className="absolute inset-x-[7%] top-[24%] bottom-[-5%] rounded-[50%] blur-md"
-        style={{ background: tint ?? (isDarkMode ? "rgba(0,0,0,0.5)" : "rgba(100,125,165,0.24)"), opacity: tint ? 0.55 : 1 }}
-      />
-      <span className="thought-cloud absolute inset-0">
-        {["0%", "50%", "100%"].map((y) => (
-          <span key={y} className="absolute inset-0 bg-no-repeat" style={{ backgroundImage: image, backgroundSize: "100% 300%", backgroundPosition: `0 ${y}` }} />
-        ))}
-      </span>
-    </span>
-  );
-}
+/** Drawn slightly off square, like a quick pen line. Stretched to the words; the stroke keeps its width. */
+const OUTLINE = "M20 6C70 1 190 0 250 5c15 2 19 14 19 40s-3 38-18 41c-60 5-170 5-230 1C6 84 4 71 5 45S6 8 20 6Z";
+/** A second, lighter pass of the pen along the top and the right side. */
+const SECOND_PASS = "M25 9.5C90 3 180 4 246 8.5c13 2 18 12 17.5 35";
 
-/** A wisp of the same cloud; two of them lead down beside the companion's head. */
-function CloudPuff({ isDarkMode, className, style }: { isDarkMode: boolean; className: string; style?: React.CSSProperties }) {
+/** The hand-drawn speech bubble behind the words, with a tail down to the companion's head. */
+function SketchBubble({ isDarkMode, side, tint }: { isDarkMode: boolean; side: "left" | "right"; tint?: string }) {
+  const ink = isDarkMode ? "#e2e8f0" : "#1e293b";
+  const paper = isDarkMode ? "#1c1c1f" : "#ffffff";
   return (
-    <img
+    <span
       aria-hidden
-      alt=""
-      src={`/images/dashboard/thought-puff-${isDarkMode ? "night" : "day"}.webp`}
-      className={`absolute pointer-events-none max-w-none ${isDarkMode ? "" : "drop-shadow-[0_2px_3px_rgba(90,115,155,0.35)]"} ${className}`}
-      style={style}
-    />
+      className={`absolute inset-0 -z-10 pointer-events-none ${
+        isDarkMode ? "drop-shadow-[0_8px_12px_rgba(0,0,0,0.45)]" : "drop-shadow-[0_8px_12px_rgba(30,41,80,0.13)]"
+      }`}
+    >
+      <svg viewBox="0 0 274 92" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible">
+        {/* Colour printed a little out of line, as in an old comic; it carries the mood */}
+        {tint && <path d={OUTLINE} fill={tint} transform="translate(4 4)" />}
+        <path d={OUTLINE} fill={paper} stroke={ink} strokeWidth={2.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path d={SECOND_PASS} fill="none" stroke={ink} strokeWidth={0.9} strokeLinecap="round" opacity={0.5} vectorEffect="non-scaling-stroke" />
+      </svg>
+      {/* Overlaps the outline, so the bubble opens into its tail */}
+      <svg
+        viewBox="0 0 42 30"
+        className="absolute -bottom-[20px] w-[42px] h-[30px] overflow-visible"
+        style={{ [side]: 30, transform: side === "right" ? "scaleX(-1)" : undefined }}
+      >
+        <path d="M10 1 34 1 34 6.5 10 6.5Z" fill={paper} />
+        <path d="M10 5.5C10 13 7 21 2 27 14 23.5 27 15 34 5.5" fill={paper} stroke={ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
   );
 }
 
@@ -64,8 +64,8 @@ const TONE: Record<SpeechTone, { light: string; dark: string; accent: string }> 
   alert: { light: "#cfe3c4", dark: "#3b4a2b", accent: "text-[#4f8a3a] dark:text-[#c8e558]" },
 };
 
-/** What the companion says: a cloud that pops in, sized to its words, with an optional button. */
-function SpeechCloud({ speech, isDarkMode, align, onAction }: {
+/** What the companion says: a bubble that pops in, sized to its words, with an optional button. */
+function SpeechBubble({ speech, isDarkMode, align, onAction }: {
   speech: CompanionSpeech;
   isDarkMode: boolean;
   align: "left" | "right";
@@ -82,14 +82,14 @@ function SpeechCloud({ speech, isDarkMode, align, onAction }: {
       animate={angry && !reduceMotion ? { opacity: 1, y: 0, scale: 1, x: [0, -4, 4, -3, 3, 0] } : { opacity: 1, y: 0, scale: 1 }}
       transition={{ type: "spring", stiffness: 420, damping: 24, x: { type: "tween", duration: 0.4 } }}
       style={{ transformOrigin: `${side} bottom` }}
-      className={`pointer-events-auto relative isolate flex flex-col justify-center w-max min-w-[190px] max-w-[250px] sm:max-w-[292px] min-h-[84px] px-8 pt-5 pb-4 text-left ${
+      className={`pointer-events-auto relative isolate flex flex-col justify-center w-max min-w-[150px] max-w-[250px] sm:max-w-[292px] min-h-[64px] px-6 pt-3.5 pb-4 font-hand text-left ${
         isDarkMode ? "text-slate-100" : "text-slate-800"
       }`}
     >
-      <VolumetricCloud isDarkMode={isDarkMode} tint={isDarkMode ? tone.dark : tone.light} />
-      <p className="text-[13px] leading-[1.4] font-medium text-balance">{speech.text}</p>
+      <SketchBubble isDarkMode={isDarkMode} side={side} tint={isDarkMode ? tone.dark : tone.light} />
+      <p className="text-[17px] leading-[1.25] text-balance">{speech.text}</p>
       {speech.note && (
-        <p className={`mt-1 flex items-center gap-1 text-[11.5px] font-semibold ${tone.accent}`}>
+        <p className={`mt-1 flex items-center gap-1 text-[15px] leading-tight ${tone.accent}`}>
           <Gift className="w-3 h-3 shrink-0" aria-hidden /> {speech.note}
         </p>
       )}
@@ -97,14 +97,11 @@ function SpeechCloud({ speech, isDarkMode, align, onAction }: {
         <button
           type="button"
           onClick={onAction}
-          className="mt-1.5 self-start inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-[12px] font-semibold cursor-pointer transition-colors bg-slate-900 text-white hover:bg-slate-700 dark:bg-[#c8e558] dark:text-slate-900 dark:hover:bg-[#d5ee70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6ca855]"
+          className="mt-1.5 self-start inline-flex items-center gap-1.5 h-7 px-3 rounded-full font-sans text-[12px] font-semibold cursor-pointer transition-colors bg-slate-900 text-white hover:bg-slate-700 dark:bg-[#c8e558] dark:text-slate-900 dark:hover:bg-[#d5ee70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6ca855]"
         >
           <Bell className="w-3 h-3" aria-hidden /> {speech.action.label}
         </button>
       )}
-      {/* Cloud tail: two shrinking puffs down to the companion's head */}
-      <CloudPuff isDarkMode={isDarkMode} className="-bottom-[14px] w-[17px]" style={{ [side]: align === "right" ? 26 : 68 }} />
-      <CloudPuff isDarkMode={isDarkMode} className="-bottom-[23px] w-[10px]" style={{ [side]: align === "right" ? 18 : 59 }} />
     </motion.div>
   );
 }
@@ -113,7 +110,7 @@ const THINK_MS = 1400;
 const SHOW_MS = 6500;
 
 /**
- * Thought bubble above the dashboard avatar: a short "thinking" beat (three dots), then one of the
+ * Hand-drawn bubble above the dashboard avatar: a short "thinking" beat (three dots), then one of the
  * exam's common doubts, then the next. Clicking sends the visible doubt to the AI tutor. It pauses
  * while hovered or focused so it never changes under the pointer.
  */
@@ -155,7 +152,7 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
     return (
       <div className={`pointer-events-none ${className}`}>
         {/* No exit animation: waiting for one leaves an old line on screen when lines change quickly */}
-        <SpeechCloud key={speech.id} speech={speech} isDarkMode={isDarkMode} align={align} onAction={onSpeechAction} />
+        <SpeechBubble key={speech.id} speech={speech} isDarkMode={isDarkMode} align={align} onAction={onSpeechAction} />
       </div>
     );
   }
@@ -181,11 +178,11 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
         initial={reduceMotion ? false : { opacity: 0, y: 6, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
-        className={`group pointer-events-auto relative isolate flex items-center w-[224px] sm:w-[252px] h-[88px] sm:h-[92px] text-left pl-7 pr-6 pt-2 pb-1.5 cursor-pointer rounded-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6ca855]/60 dark:focus-visible:ring-[#c8e558]/60 ${
+        className={`group pointer-events-auto relative isolate flex items-center w-[224px] sm:w-[252px] h-[88px] sm:h-[92px] text-left px-6 pt-0.5 pb-1.5 font-hand cursor-pointer rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6ca855]/60 dark:focus-visible:ring-[#c8e558]/60 ${
           isDarkMode ? "text-slate-200" : "text-slate-700"
         }`}
       >
-        <VolumetricCloud isDarkMode={isDarkMode} />
+        <SketchBubble isDarkMode={isDarkMode} side="left" />
 
         <AnimatePresence mode="wait" initial={false}>
           {thinking ? (
@@ -201,7 +198,7 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
               {[0, 1, 2].map((d) => (
                 <motion.span
                   key={d}
-                  className={`w-1.5 h-1.5 rounded-full ${isDarkMode ? "bg-slate-400" : "bg-slate-400"}`}
+                  className={`w-1.5 h-1.5 rounded-full ${isDarkMode ? "bg-slate-300" : "bg-slate-700"}`}
                   animate={{ opacity: [0.3, 1, 0.3], y: [0, -2, 0] }}
                   transition={{ duration: 0.9, repeat: Infinity, delay: d * 0.15, ease: "easeInOut" }}
                 />
@@ -211,24 +208,21 @@ export const AvatarThoughtBubble: React.FC<AvatarThoughtBubbleProps> = ({
             <motion.span
               key={question}
               className="block"
-              initial={reduceMotion ? false : { opacity: 0, y: 3 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -3 }}
-              transition={{ duration: 0.2 }}
+              // Appears from left to right, as if it were being written
+              initial={reduceMotion ? false : { clipPath: "inset(-10% 100% -20% 0%)" }}
+              animate={{ clipPath: "inset(-10% -5% -20% 0%)" }}
+              exit={{ opacity: 0, transition: { duration: 0.2 } }}
+              transition={{ duration: 0.65, ease: "easeOut" }}
             >
-              <span className="block text-[12px] sm:text-[12.5px] leading-[1.35] font-medium line-clamp-2">
+              <span className="text-[16.5px] sm:text-[17.5px] leading-[1.18] line-clamp-2">
                 {question}
               </span>
-              <span className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-[#467a33] dark:text-[#c8e558]">
+              <span className="mt-0.5 inline-flex items-center gap-0.5 text-[15.5px] leading-[1.2] text-[#467a33] dark:text-[#c8e558] underline decoration-wavy decoration-1 underline-offset-[3px]">
                 Ask Sadhya <ArrowUpRight className="w-3 h-3" />
               </span>
             </motion.span>
           )}
         </AnimatePresence>
-
-        {/* Thought-cloud tail: two shrinking puffs trailing down toward the avatar's head. */}
-        <CloudPuff isDarkMode={isDarkMode} className="-bottom-[14px] left-[68px] w-[17px]" />
-        <CloudPuff isDarkMode={isDarkMode} className="-bottom-[23px] left-[59px] w-[10px]" />
       </motion.button>
     </div>
   );
