@@ -306,3 +306,14 @@ html, body {
 .app-shell .text-\[16px\]:not(.chat-type *)    { font-size: 17px; }
 .app-shell .text-\[16\.5px\]:not(.chat-type *) { font-size: 17.5px; }
 .app-shell .text-\[17px\]:not(.chat-type *)    { font-size: 18px; }
+
+/* The companion's thought cloud: three moments of one cloud fade into each other as it drifts. */
+.thought-cloud { animation: thought-cloud-drift 23s ease-in-out infinite alternate; }
+.thought-cloud > :nth-child(2) { opacity: 0; animation: thought-cloud-a 27s ease-in-out infinite; }
+.thought-cloud > :nth-child(3) { opacity: 0; animation: thought-cloud-b 27s ease-in-out infinite; }
+@keyframes thought-cloud-drift { from { transform: translate(-1.5px, 0.5px) scale(1); } to { transform: translate(1.5px, -1px) scale(1.018); } }
+@keyframes thought-cloud-a { 0%, 100% { opacity: 0; } 33%, 66% { opacity: 1; } }
+@keyframes thought-cloud-b { 0%, 33% { opacity: 0; } 66% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .thought-cloud, .thought-cloud > * { animation: none; }
+}

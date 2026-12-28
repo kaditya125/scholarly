@@ -117,9 +117,10 @@ export default function StudentDashboard() {
   const launch = useLaunchTest();
   const mascotRef = useRef<StudentMascotHandle | null>(null);
   const mascotSlotRef = useRef<HTMLDivElement | null>(null);
+  const mascotBoxRef = useRef<HTMLDivElement | null>(null);
   const lastThinkRef = useRef(0);
   const companion = useCompanion(user?.uid, mascotRef, mascotSlotRef);
-  const dock = useDockedCompanion(mascotSlotRef, mascotRef);
+  const dock = useDockedCompanion(mascotSlotRef, mascotBoxRef, mascotRef);
   const lastExplainRef = useRef(0);
   const lastEmptyAskRef = useRef(0);
 
@@ -250,12 +251,16 @@ export default function StudentDashboard() {
             ref={mascotSlotRef}
             className={cn(
               "shrink-0 relative mr-1 sm:mr-2 self-start sm:self-center w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]",
-              dock.isDocked ? "z-40" : "z-10"
+              dock.place !== "header" ? "z-40" : "z-10"
             )}
           >
-            {/* Once the header scrolls away the companion follows along in the corner, so it can keep helping */}
-            <div className={dock.isDocked ? "fixed bottom-5 right-6 z-40" : "relative"}>
-              <AvatarThoughtBubble
+            {/* Once the header scrolls away the companion walks off and comes along in the corner, to keep helping */}
+            <div
+              ref={mascotBoxRef}
+              data-companion-place={dock.place}
+              className={dock.isDocked ? "fixed bottom-3 right-3 sm:bottom-5 sm:right-6 z-40" : dock.place === "crossing" ? "relative pointer-events-none" : "relative"}
+            >
+              {dock.place !== "crossing" && <AvatarThoughtBubble
                 doubts={examDoubts}
                 speech={companion.speech}
                 speechOnly={dock.isDocked}
@@ -270,7 +275,7 @@ export default function StudentDashboard() {
                   mascotRef.current?.playReaction(['Explain'], { afterCurrent: true });
                 }}
                 className={cn("absolute bottom-full mb-3 z-20", dock.isDocked ? "right-0" : "left-[38%]")}
-              />
+              />}
               <StudentMascot3D
                 ref={mascotRef}
                 isDarkMode={isDarkMode}
@@ -279,9 +284,10 @@ export default function StudentDashboard() {
                 onReady={companion.onReady}
                 onTouch={companion.onTouch}
                 onSpin={companion.onSpin}
-                showSwitcher={!dock.isDocked}
+                showSwitcher={dock.place === "header"}
                 inCorner={dock.isDocked}
-                className={dock.isDocked ? "w-[132px] h-[158px]" : "w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]"}
+                isCrossing={dock.place === "crossing"}
+                className={dock.isDocked ? "w-[92px] h-[110px] sm:w-[132px] sm:h-[158px]" : "w-[126px] h-[152px] sm:w-[190px] sm:h-[222px] md:w-[214px] md:h-[248px]"}
               />
               {dock.isDocked && (
                 <button
