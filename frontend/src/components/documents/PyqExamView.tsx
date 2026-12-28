@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { motion } from 'motion/react';
 import { PyqSource, paperVariant, documentTypeLabel } from '../../lib/api/pyq';
-import { LibraryBook } from './LibraryBook';
+import { CARD_GRID, LeatherCard } from './LeatherCard';
 import { paperBooklet } from '../../lib/library3d/bookSpec';
 
 /**
@@ -68,9 +68,9 @@ export function PyqExamView({ examName, papers, onBack, onOpenPaper }: Props) {
             <span className="text-[12px] text-slate-400 dark:text-slate-500 tabular-nums">{list.length}</span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-7">
+          <div className={CARD_GRID}>
             {list.map((p, i) => (
-              <LibraryBook
+              <LeatherCard
                 key={p.sourceId}
                 index={i}
                 spec={paperBooklet({

@@ -7,7 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { COMPANION_MODELS, type CompanionId } from '../dashboard/StudentMascotStage';
 import type { BookSpec } from '../../lib/library3d/bookSpec';
 import { prepareScene } from '../../lib/library3d/prepare';
-import { softShadow } from '../../lib/library3d/bookPress';
+import { softShadow } from '../../lib/library3d/surfaces';
 import { LibraryDirector } from '../../lib/library3d/libraryDirector';
 import type { StoryState } from '../../lib/library3d/libraryStory';
 
@@ -147,7 +147,7 @@ function Scene({ companion, isDark, books, settled, still, onPrepared, onState, 
   useEffect(() => {
     let gone = false;
     let release = () => {};
-    prepareScene(gl, scene, camera)
+    prepareScene(gl, scene, camera, () => gone)
       .then((r) => { if (gone) r(); else release = r; }, () => {})
       .then(() => { if (!gone) prepared.current(); });
     return () => { gone = true; release(); };
@@ -237,6 +237,10 @@ export default function LibraryCompanionStage({ active, ...scene }: LibraryCompa
       style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
       onCreated={({ gl }) => {
         gl.setClearColor(0x000000, 0);
+        // Dropping the context waits for the graphics card and held the next page up for over a second.
+        // It must happen, as a browser allows only 16 of them, but it can wait until that page is there.
+        const drop = gl.forceContextLoss.bind(gl);
+        gl.forceContextLoss = () => { window.setTimeout(drop, 2500); };
         gl.toneMapping = THREE.ACESFilmicToneMapping;
       }}
     >

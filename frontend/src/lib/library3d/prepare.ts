@@ -8,7 +8,7 @@ const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE
  * Drawing first and preparing on the way (the default) froze the Documents page for up to 2.7 seconds.
  * Returns what must stay alive as long as the scene does.
  */
-export async function prepareScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+export async function prepareScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, isGone = () => false) {
   // Reading back compiler logs waits for the compiler; the materials here are all three.js' own
   gl.debug.checkShaderErrors = import.meta.env.DEV;
   const main = gl.compileAsync(scene, camera);
@@ -42,6 +42,7 @@ export async function prepareScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, 
     if (v instanceof THREE.Texture) pictures.add(v);
   })));
   for (const picture of pictures) {
+    if (isGone()) break;
     gl.initTexture(picture);
     await new Promise((r) => setTimeout(r, 0));
   }

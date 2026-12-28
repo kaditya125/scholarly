@@ -47,7 +47,7 @@ const SUBJECTS: Record<string, { color: string; foil: string; motif: Motif }> = 
 };
 /** Quiet bookbinding colours for everything without a subject of its own. */
 const CLOTHS = ['#2f3e52', '#5a2f35', '#34513f', '#6a4c2a', '#443a5c', '#1f4a55', '#574a3a', '#3b3f46'];
-const LEATHERS = ['#5b3420', '#22324f', '#29452f', '#4a2230', '#3a3029'];
+const LEATHERS = ['#74283a', '#27397a', '#27583f', '#7a4120', '#54306a', '#1d5863'];
 
 export const hash = (s: string) => {
   let h = 2166136261;
@@ -58,6 +58,16 @@ const pick = <T,>(list: T[], seed: string) => list[hash(seed) % list.length];
 /** More pages make a thicker book, but never a brick or a leaflet. */
 const thickness = (count: number, perUnit: number, min: number, max: number) =>
   Math.min(max, min + Math.sqrt(Math.max(count, 0)) * perUnit);
+
+/** Books of one subject come from the same dye lot, never from exactly the same hide. */
+export function dye(hex: string, seed: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const a = (((hash(seed) % 5) - 2) * 8 * Math.PI) / 180; // -16 to +16 degrees round the colour wheel
+  const [c, s] = [Math.cos(a), Math.sin(a) / Math.sqrt(3)];
+  const third = (1 - c) / 3;
+  const mix = (x: number, y: number, z: number) => Math.round(Math.min(255, Math.max(0, x * (c + third) + y * (third - s) + z * (third + s))));
+  return `#${[mix(r, g, b), mix(g, b, r), mix(b, r, g)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
 
 const subjectLook = (subject: string) => SUBJECTS[subject] ?? { color: pick(CLOTHS, subject), foil: GOLD, motif: 'rays' as Motif };
 
@@ -80,6 +90,7 @@ export function curriculumBook(b: { notebookId: string; title: string; bookName?
     overline: b.className,
     footline: b.subject,
     ...subjectLook(b.subject),
+    color: dye(subjectLook(b.subject).color, b.notebookId),
     size: [1, 1.34, thickness(b.chapterCount, 0.03, 0.08, 0.22)],
     coverUrl,
   };
@@ -105,7 +116,7 @@ export function examArchive(exam: string, papers: number, years?: string | null)
     title: exam,
     overline: 'Question papers',
     footline: years ?? undefined,
-    color: pick(CLOTHS, exam),
+    color: pick(LEATHERS, exam),
     foil: CREAM,
     motif: 'none',
     size: [1.02, 1.36, thickness(papers, 0.011, 0.17, 0.36)],
@@ -120,7 +131,7 @@ export function paperBooklet(p: { sourceId: string; label: string; overline?: st
     overline: p.overline,
     footline: p.year ? String(p.year) : undefined,
     color: '#f7f2e7',
-    foil: pick(CLOTHS, p.examName ?? p.label),
+    foil: dye(LEATHERS[(hash(p.examName ?? p.label) + (p.year ?? 0)) % LEATHERS.length], p.sourceId),
     motif: 'none',
     size: [1, 1.38, 0.035],
   };
