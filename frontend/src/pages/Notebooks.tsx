@@ -51,8 +51,7 @@ import { KnowledgeGraphViewer } from 'shared-ui';
 import { AssetsTab } from '../components/assets/AssetsTab';
 import { AssetViewer } from '../components/assets/AssetViewer';
 import { LearningAsset, DocumentSource } from '../types';
-import { storage } from '../lib/storage';
-import { ref, getDownloadURL } from 'firebase/storage';
+import { notebooksApi } from '../lib/api/notebooks';
 
 const LEARNING_MODES = [
   { id: 'TEACHER', label: 'Teacher Mode', icon: GraduationCap, color: 'text-indigo-500', bg: 'bg-indigo-500/10' },
@@ -80,6 +79,7 @@ export default function Notebooks() {
   const requestedNotebookId = searchParams.get('open');
 
   const [activeNotebook, setActiveNotebook] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState('TEACHER');
   const [activeTab, setActiveTab] = useState<'CHAT' | 'GRAPH' | 'ASSETS'>('CHAT');
   const [isShareModalOpen, setIsShareModalOpen] = React.useState(false);
@@ -155,22 +155,14 @@ export default function Notebooks() {
 
   const handleDownloadPdf = async (e: React.MouseEvent, doc: DocumentSource) => {
     e.stopPropagation();
-    if (!doc.gcsPath) return;
-    
+    if (!activeNotebook || downloadingId) return;
+    setDownloadingId(doc.id);
     try {
-      const gsRef = ref(storage, doc.gcsPath);
-      const url = await getDownloadURL(gsRef);
-      // Create a temporary link to trigger download
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = doc.title;
-      link.target = "_blank";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } catch (err) {
-      console.error("Failed to download PDF:", err);
-      alert("Could not download the file. It may no longer exist.");
+      await notebooksApi.downloadSource(activeNotebook, doc.id, doc.originalName || doc.title);
+    } catch {
+      alert("Could not download the file. Please try again.");
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -638,9 +630,13 @@ export default function Notebooks() {
                       <button 
                         onClick={(e) => handleDownloadPdf(e, doc)}
                         className="ml-1 p-1 rounded-md hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
-                        title="Download PDF"
+                        title="Download file"
+                        aria-label={`Download ${doc.title}`}
+                        disabled={downloadingId !== null}
                       >
-                        <Download className="w-3 h-3" />
+                        {downloadingId === doc.id
+                          ? <RefreshCcw className="w-3 h-3 animate-spin" />
+                          : <Download className="w-3 h-3" />}
                       </button>
                     )}
                   </div>
