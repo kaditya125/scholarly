@@ -123,5 +123,6 @@ also refreshes every minute as a safety net.
 
 - Group chat's 12 routes are a separate commit. They make an existing but unreachable feature reachable, so please look
   at that commit on its own. Membership is checked for every one of them.
-- Commits and the pull request are listed on GitHub under the branch name above.
+- Pull request: https://github.com/kaditya125/scholarly/pull/68, from `feat/complete-notification-ecosystem` to `main`.
+- Commits: `e739ab00` group chat, `3c7d3f61` pipeline, `13539592` events, `70e6adf2` screens, `3495aad3` reports.
 - **Not merged and not deployed.**
