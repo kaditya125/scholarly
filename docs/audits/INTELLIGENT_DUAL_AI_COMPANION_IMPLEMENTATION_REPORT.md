@@ -101,7 +101,7 @@ Measured in Edge with a GPU at 1440×810: 60 frames a second while they speak an
 
 ## 16. Tests
 
-- Frontend: all 158 unit tests pass, 34 of them new (`tests/unit/companionPair.test.ts`).
+- Frontend: all 162 unit tests pass (after merging `main`), 35 of them new (`tests/unit/companionPair.test.ts`).
 - Backend: 44 new tests pass (`tests/unit/companionPair.test.ts`). In the full suite run locally, 3,651 tests passed, 36 were skipped and 3 failed with a 20-second timeout, in `learningState` and `subscriberRegistration`. This branch does not touch either. `learningState` passed when run again; `subscriberRegistration` timed out here again, so CI is the reference for it.
 - In a browser, with a stand-in account and made-up answers from the other services, and real model replies for made-up student facts: signup, role choice, invalid and corrected email, email already taken, account created, wrong password, all six onboarding steps with the real exam list, closed Google window, consent (never ticked by itself), starting check, silence during questions, controls help, result explained by the model, dashboard, chat, planner, documents, settings, privacy, a progress question, remember with confirmation, weak-topic advice, language change, mute, hide and return, Escape, server down, server not answering, moving to another page mid-answer, light, dark, phone, 1024 px, reduced motion.
 - Covered by unit tests only, not seen in the browser: teacher onboarding, notifications, streaks, badges, plan task done, rebalancing the plan.
@@ -110,7 +110,7 @@ The browser checks found and led to fixes for: hidden 3D figures blocking the sm
 
 ## 17. Builds
 
-Frontend production build and backend `tsc` build both succeed (into a temporary folder; no build output is committed). Type checks: 0 errors in both.
+Before the last fix and the merge of `main`, the frontend production build and backend `tsc` build both succeeded (into a temporary folder; no build output is committed). Type checks were repeated after the merge: 0 errors in both.
 
 ## 18. Known limitations
 
@@ -129,4 +129,4 @@ Try it with a real student and teacher account and on a real phone; read the Hin
 
 ## 21. Branch and pull request
 
-`feat/intelligent-dual-ai-companions` → `main`. @@PR@@
+`feat/intelligent-dual-ai-companions` → `main`. Pull request: https://github.com/kaditya125/scholarly/pull/71
