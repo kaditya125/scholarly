@@ -44,7 +44,10 @@ const H2 = `font-size:24px;font-weight:600;letter-spacing:-0.02em;color:${COLOR.
 const H3 = `font-size:17px;font-weight:600;color:${COLOR.text};margin:22px 0 6px;`;
 const P = `font-size:16px;line-height:1.65;color:${COLOR.muted};margin:0 0 14px;max-width:44rem;`;
 const EYEBROW = `font-size:12px;font-weight:600;letter-spacing:0.13em;text-transform:uppercase;color:${COLOR.muted};margin:0;`;
-const LIST = `font-size:16px;line-height:1.65;color:${COLOR.muted};margin:0 0 14px;padding-left:20px;max-width:44rem;`;
+const LIST = `font-size:16px;line-height:1.65;color:${COLOR.muted};margin:0 0 14px;padding:0;list-style:none;max-width:44rem;`;
+const GRID = `font-size:15px;line-height:1.6;color:${COLOR.muted};margin:16px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;`;
+const CARD = `border:1px solid ${COLOR.line};border-radius:14px;padding:16px 18px;`;
+const BUTTON = 'display:inline-block;padding:12px 24px;border-radius:12px;font-weight:600;font-size:14px;text-decoration:none;';
 
 function a(href: string, label: string, opts: { external?: boolean; me?: boolean } = {}): string {
   const rel = opts.external ? ` rel="noopener noreferrer${opts.me ? ' me' : ''}"` : '';
@@ -55,10 +58,13 @@ const h2 = (t: string, id?: string) => `<h2${id ? ` id="${esc(id)}"` : ''} style
 const h3 = (t: string) => `<h3 style="${H3}">${esc(t)}</h3>`;
 /** An h3 whose content is already HTML (a link). */
 const h3Html = (html: string) => `<h3 style="${H3}">${html}</h3>`;
-const ul = (items: string[]) => `<ul style="${LIST}">${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+const ul = (items: string[]) => `<ul style="${LIST}">${items.map((i) => `<li style="margin:0 0 8px;">${i}</li>`).join('')}</ul>`;
+/** Short items side by side, filling the same width as the header and footer. */
+const grid = (items: string[]) => `<ul style="${GRID}">${items.map((i) => `<li style="${CARD}">${i}</li>`).join('')}</ul>`;
 
+/** The mark from src/components/brand/Logo.tsx. */
 const LOGO =
-  '<svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#c8e558"/><path d="M9 16.5L13.5 21L23 11" stroke="#0f172a" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="17.8" cy="5.4" r="2.5" fill="#c8e558"/><path d="M2.6 20.4l6.2-8.4 3.6 4.6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.4 20.4l4.2-5.4 4.8 5.4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/></svg>';
 
 const founderProfileLinks = () =>
   [
@@ -125,24 +131,26 @@ function footer(): string {
 /* ── Page bodies ──────────────────────────────────────────────────────────────────────────── */
 
 function homeMain(): string {
-  const exams = EXAM_CATALOG.map((e) => `${a(`/exams/${e.slug}`, e.name)} — ${esc(e.fullName)}`);
+  const exams = EXAM_CATALOG.map((e) => `${a(`/exams/${e.slug}`, e.name)}<br />${esc(e.fullName)}`);
   return [
     `<h1 style="${H1}">Ask anything from your syllabus.</h1>`,
     `<p style="font-family:'Caveat',cursive;font-size:20px;color:${COLOR.accent};margin:0 0 18px;">${esc(SITE.tagline)}</p>`,
     p(
       'An AI tutor built around your exam, your subjects and your level. It answers from the curriculum, shows you the sources it used, and lets you check every step it took to get there.',
     ),
-    p(`${a('/signup', 'Start learning')} · ${a('/how-it-works', 'See how it works')}`),
+    `<p style="display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 0;">` +
+      `<a href="/signup" style="${BUTTON}color:#141416;background:${COLOR.accent};">Start learning</a>` +
+      `<a href="/how-it-works" style="${BUTTON}color:${COLOR.text};border:1px solid rgba(255,255,255,0.16);">See how it works</a></p>`,
     h2('What Sadhya does'),
-    ul([
-      '<strong>AI tutor</strong> — answers from your exam’s syllabus and shows the sources and reasoning behind each answer.',
-      '<strong>Practice</strong> — AI-generated mock tests and previous-year questions.',
-      '<strong>Notebooks</strong> — upload your own notes and PDFs and study from them.',
-      '<strong>Voice and audio</strong> — realtime voice tutoring, and a podcast studio that turns a topic into a two-voice audio lesson.',
-      '<strong>Progress</strong> — syllabus coverage, topic-level mastery and a study plan.',
+    grid([
+      '<strong style="color:#ffffff;display:block;">AI tutor</strong>Answers from your exam’s syllabus and shows the sources and reasoning behind each answer.',
+      '<strong style="color:#ffffff;display:block;">Practice</strong>AI-generated mock tests and previous-year questions.',
+      '<strong style="color:#ffffff;display:block;">Notebooks</strong>Upload your own notes and PDFs and study from them.',
+      '<strong style="color:#ffffff;display:block;">Voice and audio</strong>Realtime voice tutoring, and a podcast studio that turns a topic into a two-voice audio lesson.',
+      '<strong style="color:#ffffff;display:block;">Progress</strong>Syllabus coverage, topic-level mastery and a study plan.',
     ]),
     h2('Exams covered'),
-    ul(exams),
+    grid(exams),
     h2('Pricing'),
     p(
       `A free tier at ₹0 with monthly usage limits. ${esc(SITE.name)} Pro at a launch price of ₹${PRO_MONTHLY_INR}/month, or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year (₹${PRO_YEARLY_PER_MONTH_INR}/month); the regular price is ₹${PRO_REGULAR_MONTHLY_INR}/month. ${a('/pricing', 'See pricing')}`,
@@ -293,7 +301,7 @@ const MAINS: Record<string, (route: SeoRoute) => string> = {
 export function renderStaticBody(route: SeoRoute): string {
   const main = (MAINS[route.path] ?? genericMain)(route);
   return (
-    `<div style="min-height:100vh;background:#131314;color:${COLOR.text};font-family:Inter,system-ui,-apple-system,sans-serif;box-sizing:border-box;">` +
+    `<div class="static-body" style="min-height:100vh;background:#131314;color:${COLOR.text};font-family:Inter,system-ui,-apple-system,sans-serif;box-sizing:border-box;">` +
     header() +
     `<main style="${WRAP}padding-top:24px;padding-bottom:24px;">${main}</main>` +
     footer() +
