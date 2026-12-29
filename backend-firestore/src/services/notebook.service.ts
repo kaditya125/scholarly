@@ -52,6 +52,11 @@ export class NotebookService {
     return notebook;
   }
 
+  /** Whether the user is an owner, editor or viewer. A database failure still throws. */
+  async hasAccess(id: string, userId: string): Promise<boolean> {
+    return (await notebookRepository.getNotebook(userId, id)) !== null;
+  }
+
   async updateNotebook(id: string, userId: string, updates: Partial<Notebook>): Promise<void> {
     await notebookRepository.updateNotebook(userId, id, updates);
   }
