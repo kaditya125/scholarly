@@ -411,8 +411,8 @@ export default function LandingPage() {
 
       <main className="relative z-10">
         {/* ══ Hero ═══════════════════════════════════════════════════════════ */}
-        <section className="max-w-[1160px] mx-auto px-5 sm:px-8 pt-14 sm:pt-20 lg:pt-6 pb-16 sm:pb-24">
-          <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-12 lg:gap-16 xl:gap-20 items-center">
+        <section className="max-w-[1160px] mx-auto px-5 sm:px-8 pt-14 sm:pt-20 lg:pt-10 pb-16 sm:pb-24">
+          <div className="relative grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-12 lg:gap-16 xl:gap-20 items-center">
             <div>
               <motion.div
                 whileHover={{ scale: 1.03, y: -2 }}
@@ -447,7 +447,7 @@ export default function LandingPage() {
                 delay={0.1}
               />
 
-              <p className="mt-6 sm:mt-7 text-[16.5px] sm:text-[18px] leading-relaxed text-slate-500 dark:text-gray-400 max-w-[30rem]">
+              <p className="mt-6 sm:mt-7 text-[16.5px] sm:text-[18px] leading-relaxed text-slate-500 dark:text-gray-400 max-w-[30rem] lg:max-w-[18rem] xl:max-w-[21.5rem]">
                 An AI tutor built around your exam, your subjects and your level. It answers from
                 the curriculum, shows you the sources it used, and lets you check every step it
                 took to get there.
@@ -492,9 +492,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="mt-8 lg:mt-0">
-              <HeroDemo />
-            </div>
+            <HeroDemo />
           </div>
         </section>
 
