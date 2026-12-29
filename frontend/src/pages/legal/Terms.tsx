@@ -74,8 +74,7 @@ export default function Terms() {
               </P>
               <P>
                 An account is personal to you. Sharing credentials, or using one account to serve
-                several learners, is not permitted — institutions should use an institutional plan
-                instead.
+                several learners, is not permitted.
               </P>
             </>
           ),
@@ -173,7 +172,6 @@ export default function Terms() {
                 prices are always shown on the{' '}
                 <Link to="/pricing" className="underline underline-offset-2">pricing page</Link>, and
                 the amount charged is computed on our servers at the moment you check out.
-                Institutional pricing is agreed separately in writing.
               </P>
 
               <H3>Payment</H3>
