@@ -1,6 +1,7 @@
 import { db } from '../config/firebase';
 import { GroupChannel, GroupChannelMessage } from '../types/channel.types';
 import { Attachment } from '../types/attachment.types';
+import { announceChannel } from '../core/live/liveHub';
 
 /**
  * Firestore access for group channels + their messages. Channels live under a group
@@ -41,10 +42,12 @@ export class GroupChannelRepository {
 
   async createChannel(channel: GroupChannel): Promise<void> {
     await this.channelsCol(channel.groupId).doc(channel.id).set(channel);
+    announceChannel(channel.groupId, channel.id);
   }
 
   async updateChannel(groupId: string, channelId: string, patch: Partial<GroupChannel>): Promise<void> {
     await this.channelsCol(groupId).doc(channelId).update(patch);
+    announceChannel(groupId, channelId);
   }
 
   /** Deletes a channel and all of its messages (paged so it scales past the 500-write batch cap). */
@@ -61,6 +64,7 @@ export class GroupChannelRepository {
       if (snap.size < 400) break;
     }
     await this.channelsCol(groupId).doc(channelId).delete();
+    announceChannel(groupId, channelId);
   }
 
   /** Appends a message and updates the channel's last-message pointer atomically. */
@@ -95,6 +99,7 @@ export class GroupChannelRepository {
       { merge: true }
     );
     await batch.commit();
+    announceChannel(groupId, channelId);
     return message;
   }
 
@@ -154,6 +159,7 @@ export class GroupChannelRepository {
     batch.update(msgRef, { reactions });
     batch.set(channelRef, { reactionsUpdatedAt: Date.now() }, { merge: true });
     await batch.commit();
+    announceChannel(groupId, channelId);
 
     return { ...message, reactions };
   }
@@ -174,6 +180,7 @@ export class GroupChannelRepository {
     batch.update(channelRef.collection('messages').doc(messageId), { text, editedAt: Date.now() });
     batch.set(channelRef, { reactionsUpdatedAt: Date.now() }, { merge: true });
     await batch.commit();
+    announceChannel(groupId, channelId);
   }
 
   /** Soft-deletes a channel message (keeps the doc; clears its content). */
@@ -189,6 +196,7 @@ export class GroupChannelRepository {
     });
     batch.set(channelRef, { reactionsUpdatedAt: Date.now() }, { merge: true });
     await batch.commit();
+    announceChannel(groupId, channelId);
   }
 
   /** Pins/unpins a channel message and bumps `reactionsUpdatedAt` so realtime listeners refetch. */
@@ -207,6 +215,7 @@ export class GroupChannelRepository {
     );
     batch.set(channelRef, { reactionsUpdatedAt: Date.now() }, { merge: true });
     await batch.commit();
+    announceChannel(groupId, channelId);
   }
 
   /** All pinned messages in a channel, most-recently-pinned first. */

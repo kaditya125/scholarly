@@ -32,15 +32,10 @@ import { buildPrintedPageMap } from './printedPageMap';
 import { ScanPanel } from './ScanPanel';
 import { cn } from '../../lib/utils';
 import {
-  getDocumentaryChapter,
   DocumentaryChapter,
-  makeArticleCacheKey,
-  clearArticleCache,
 } from '../../services/chapterDocumentaryService';
 import { FlashcardModal, PodcastPlayerDrawer } from './DocumentaryBlocks';
 import { PreparingChapter } from './PreparingChapter';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../../lib/firestore';
 import { api } from '../../lib/api/client';
 import { useReadingProgress } from '../../hooks/companion/useReadingProgress';
 
@@ -645,20 +640,7 @@ export function ChapterReader({
     }
   }, [sourceStatus]);
 
-  // Invalidate the article cache whenever the source enters a terminal state. Without
-  // this, a Force Retry that re-generates a different documentary article still serves
-  // the stale pre-Retry copy out of the chapterDocumentaryService CACHE — the reader
-  // would see no visible content change after clicking Retry. Clearing on terminal
-  // transition lets the very next fetch (driven by the sourceStatus dep above) load
-  // the freshly-written article.
-  useEffect(() => {
-    if (
-      sourceStatus !== '' &&
-      (sourceStatus === 'READY' || sourceStatus === 'READY_DEGRADED' || sourceStatus === 'COMPLETED')
-    ) {
-      clearArticleCache(makeArticleCacheKey(notebookId, sourceId, subject, chapterTitle));
-    }
-  }, [sourceStatus, notebookId, sourceId, subject, chapterTitle]);      // Documentary fetch effect — intentionally excludes `activeSectionId` from the dep array
+      // Documentary fetch effect — intentionally excludes `activeSectionId` from the dep array
       // because the effect itself SETS activeSectionId after a successful fetch. Including it
       // caused a self-trigger: every Firestore snapshot tick (which updates sourceStatus) AND
       // every scroll-spy intersection observer tick (which updates activeSectionId) re-ran this
@@ -668,7 +650,7 @@ export function ChapterReader({
       // read the previous value without putting it in deps.
       useEffect(() => {
         let active = true;
-        // We no longer call getDocumentaryChapter here because pollStatus fetches the article.
+        // pollStatus fetches the article; this effect does not.
         // We just run the auto-retry logic if the source is stuck.
         if (active) {
           if (
