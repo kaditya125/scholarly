@@ -92,6 +92,9 @@ export const MIDDLE: Record<string, string[]> = {
   social: ['History', 'Geography', 'Civics'],
 };
 
+/** Bihar TRE Computer Science, from SCERT Bihar's Class 11-12 syllabus and the TRE 1.0 to 3.0 papers. Python is here because NCERT now teaches it. */
+export const TRE_COMPUTER = ['Programming in C++', 'Object-Oriented Programming', 'Data Structures', 'Searching, Sorting and Algorithms', 'Operating Systems', 'Database Management and SQL', 'Boolean Algebra and Logic Gates', 'Computer Organisation', 'Number Systems and Encoding', 'Computer Networks and Security', 'Software Engineering', 'Python Programming'];
+
 /** Class 11–12 (NCERT) areas. */
 export const SENIOR: Record<string, string[]> = {
   physics: NTA_PHYSICS.slice(0, 19),

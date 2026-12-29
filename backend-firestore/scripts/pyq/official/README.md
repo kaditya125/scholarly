@@ -83,3 +83,7 @@ Things that went wrong once, and what stops them now:
 - CTET prints a separate key table for each half of Paper II. Reading both under one name gave maths questions the social studies answers. The reader now stops if a heading repeats.
 - TRE keys sit side by side, one column pair for each series. Only the booklet's own series is read, by position on the page.
 - Provisional, second provisional, headmaster and re-exam keys are in the same archive. Only final keys with the right exam date are used.
+- BPSC's Hindi is set in the legacy Shree-Dev fonts, so the PDF text looks like `Am¡a`. `shree.py` turns those codes into Unicode with a table. The 2023 booklets use the Mac numbering and the 2024 ones the Windows numbering. Any code outside the table drops the question.
+- In the 2023 fonts the letter ण् is stored as a non-breaking space. Cleaning up spaces first turned खण्ड into "ख ड".
+- BPSC's link for the TRE 3.0 Classes 11-12 **Sanskrit** booklet opens the Hindi one. Its key disagreed on 46 questions, so the file is left out.
+- One set of directions can cover several passages. Each passage ends where the next heading or passage begins, and questions are dropped where that can't be seen.

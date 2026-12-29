@@ -283,7 +283,7 @@ describe('pyq_practice workflow', () => {
     expect(r.outcome).toBe('success');
     expect(r.summary).toContain('14 questions from real JEE Main papers — 2023 · 24 January Shift 1.');
     expect(r.summary).toContain('(answer key as recorded: “NTA Final Answer Key 2023”); Sadhya hasn\'t re-checked them against the key file.');
-    expect(r.summary).toContain('Not used: 16 from sources whose answer key is almost all one letter (machine-written, not real papers), 2 not four-option multiple choice.');
+    expect(r.summary).toContain('Not used: 16 from sources whose answer key is almost all one letter (machine-written, not real papers), 2 without four or five options.');
   });
 
   it('refuses honestly when nothing passes, and offers what it can do instead', () => {
@@ -396,7 +396,7 @@ describe('mock test from a real paper', () => {
     const r = mockTestWorkflow.evaluate({ goal: 'g', steps, outputs: new Map<string, unknown>([['find', found], ['save', { artifactId: 'a', attemptId: 'q', title: 't', questionCount: 18 }]]) } as any);
     expect(r.outcome).toBe('success');
     expect(r.summary).toContain('The multiple-choice part of a real JEE Main paper (B.E./B.Tech Paper 1) — 2023 · 24 January Shift 1, in paper order: Mathematics 6 · Physics 6 · Chemistry 6.');
-    expect(r.summary).toContain('Left out of this paper: 2 not four-option multiple choice, 1 that need a figure the quiz can’t show.');
+    expect(r.summary).toContain('Left out of this paper: 2 without four or five options, 1 that need a figure the quiz can’t show.');
     expect(r.summary).toContain("Timed at 2 minutes a question (36 minutes) — Sadhya's pacing, since the exam's own time limit isn't recorded in Sadhya. Scored with Sadhya's usual quiz marking, not the exam's.");
 
     const none = mockTestWorkflow.evaluate({

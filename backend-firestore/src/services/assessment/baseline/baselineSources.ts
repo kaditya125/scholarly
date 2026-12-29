@@ -175,17 +175,16 @@ const tre = (classes: string, subject: string, ...exams: number[]) => exams.map(
  */
 const SUBJECT_SOURCES: Record<string, Record<string, readonly string[]>> = {
   BPSC_TRE: {
-    'gs-prelims': [...tre('1_5', 'general_studies', 2, 3), ...tre('6_8', 'general_studies', 2, 3), ...tre('9_10', 'general_studies', 1, 2, 3), ...tre('11_12', 'general_studies', 1, 2, 3)],
-    'gs-primary': tre('1_5', 'general_studies', 2, 3),
+    'gs-primary': ['src_bpsc_tre1_c1_5_general_studies_s1_official', 'src_bpsc_tre1_c1_5_general_studies_s2_official', ...tre('1_5', 'general_studies', 2, 3)],
     'gs-mains': [...tre('6_8', 'general_studies', 2, 3), ...tre('9_10', 'general_studies', 1, 2, 3), ...tre('11_12', 'general_studies', 1, 2, 3)],
     'middle-mathematics-and-science': tre('6_8', 'mathematics_and_science', 2, 3),
     'middle-social-science': tre('6_8', 'social_science', 2, 3),
-    'middle-english': tre('6_8', 'english', 2),
+    'middle-english': tre('6_8', 'english', 2, 3),
     'secondary-mathematics': tre('9_10', 'mathematics', 1, 2, 3),
     'secondary-science': tre('9_10', 'science', 1, 2, 3),
     'secondary-social-science': tre('9_10', 'social_science', 1, 2, 3),
-    'secondary-english': tre('9_10', 'english', 3),
-    ...Object.fromEntries(['physics', 'chemistry', 'botany', 'zoology', 'history', 'political-science', 'geography', 'economics', 'sociology', 'psychology',
+    'secondary-english': tre('9_10', 'english', 1, 2, 3),
+    ...Object.fromEntries(['physics', 'chemistry', 'botany', 'zoology', 'history', 'political-science', 'geography', 'economics', 'sociology', 'psychology', 'philosophy', 'home-science',
       'computer-science', 'accountancy', 'business-studies', 'english'].map((s) => [`senior-${s}`, tre('11_12', s.replace(/-/g, '_'), 1, 2, 3)])),
     'senior-mathematics': tre('11_12', 'mathematics', 2, 3),
   },

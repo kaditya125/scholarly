@@ -356,7 +356,7 @@ export class QuestionMixerService {
       snap?.docs.forEach((d) => rows.push({ questionId: d.id, ...(d.data() as any) }));
       if (rows.length >= fetchN) break;
     }
-    // Labels (no templates, answers confirmed against the official key, four options), an official
+    // Labels (no templates, answers confirmed against the official key, four or five options), an official
     // answer, no missing figure, a source whose own answer key is plausibly a real paper's, no repeats.
     const screened = await screenPastQuestions(shuffle(rows));
     for (const [reason, n] of Object.entries(screened.excluded)) excluded[reason] = (excluded[reason] || 0) + n;

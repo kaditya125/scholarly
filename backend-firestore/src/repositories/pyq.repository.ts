@@ -138,6 +138,7 @@ export class PYQRepository {
     year?: number;
     session?: string;
     shift?: string;
+    sourceId?: string;
     subject?: string;
     topic?: string;
     verificationStatus?: PYQVerificationStatus;
@@ -159,6 +160,9 @@ export class PYQRepository {
     }
     if (filter.shift) {
       query = query.where('shift', '==', filter.shift);
+    }
+    if (filter.sourceId) {
+      query = query.where('sourceId', '==', filter.sourceId);
     }
     if (filter.subject) {
       query = query.where('subject', '==', filter.subject);

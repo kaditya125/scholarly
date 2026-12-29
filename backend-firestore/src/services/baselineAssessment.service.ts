@@ -101,7 +101,14 @@ export function planFor(profile: any): Setup {
 
 const sessionRef = (userId: string) => db.collection('users').doc(userId).collection('assessments').doc('baselineSession');
 const isDone = (s: any) => Boolean(s?.isSubmitted) || s?.submissionState === 'COMPLETED';
-const isCurrent = (s: any, examId: string) => s?.engineVersion === ENGINE_VERSION && s.examId === examId && !isDone(s);
+/** Subjects a paused test planned that the exam no longer has, as when Bihar TRE lost its Prelims. */
+const droppedSubjects = (s: Pick<Session, 'examId' | 'plan'>) => {
+  const known = new Set(getExamConfig(s.examId)?.subjects.map((x) => x.id));
+  return s.plan.filter((p) => !known.has(p.id));
+};
+/** An unfinished test to go on with. One with no answers and no subject left starts again. */
+const isCurrent = (s: any, examId: string) => s?.engineVersion === ENGINE_VERSION && s.examId === examId && !isDone(s)
+  && (s.responses.length > 0 || droppedSubjects(s).length < s.plan.length);
 
 /** The answers so far, marked against the session's own stored keys. */
 function answeredItems(session: Pick<Session, 'questions' | 'responses'>): AnsweredItem[] {
@@ -248,6 +255,12 @@ export class BaselineAssessmentService {
       });
       const open = session.questions.find((q) => q.id === session.currentQuestionId);
       if (open) return reply(open);
+
+      const gone = droppedSubjects(session).filter((p) => !session.closed?.[p.id]);
+      if (gone.length) {
+        await ref.set({ closed: Object.fromEntries(gone.map((p) => [p.id, true])) }, { merge: true });
+        continue;
+      }
 
       const answers = answeredItems(session);
       const remaining = session.plan.filter((p) => !session.closed?.[p.id] && answers.filter((a) => a.subjectId === p.id).length < p.count);
