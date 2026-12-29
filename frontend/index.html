@@ -31,12 +31,12 @@
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#0f0f10" />
     <!--
-      Boot screen. While the app downloads, a visitor sees the same branded loader React shows between pages,
-      not the plain text page kept further down for readers that never run JavaScript. The `booting` class is
-      only ever added by script, so without JavaScript the text page shows as before. If a script fails to load,
-      or the app has not started after 12 seconds, the class comes off and the text page takes over.
-    -->
-    <style>
+      Boot screen. While the app downloads, a visitor sees the page they are waiting for: on / the real top of the
+      landing page, elsewhere the branded loader. Not the plain text page further down, which is for readers that
+      never run JavaScript. The `booting` class is only ever added by script, so without JavaScript the text page
+      shows as before. If a script fails to load, or the app has not started after 12 seconds, the class comes off
+      and the text page takes over. scripts/boot-screen.ts fills the boot screen in at build time.
+    -->    <style>
       .boot-splash { display: none; }
       .booting .boot-splash { display: block; }
       .booting .static-body { display: none; }
@@ -161,7 +161,7 @@
   </head>
   <body style="background-color:#131314;color:#ffffff;margin:0;">
     <div id="root">
-      <!-- boot-splash: scripts/seo-prerender.ts puts the rendered BrandedLoader here -->
+      <!-- boot-screen: filled in by scripts/boot-screen.ts -->
       <!--
         static-body:start — everything up to static-body:end is what a visitor (or a crawler that does not run
         JavaScript) sees before React mounts; createRoot replaces it. scripts/seo-prerender.ts swaps this region for

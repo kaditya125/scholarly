@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from "./lib/AuthContext";
 import { AnalyticsTracker } from "./lib/analytics";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import { BrandedLoader } from "./components/brand/BrandedLoader";
+import { heldBootScreen, releaseBootScreen } from "./lib/bootScreen";
 
 /**
  * Every route-level page is lazy-loaded so a visit to any one route only downloads that
@@ -127,6 +128,10 @@ const FloatingHelpdeskWidget = lazy(() =>
 /** Shown only while a route's own chunk is downloading — branded splash so route
  *  transitions never flash a blank dark/black screen. */
 function RouteFallback() {
+  // The first page goes on showing what index.html already drew (see lib/bootScreen.ts).
+  const [boot] = useState(heldBootScreen);
+  useEffect(() => releaseBootScreen, []);
+  if (boot) return <div dangerouslySetInnerHTML={{ __html: boot }} />;
   return <BrandedLoader label="Loading…" />;
 }
 

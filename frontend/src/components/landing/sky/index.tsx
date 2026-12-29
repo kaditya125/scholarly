@@ -66,7 +66,9 @@ export default function SkyAmbience() {
 
   return (
     <Suspense fallback={null}>
-      <Stage forcePhase={override?.phase} forceProgress={override?.progress} />
+      <div className="sky-arrive">
+        <Stage forcePhase={override?.phase} forceProgress={override?.progress} />
+      </div>
     </Suspense>
   );
 }

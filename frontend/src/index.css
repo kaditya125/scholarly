@@ -318,3 +318,7 @@ html, body {
 .dark [data-duo-lit] {
   outline-color: #c8e558;
 }
+
+/* The sky arrives after the page does; it fades in rather than snapping on behind the text. */
+@keyframes sky-arrive { from { opacity: 0; } }
+.sky-arrive { animation: sky-arrive 900ms ease-out; }

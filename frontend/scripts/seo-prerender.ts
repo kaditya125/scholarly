@@ -37,15 +37,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 
 import { SEO_ROUTES, assertRoutesAreSane, canonicalFor, type SeoRoute } from './seo-routes';
 import { renderStaticBody } from './seo-static-body';
 import { EXAM_CATALOG } from '../src/lib/examCatalog';
 import { hasWrittenDescription } from '../src/lib/examSeo';
 import { SITE } from '../src/lib/siteConfig';
-import { BrandedLoader } from '../src/components/brand/BrandedLoader';
+import { landingBoot, withBootScreen } from './boot-screen';
 
 /**
  * dist/ by default. SEO_DIST points it at another build directory, so production can build into a
@@ -177,21 +175,6 @@ function assertIdentity(route: SeoRoute, html: string): void {
   }
 }
 
-/**
- * Puts the real BrandedLoader into the shell, rendered from the component itself, so the first thing on screen and
- * the loader React shows a moment later are the same picture. Its classes are already in the app's stylesheet.
- * Matches the previous output too, so running this twice on one dist/ is safe.
- */
-function withBootSplash(template: string): string {
-  const loader = renderToStaticMarkup(createElement(BrandedLoader));
-  return replaceOnce(
-    template,
-    /<!-- boot-splash:[^>]*-->(?:\s*<div class="boot-splash">[\s\S]*?<\/div><!-- boot-splash-end -->)?/,
-    `<!-- boot-splash: the rendered BrandedLoader -->\n      <div class="boot-splash">${loader}</div><!-- boot-splash-end -->`,
-    'boot-splash marker',
-  );
-}
-
 /** The JSON-LD in index.html is hand-written; this keeps it honest against SITE. */
 function assertStructuredData(template: string): void {
   const match = template.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
@@ -237,7 +220,7 @@ ${entries}
 `;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   assertRoutesAreSane();
 
   const templatePath = join(DIST, 'index.html');
@@ -249,11 +232,14 @@ function main(): void {
   }
 
   assertStructuredData(template);
-  template = withBootSplash(template);
+  const landing = await landingBoot(DIST);
 
   // Render every route from the ORIGINAL template. '/' overwrites dist/index.html last-ish, so
   // reading it up front is what keeps one route's tags out of the next route's file.
-  const rendered = SEO_ROUTES.map((route) => ({ route, html: renderRoute(template, route) }));
+  const rendered = SEO_ROUTES.map((route) => ({
+    route,
+    html: withBootScreen(renderRoute(template, route), route.path === '/' ? landing : null),
+  }));
 
   for (const { route, html } of rendered) {
     assertIdentity(route, html);
@@ -288,4 +274,4 @@ function main(): void {
   );
 }
 
-main();
+await main();
