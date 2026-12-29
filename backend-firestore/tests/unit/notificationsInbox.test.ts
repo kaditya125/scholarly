@@ -27,6 +27,7 @@ function docRef(path: string): any {
       if (!store.has(path)) throw Object.assign(new Error('NOT_FOUND: secret/path'), { code: 5 });
       store.set(path, { ...store.get(path), ...d });
     },
+    delete: async () => void store.delete(path),
   };
 }
 
@@ -77,7 +78,7 @@ const fakeDb: any = {
     const ops: (() => void)[] = [];
     const tx = {
       get: async (ref: any) => ref.get(),
-      set: (ref: any, d: any) => void ops.push(() => { store.set(ref.path, { ...d }); }),
+      set: (ref: any, d: any, o?: any) => void ops.push(() => { store.set(ref.path, o?.merge ? { ...store.get(ref.path), ...d } : { ...d }); }),
       update: (ref: any, d: any) => void ops.push(() => {
         if (!store.has(ref.path)) throw Object.assign(new Error('NOT_FOUND'), { code: 5 });
         store.set(ref.path, { ...store.get(ref.path), ...d });
@@ -123,6 +124,10 @@ jest.mock('../../src/repositories/connection.repository', () => {
         conns.set(id, next);
       },
       getDirectory: async (uid: string) => ({ uid, displayName: `Name ${uid}`, photoURL: `https://img/${uid}.png` }),
+      deleteConnection: async (id: string) => { store.delete(`connections/${id}`); conns.delete(id); },
+      isFollowing: async (a: string, b: string) => store.has(`follows/${a}__${b}`),
+      follow: async (f: any) => void store.set(`follows/${f.followerId}__${f.followingId}`, f),
+      unfollow: async (a: string, b: string) => void store.delete(`follows/${a}__${b}`),
     },
   };
 });
@@ -138,7 +143,10 @@ jest.mock('../../src/repositories/dm.repository', () => {
         store.set(`dmConversations/${conv.id}`, conv);
         return conv;
       },
-      addMessage: async (id: string, senderId: string, _recipientId: string, text: string) => {
+      markRead: async (id: string, uid: string) => { store.get(`dmConversations/${id}`)!.unread[uid] = 0; },
+      listMessages: async () => ({ messages: [], hasMore: false }),
+      addMessage: async (id: string, senderId: string, recipientId: string, text: string) => {
+        store.get(`dmConversations/${id}`)!.unread[recipientId]++;
         const msg = { id: `msg-${++msgSeq}`, conversationId: id, senderId, text, createdAt: Date.now() };
         dmMessages.set(msg.id, msg);
         return msg;
@@ -155,7 +163,12 @@ import { getQuietHoursDelay } from '../../src/core/notifications/SchedulingEngin
 import { NotificationValidator } from '../../src/core/notifications/NotificationEngine';
 import { ConnectionService } from '../../src/services/connection.service';
 import { DmService } from '../../src/services/dm.service';
+import { notifyDirectMessage, setGraceMs } from '../../src/services/notification/messageNotifications';
 import { BackgroundQueue } from '../../src/core/workflow/jobs/BackgroundQueue';
+
+/** Announcements are deliberately not awaited by the services. */
+const settle = () => new Promise((r) => setTimeout(r, 30));
+setGraceMs(5);
 
 const ctl = new NotificationsController();
 async function call(method: keyof NotificationsController, req: any = {}) {
@@ -180,9 +193,37 @@ beforeEach(() => {
 });
 
 describe('reading, pagination, and unread counts', () => {
-  it('seeds an empty inbox once, even when two tabs load together', async () => {
+  it('seeds an empty inbox once, even when two tabs load together, with open steps only', async () => {
     await Promise.all([call('getNotifications'), call('getNotifications')]);
-    expect(inbox('me')).toHaveLength(5);
+    expect(inbox('me').map((n) => n.id).sort()).toEqual(['starter-0', 'starter-1']);
+  });
+
+  it('does not ask for steps that are already done', async () => {
+    store.set('users/me/profile/onboarding', { targetExam: 'GATE', baselineCompleted: true });
+    await call('getNotifications');
+    expect(inbox('me').map((n) => n.id)).toEqual(['starter-0']);
+  });
+
+  it('closes an old starter item once its step is done', async () => {
+    store.set('users/done/profile/onboarding', { targetExam: 'GATE', baselineCompleted: true });
+    store.set('users/done/notifications/starter-2', { title: 'x', isRead: false, read: false, createdAt: '2026-01-01T00:00:00.000Z' });
+    const { body } = await call('getNotifications', { user: { uid: 'done' } });
+    expect(body.unreadCount).toBe(0);
+  });
+
+  it('hides expired reminders from the list and the count', async () => {
+    store.set('users/me/notifications/old', { title: 'x', isRead: false, read: false, createdAt: '1', expiresAt: new Date(Date.now() - 1000) });
+    store.set('users/me/notifications/new', { title: 'y', isRead: false, read: false, createdAt: '2', expiresAt: new Date(Date.now() + 60000) });
+    const { body } = await call('getNotifications');
+    expect(body.notifications.map((n: any) => n.id)).toEqual(['new']);
+    expect(body.unreadCount).toBe(1);
+  });
+
+  it('repairs links to pages that have moved', async () => {
+    store.set('users/me/notifications/a', { title: 'x', actionUrl: '/messages/asha__me', metadata: { senderId: 'asha' }, createdAt: '2' });
+    store.set('users/me/notifications/b', { title: 'x', actionUrl: '/podcast/pod_1', createdAt: '1' });
+    const { body } = await call('getNotifications');
+    expect(body.notifications.map((n: any) => n.actionUrl)).toEqual(['/community?tab=chats&dm=asha', '/podcasts']);
   });
 
   it('normalizes legacy documents and supports canonical schema fields', async () => {
@@ -248,51 +289,24 @@ describe('reading, pagination, and unread counts', () => {
 });
 
 describe('writing to your own inbox & security validation', () => {
-  const ok = {
-    type: 'quiz_completed',
-    category: 'learning',
-    title: 'Done',
-    body: 'Scored',
-    actionUrl: '/quiz/attempts/1',
-    dedupeKey: 'quiz-1',
-  };
+  const ok = { userId: 'me', category: 'learning' as const, type: 't', title: 'Done', body: 'Scored', actionUrl: '/quiz/attempts/1' };
 
-  it('always writes to the token user and deduplicates atomically under concurrency', async () => {
-    const [r1, r2] = await Promise.all([
-      call('createForSelf', { body: { ...ok, userId: 'victim', recipientId: 'victim', senderId: 'admin' } }),
-      call('createForSelf', { body: { ...ok, userId: 'victim' } }),
-    ]);
-    const codes = [r1.code, r2.code].sort();
-    expect(codes).toEqual([200, 201]);
-    expect([r1.body.duplicate, r2.body.duplicate]).toContain(true);
+  it('one event stored twice at the same moment gives one entry', async () => {
+    const results = await Promise.all([1, 2].map(() => notificationService.createNotificationOnce(ok, 'quiz-1')));
+    expect(results.map((r) => r.duplicate).sort()).toEqual([false, true]);
     expect(inbox('me')).toHaveLength(1);
-    expect(inbox('me')[0]).toMatchObject({ userId: 'me', recipientId: 'me', senderId: null });
-    expect(inbox('victim')).toHaveLength(0);
   });
 
-  it.each(['https://evil.test', '//evil.test', '/\\evil.test', 'javascript:alert(1)'])(
-    'refuses unsafe link %s in both controller and NotificationValidator',
-    async (actionUrl) => {
-      expect((await call('createForSelf', { body: { ...ok, actionUrl } })).code).toBe(400);
-      expect(() =>
-        NotificationValidator.validate({
-          userId: 'me',
-          category: 'system',
-          type: 'system',
-          title: 'Hi',
-          body: 'Test',
-          actionUrl,
-        }),
-      ).toThrow();
-    },
-  );
+  it.each(['https://evil.test', '//evil.test', '/\\evil.test', 'javascript:alert(1)'])('refuses unsafe link %s', (actionUrl) => {
+    expect(() => NotificationValidator.validate({ ...ok, actionUrl })).toThrow();
+  });
 
-  it.each(['friend_request', 'friend_accepted', 'dm.received', 'study_group_added', 'class_announcement'])(
-    'refuses server-only notification type %s from client endpoint',
-    async (type) => {
-      expect((await call('createForSelf', { body: { ...ok, type } })).code).toBe(400);
-    },
-  );
+  it('offers no way for a page to write a notification', () => {
+    const routes = require('../../src/routes/notifications.routes').default.stack.filter((l: any) => l.route)
+      .map((l: any) => `${Object.keys(l.route.methods)[0]} ${l.route.path}`);
+    expect(routes).not.toContain('post /');
+    expect(routes).toContain('put /mutes');
+  });
 
   it('cannot modify another user notification via markAsRead', async () => {
     store.set('users/victim/notifications/n1', { isRead: false, read: false, createdAt: 'x' });
@@ -422,7 +436,115 @@ describe('friend request, connection persistence, and duplicate prevention', () 
   });
 });
 
+describe('answering a request from the bell', () => {
+  const request = () => inbox('ravi').find((n) => n.type === 'friend_request')!;
+  const ask = async () => {
+    await new ConnectionService().sendRequest('asha', 'ravi');
+    const id = request().id;
+    return (actionState: string, uid = 'ravi') => call('setAction', { user: { uid }, params: { id }, body: { actionState } });
+  };
+
+  it('accepting really creates the connection, and pressing twice changes nothing', async () => {
+    const press = await ask();
+    expect((await press('accepted')).code).toBe(200);
+    expect(store.get('connections/asha__ravi')!.status).toBe('accepted');
+    expect(request()).toMatchObject({ actionState: 'accepted', isRead: true });
+    expect((await press('accepted')).code).toBe(200);
+    expect(inbox('asha').filter((n) => n.type === 'friend_accepted')).toHaveLength(1);
+  });
+
+  it('never says accepted for a request that was withdrawn', async () => {
+    const press = await ask();
+    store.delete('connections/asha__ravi');
+    conns.clear();
+    const res = await press('accepted');
+    expect(res.code).toBe(409);
+    expect(request().actionState).toBe('ignored');
+  });
+
+  it('refuses to accept something that is not a request, or is in another inbox', async () => {
+    store.set('users/ravi/notifications/plain', { type: 'system', isRead: false, createdAt: '1' });
+    expect((await call('setAction', { user: { uid: 'ravi' }, params: { id: 'plain' }, body: { actionState: 'accepted' } })).code).toBe(409);
+    const press = await ask();
+    expect((await press('accepted', 'mallory')).code).toBe(404);
+    expect(store.get('connections/asha__ravi')!.status).toBe('pending');
+  });
+
+  it('a cancelled request disappears and one answered elsewhere is closed', async () => {
+    const svc = new ConnectionService();
+    await svc.sendRequest('asha', 'ravi');
+    await svc.cancelRequest('asha', 'ravi');
+    expect(inbox('ravi')).toHaveLength(0);
+    await svc.sendRequest('asha', 'ravi');
+    await svc.respond('ravi', 'asha', false);
+    expect(request().actionState).toBe('declined');
+  });
+});
+
+describe('followers', () => {
+  it('announces a new follower once, even after following again', async () => {
+    const svc = new ConnectionService();
+    await svc.follow('asha', 'ravi');
+    await svc.follow('asha', 'ravi');
+    store.delete('follows/asha__ravi');
+    await svc.follow('asha', 'ravi');
+    expect(inbox('ravi')).toHaveLength(1);
+    expect(inbox('ravi')[0]).toMatchObject({ title: 'Name asha started following you', senderId: 'asha' });
+    expect(inbox('asha')).toHaveLength(0);
+  });
+});
+
 describe('direct message notifications', () => {
+  const connect = () => { store.set('connections/asha__ravi', { id: 'asha__ravi', users: ['asha', 'ravi'], status: 'accepted' }); };
+  const messages = (uid: string) => inbox(uid).filter((n) => n.type === 'dm.received');
+
+  it('folds a burst of messages into one entry, drops none, and starts again after reading', async () => {
+    connect();
+    const dm = new DmService();
+    for (const text of ['one', 'two', 'three', 'four', 'five']) { await dm.sendMessage('asha', 'ravi', text); await settle(); }
+    expect(messages('ravi')).toHaveLength(1);
+    expect(messages('ravi')[0]).toMatchObject({ title: '5 new messages from Name asha', body: 'five', isRead: false });
+    expect(messages('asha')).toHaveLength(0);
+
+    await dm.getThread('ravi', 'asha');
+    expect(messages('ravi')[0].isRead).toBe(true);
+    expect(await notificationService.getUnreadCount('ravi')).toBe(0);
+  });
+
+  it('stays quiet while the reader has the chat open, and for a muted chat', async () => {
+    connect();
+    const dm = new DmService();
+    await dm.sendMessage('asha', 'ravi', 'hi');
+    await settle();
+    await dm.getThread('ravi', 'asha');
+    const before = messages('ravi')[0].metadata.lastMessageId;
+    await dm.sendMessage('asha', 'ravi', 'still there?');
+    store.get('dmConversations/asha__ravi')!.unread.ravi = 0; // the open chat reloaded
+    await settle();
+    expect(messages('ravi')[0].metadata.lastMessageId).toBe(before);
+
+    store.set('connections/asha__zoe', { id: 'asha__zoe', users: ['asha', 'zoe'], status: 'accepted' });
+    expect((await call('setMuted', { user: { uid: 'zoe' }, body: { key: 'dm:asha', muted: true } })).body.mutedConversations).toEqual(['dm:asha']);
+    await dm.sendMessage('asha', 'zoe', 'hello');
+    await settle();
+    expect(messages('zoe')).toHaveLength(0);
+    await call('setMuted', { user: { uid: 'zoe' }, body: { key: 'dm:asha', muted: false } });
+    await dm.sendMessage('asha', 'zoe', 'hello again');
+    await settle();
+    expect(messages('zoe')).toHaveLength(1);
+  });
+
+  it('never shows encrypted text', async () => {
+    connect();
+    await new DmService().sendMessage('asha', 'ravi', 'e2ee:v1:Zm9vYmFy');
+    await settle();
+    expect(messages('ravi')[0].body).toBe('Open the chat to read it.');
+  });
+
+  it('refuses a malformed conversation key', async () => {
+    expect((await call('setMuted', { body: { key: '../x', muted: true } })).code).toBe(400);
+  });
+
   it('emits deduplicated DM notification to recipient with sender & conversation refs', async () => {
     const connSvc = new ConnectionService();
     await connSvc.sendRequest('asha', 'ravi');
@@ -430,31 +552,31 @@ describe('direct message notifications', () => {
 
     const dmSvc = new DmService();
     const msg = await dmSvc.sendMessage('asha', 'ravi', 'Hello Ravi!');
-    expect(publishedEvents).toHaveLength(1);
-    expect(publishedEvents[0].event).toBe('notification.created');
-    expect(publishedEvents[0].payload).toMatchObject({
-      id: `dm-${msg.id}`,
-      dedupeKey: `dm-${msg.id}`,
+    await settle();
+    expect(publishedEvents).toHaveLength(0); // private text no longer enters the queue
+    expect(inbox('ravi').find((n) => n.type === 'dm.received')).toMatchObject({
+      title: 'New message from Name asha',
       userId: 'ravi',
       recipientId: 'ravi',
       senderId: 'asha',
       targetId: 'asha__ravi',
       type: 'dm.received',
       actionUrl: '/community?tab=chats&dm=asha',
-      metadata: { senderId: 'asha', conversationId: 'asha__ravi', messageId: msg.id },
+      metadata: { senderId: 'asha', conversationId: 'asha__ravi', count: 1, lastMessageId: msg.id },
     });
 
-    // Simulate BullMQ worker retry with same payload -> zero duplicate notification
-    await notificationService.createNotificationOnce(publishedEvents[0].payload);
-    await notificationService.createNotificationOnce(publishedEvents[0].payload);
-    expect(inbox('ravi').filter((n) => n.type === 'dm.received')).toHaveLength(1);
+    // The same message announced twice is still one message
+    await notifyDirectMessage('asha', 'ravi', msg);
+    expect(inbox('ravi').find((n) => n.type === 'dm.received')!.metadata.count).toBe(1);
   });
 
   it('rejects DM to unconnected or self users without emitting notifications', async () => {
     const dmSvc = new DmService();
     await expect(dmSvc.sendMessage('asha', 'stranger', 'Hi')).rejects.toThrow(/connected/i);
     await expect(dmSvc.sendMessage('asha', 'asha', 'Self')).rejects.toThrow(/yourself/i);
-    expect(publishedEvents).toHaveLength(0);
+    await settle();
+    expect(inbox('stranger')).toHaveLength(0);
+    expect(inbox('asha')).toHaveLength(0);
   });
 });
 

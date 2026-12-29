@@ -61,7 +61,10 @@ const BOOLEAN_MAPS: Record<string, string[]> = {
   consent: ['marketing', 'transactional'],
 };
 
-/** Keeps only known keys with the right type. */
+/** `dm:{uid}` or `group:{groupId}`. */
+export const isMuteKey = (v: unknown): v is string => typeof v === 'string' && /^(dm|group):[A-Za-z0-9_-]{1,128}$/.test(v);
+
+/** Keeps only known keys with the right type. Muted conversations have their own route. */
 export function sanitizePreferences(body: unknown): Record<string, any> {
   const input = (body && typeof body === 'object' ? body : {}) as Record<string, any>;
   const out: Record<string, any> = {};

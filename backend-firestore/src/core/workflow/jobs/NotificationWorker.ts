@@ -4,12 +4,8 @@ import { logger } from '../../../utils/logger';
 import { NotificationPayload, NotificationValidator, NotificationLogger, NotificationAnalytics } from '../../notifications/NotificationEngine';
 import { notificationService } from '../../../services/notification/notification.service';
 import { deviceService } from '../../../services/notification/device.service';
-import { aiNotificationProcessor } from '../../notifications/AiNotificationProcessor';
-import { emailNotificationService } from '../../notifications/EmailNotificationService';
 import { templateEngine } from '../../notifications/templates/TemplateEngine';
 import { SchedulingEngine } from '../../notifications/SchedulingEngine';
-import { container, TOKENS } from '../../di/container';
-import { NotificationIntelligenceService } from '../../notifications/NotificationIntelligenceService';
 import { deliveryOrchestrator } from '../../notifications/DeliveryOrchestrator';
 import { createClient } from 'redis';
 import { db } from '../../../config/firebase'; // 'admin' is not exported, we use getFirestore or admin messaging
@@ -19,6 +15,14 @@ import { noteRedisError, scheduleQuotaRecovery } from '../../../services/redisQu
 
 /** How often to scan for jobs whose worker died mid-flight. See the note at the use site. */
 const STALLED_INTERVAL_MS = Number(process.env.BULLMQ_STALLED_INTERVAL_MS || 300_000);
+
+/**
+ * Where a notification may go besides the inbox. A fixed rule, not a model: titles and bodies can be
+ * private, and a fact must arrive as it was written.
+ */
+export function externalChannels(payload: Pick<NotificationPayload, 'priority'>): ('push' | 'email' | 'whatsapp' | 'sms')[] {
+  return payload.priority === 'critical' ? ['push', 'email', 'whatsapp', 'sms'] : ['push'];
+}
 
 class NotificationWorker {
   private worker: Worker | null = null;
@@ -58,7 +62,7 @@ class NotificationWorker {
       async (job: Job) => {
         try {
           if (job.name === 'notification.process') {
-            await this.handleProcessNotification(job.data as NotificationPayload);
+            await this.handleProcessNotification(job.data as NotificationPayload, job.id);
           }
         } catch (error) {
           logger.error(`[NotificationWorker] Job ${job.id} failed`, { error });
@@ -118,171 +122,104 @@ class NotificationWorker {
     });
   }
 
-  private async handleProcessNotification(rawPayload: any): Promise<void> {
+  private async handleProcessNotification(rawPayload: any, jobId?: string): Promise<void> {
     try {
-      // 1. Validate Payload
       const payload = NotificationValidator.validate(rawPayload);
-
-      // 2. Preference Engine Check (security notifications can never be muted)
       const preferences = await notificationService.getPreferences(payload.userId);
-      
+
+      // Security notifications can never be muted
       if (payload.category !== 'security' && preferences[payload.category] === false) {
         logger.info(`[NotificationWorker] Dropped notification ${payload.type} for user ${payload.userId} (muted by preference)`);
         NotificationAnalytics.trackFailed(payload, 'Muted by Preferences');
         return;
       }
 
-      // 3. Smart Rate Limiting & Anti-Spam (Redis)
-      // Anti-spam is best-effort: when the broker is disabled the whole block
-      // is skipped (analogous to BullMQ being nulled in the constructor) and
-      // delivery proceeds via the *same* downstream direct-channel APIs that
-      // the broker-backed path uses \u2014 FCM HTTP (admin.messaging()), Twilio
-      // HTTP, the project's configured email provider (see emailNotificationService),
-      // and the Firebase in-app center. There is no in-memory queue-of-record
-      // anywhere; we just lose the dedupe layer.
+      // The inbox comes first and is never delayed, limited or rewritten: only interruptions are.
+      if (!payload.inAppId) {
+        if (payload.templateId) {
+          const rendered = templateEngine.render(payload.templateId, payload.templateVariables || {}, 'inApp');
+          if (rendered) {
+            if (rendered.title) payload.title = rendered.title;
+            payload.body = rendered.body;
+          }
+        }
+        // Falls back to the job's own id, so a retried job cannot write twice.
+        const { id, duplicate } = await notificationService.createNotificationOnce(
+          payload,
+          payload.dedupeKey || payload.id || (jobId ? `job-${jobId}` : undefined),
+        );
+        if (duplicate) {
+          logger.info(`[NotificationWorker] Skipping duplicate notification ${payload.type} (${id})`);
+          return;
+        }
+        payload.inAppId = id;
+        NotificationLogger.logCreated(payload);
+        NotificationAnalytics.trackDelivered(payload);
+      }
+
+      const channels = externalChannels(payload).filter((ch) => {
+        if (ch === 'push') return preferences.channels.push;
+        if (ch === 'email') return preferences.channels.email && notificationService.emailAllowed(preferences, payload.category);
+        if (ch === 'whatsapp') return preferences.channels.whatsapp && preferences.whatsappNumber;
+        return preferences.channels.sms && preferences.phoneNumber;
+      });
+      const tokens = channels.includes('push') ? await deviceService.getTokens(payload.userId) : [];
+      const others = channels.filter((ch) => ch !== 'push');
+      if (!tokens.length && !others.length) return;
+
+      const delayMs = SchedulingEngine.calculateDelay(payload.priority || 'low', preferences.quietHours, preferences.timezone);
+      if (delayMs > 0) {
+        const { backgroundQueue } = require('./BackgroundQueue');
+        await backgroundQueue.enqueueNotification(payload, 3, 1000, delayMs);
+        logger.info(`[NotificationWorker] Held push for ${payload.type} (user ${payload.userId}) for ${delayMs}ms: quiet hours.`);
+        return;
+      }
+
+      // At most three interruptions of one kind a minute. The inbox already has every one of them.
       if (this.redisClient) {
         const rateLimitKey = `notif:ratelimit:${payload.userId}:${payload.type}`;
         const recentCount = await this.redisClient.incr(rateLimitKey);
-
-        if (recentCount === 1) {
-          // First occurrence, set expiry (e.g., 60 seconds)
-          await this.redisClient.expire(rateLimitKey, 60);
-        } else if (recentCount > 3) {
-          // Prevent duplicate spam (more than 3 identical events in 60s)
-          logger.warn(`[NotificationWorker] Suppressed duplicate spam for ${payload.type} (User: ${payload.userId})`);
-          NotificationAnalytics.trackFailed(payload, 'Rate Limited (Anti-Spam)');
+        if (recentCount === 1) await this.redisClient.expire(rateLimitKey, 60);
+        else if (recentCount > 3) {
+          NotificationAnalytics.trackFailed(payload, 'Push rate limited');
           return;
         }
-      } else {
-        logger.debug(`[NotificationWorker] Anti-spam skipped for ${payload.type} (User: ${payload.userId}) \u2014 broker disabled.`);
       }
 
-      // 4. AI Urgency & Timing Recommendations (NotificationIntelligenceService)
-      const intelService = container.resolve<NotificationIntelligenceService>(TOKENS.NotificationIntelligenceService);
-      const recommendation = await intelService.evaluate(payload);
-
-      payload.priority = recommendation.priority;
-      if (recommendation.customBody) {
-        payload.body = recommendation.customBody;
-      }
-
-      // If AI classifies it as silent spam, drop it
-      if (payload.priority === 'silent') {
-        logger.info(`[NotificationWorker] AI classified ${payload.type} as silent spam. Dropping.`);
-        NotificationAnalytics.trackFailed(payload, 'AI Classified Silent');
-        return;
-      }
-
-      // 4.5 Timezone-Aware Quiet Hours Scheduling
-      const delayMs = SchedulingEngine.calculateDelay(
-        payload.priority,
-        preferences.quietHours,
-        preferences.timezone
-      );
-      
-      if (delayMs > 0) {
-        // Re-enqueue job with delay offset
-        const { backgroundQueue } = require('./BackgroundQueue');
-        await backgroundQueue.enqueueNotification(payload, 3, 1000, delayMs);
-        logger.info(`[NotificationWorker] Rescheduled notification ${payload.type} for user ${payload.userId} in ${delayMs}ms due to quiet hours.`);
-        return;
-      }
-
-      // 4.7 Centralized Template rendering (In-App)
-      if (payload.templateId) {
-        const rendered = templateEngine.render(payload.templateId, payload.templateVariables || {}, 'inApp');
-        if (rendered) {
-          if (rendered.title) payload.title = rendered.title;
-          payload.body = rendered.body;
-        }
-      }
-
-      // 5. Deliver to In-App Center (Firestore) idempotently so BullMQ retries never duplicate
-      const { id: createdId, duplicate } = await notificationService.createNotificationOnce(
-        payload,
-        payload.dedupeKey || payload.id,
-      );
-      if (duplicate) {
-        logger.info(`[NotificationWorker] Skipping duplicate notification ${payload.type} (${createdId})`);
-        return;
-      }
-      NotificationLogger.logCreated(payload);
-      NotificationAnalytics.trackDelivered(payload);
-
-      // 6. Channel Selection: Combine AI Recommendations & User Preferences
-      const activeChannels = recommendation.recommendedChannels.filter(ch => {
-        if (ch === 'in_app') return true;
-        if (ch === 'push') return preferences.channels.inApp && preferences.channels.push;
-        if (ch === 'email') return preferences.channels.email && notificationService.emailAllowed(preferences, payload.category);
-        if (ch === 'whatsapp') return preferences.channels.whatsapp && preferences.whatsappNumber;
-        if (ch === 'sms') return preferences.channels.sms && preferences.phoneNumber;
-        return false;
-      });
-
-      // 7. Multi-Channel Routing (FCM / Push)
-      if (activeChannels.includes('push')) {
-        try {
-          const tokens = await deviceService.getTokens(payload.userId);
-          if (tokens.length > 0) {
-            const pushRender = payload.templateId
-              ? templateEngine.render(payload.templateId, payload.templateVariables || {}, 'push')
-              : null;
-            const pushTitle = pushRender?.title || payload.title;
-            const pushBody = pushRender?.body || payload.body;
-
-            const message = {
-              notification: {
-                title: pushTitle,
-                body: pushBody,
-              },
-              data: {
-                type: payload.type,
-                actionUrl: payload.actionUrl && /^\/(?![/\\])/.test(payload.actionUrl) ? payload.actionUrl : '',
-                id: createdId
-              },
-              tokens: tokens,
-            };
-            
-            const start = Date.now();
-            const response = await admin.messaging().sendEachForMulticast(message);
-            const latency = Date.now() - start;
-            await NotificationAnalytics.trackSent(payload, 'push', latency, 0.0);
-            
-            // Clean up stale tokens
-            const failedTokens: string[] = [];
-            response.responses.forEach((resp: any, idx: number) => {
-              if (!resp.success) {
-                const error = resp.error;
-                if (error?.code === 'messaging/invalid-registration-token' ||
-                    error?.code === 'messaging/registration-token-not-registered') {
-                  failedTokens.push(tokens[idx]);
-                }
-              }
-            });
-
-            // Async cleanup
-            failedTokens.forEach(token => {
-              deviceService.unregisterToken(payload.userId, token).catch(() => {});
-            });
-
-            logger.info(`[NotificationWorker] FCM Push sent to ${tokens.length - failedTokens.length} devices for ${payload.userId}`);
-          }
-        } catch (fcmErr) {
-          logger.error(`[NotificationWorker] FCM Push failed for ${payload.userId}`, fcmErr);
-        }
-      }
-
-      // 8. Dispatch to external channels (SMS, WhatsApp, Email) via Orchestrator fallbacks
-      const externalChannels = activeChannels.filter(ch => ch === 'sms' || ch === 'whatsapp' || ch === 'email');
-      if (externalChannels.length > 0) {
-        await deliveryOrchestrator.routeDelivery(payload, externalChannels, preferences);
-      }
+      if (tokens.length) await this.sendPush(payload, payload.inAppId, tokens);
+      if (others.length) await deliveryOrchestrator.routeDelivery(payload, others, preferences);
     } catch (error: any) {
-      NotificationLogger.logFailed(error, rawPayload);
+      // Never the payload: it may hold private text.
+      NotificationLogger.logFailed(error, { type: rawPayload?.type, userId: rawPayload?.userId });
       throw error;
     }
   }
 
+  private async sendPush(payload: NotificationPayload, inAppId: string, tokens: string[]): Promise<void> {
+    try {
+      const rendered = payload.templateId
+        ? templateEngine.render(payload.templateId, payload.templateVariables || {}, 'push')
+        : null;
+      const start = Date.now();
+      const response = await admin.messaging().sendEachForMulticast({
+        notification: { title: rendered?.title || payload.title, body: rendered?.body || payload.body },
+        data: {
+          type: payload.type,
+          actionUrl: payload.actionUrl && /^\/(?![/\\])/.test(payload.actionUrl) ? payload.actionUrl : '',
+          id: inAppId,
+        },
+        tokens,
+      });
+      await NotificationAnalytics.trackSent(payload, 'push', Date.now() - start, 0.0);
+
+      const stale = tokens.filter((_, i) => ['messaging/invalid-registration-token', 'messaging/registration-token-not-registered']
+        .includes((response.responses[i]?.error as any)?.code));
+      stale.forEach((token) => { deviceService.unregisterToken(payload.userId, token).catch(() => {}); });
+      logger.info(`[NotificationWorker] FCM Push sent to ${tokens.length - stale.length} devices for ${payload.userId}`);
+    } catch (fcmErr) {
+      logger.error(`[NotificationWorker] FCM Push failed for ${payload.userId}`, fcmErr);
+    }
+  }
 
   async close(): Promise<void> {
     try {
