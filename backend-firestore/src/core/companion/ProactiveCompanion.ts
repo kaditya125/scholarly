@@ -1,7 +1,11 @@
 import { container, TOKENS } from '../di/container';
 import { IMemoryProvider } from '../interfaces/IMemoryProvider';
-import { db } from '../../config/firebase';
+import { notificationService } from '../../services/notification/notification.service';
 import { UserProfileService } from '../../services/userProfile.service';
+import { examDateFor } from '../../services/companion/companionBrief.service';
+
+/** Days before an exam worth a reminder. Naming the days, not a range, keeps it from repeating nightly. */
+const COUNTDOWN_DAYS = [45, 30, 14, 7, 3, 1, 0];
 
 export interface CompanionTriggerResult {
   userId: string;
@@ -28,15 +32,17 @@ export class ProactiveCompanion {
 
     const examName = profile?.targetExam || 'your exam';
 
-    // 1. Exam Countdown (if target year is set)
-    if (profile?.targetYear) {
-      const examYear = parseInt(profile.targetYear);
-      const now = new Date();
-      const daysRemaining = Math.max(0, Math.ceil((new Date(examYear, 0, 1).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-      if (daysRemaining > 0 && daysRemaining <= 60) {
-        return this.triggerAction(userId, 'EXAM_COUNTDOWN',
-          `⏰ ${examName} is approximately ${daysRemaining} days away! Let's make every study session count. Would you like me to create an intensive revision plan for the remaining days?`);
-      }
+    // 1. Exam countdown, from a date somebody really set: the official notice or the student's own
+    // target. It used to count down to 1 January of the target year, a date no exam is held on.
+    const examDate = await examDateFor(userId, profile).catch(() => null);
+    const days = examDate?.daysRemaining ?? null;
+    if (examDate && days !== null && COUNTDOWN_DAYS.includes(days)) {
+      const when = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+      const subject = examDate.status === 'OFFICIAL' ? `${examName}${examDate.stage ? ` ${examDate.stage}` : ''} is ${when}`
+        : examDate.status === 'TENTATIVE' ? `${examName} may be ${when} (tentative date, please check the official notice)`
+        : `The exam date you set for ${examName} is ${when}`;
+      return this.triggerAction(userId, 'EXAM_COUNTDOWN',
+        `${subject}. A good time to revise the important topics and try a previous-year paper.`);
     }
 
     // 2. Burnout Detection (High time spent, low retention/consistency)
@@ -77,12 +83,15 @@ export class ProactiveCompanion {
     // In a real system, this might push a notification to FCM (Firebase Cloud Messaging),
     // send an email, or insert an unread message into their chat history.
     
-    await db.collection('users').doc(userId).collection('notifications').add({
+    await notificationService.notifyInApp({
+      userId,
+      category: 'recommendation',
       type: 'PROACTIVE_COMPANION',
-      action,
-      message,
-      read: false,
-      timestamp: new Date().toISOString()
+      title: 'A suggestion from your study companion',
+      body: message,
+      priority: 'medium',
+      actionUrl: '/chat',
+      metadata: { action },
     });
 
     return { userId, triggered: true, action, message };

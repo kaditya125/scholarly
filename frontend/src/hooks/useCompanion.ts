@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { MascotActionName, StudentMascotHandle } from '../components/dashboard/StudentMascotStage';
-import { NAV_OPENED_EVENT, reactionFor, stepHint, takeCompanionMoment } from '../lib/companionMoments';
+import { NAV_OPENED_EVENT, stepHint } from '../lib/companionMoments';
 import {
   angryMs,
   calmDownReply,
@@ -8,7 +8,6 @@ import {
   guideKeyFor,
   guideText,
   lookPointFor,
-  momentSpeech,
   nextSurpriseHint,
   noticeableAt,
   notificationSpeech,
@@ -24,6 +23,11 @@ import {
   type TouchZone,
 } from '../lib/companionGuide';
 import { useNotificationStore } from '../lib/store/useNotificationStore';
+import { adviceToGive, companionBrain, markAdviceGiven, PRIORITY } from '../lib/companion/brain';
+import { EMOTIONS, type Emotion } from '../lib/companion/emotions';
+import { onCompanionEvent, takeKeptEvent, type CompanionEvent } from '../lib/companion/events';
+import { useCompanionBrief } from './ai/usePersonalLibrary';
+import { openActivities, useCompanionAction } from './companion/useCompanionAction';
 
 /** Higher wins: a tip never talks over a message or a test result. */
 const enum Priority { Tip, Reply, Alert, Result }
@@ -62,6 +66,7 @@ export function useCompanion(
   const calmTimer = useRef<number | null>(null);
   const hoverTimer = useRef<number | null>(null);
   const foundRef = useRef<SurpriseId[]>([]);
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     foundRef.current = uid ? readSurprises(uid) : [];
@@ -95,6 +100,22 @@ export function useCompanion(
     mascotRef.current?.playReaction(clips, opts);
   }, [mascotRef]);
 
+  /** Acts an emotion out, and keeps its face for a moment after the gesture. */
+  const feel = useCallback((emotion: Emotion, opts?: { afterCurrent?: boolean }) => {
+    act(EMOTIONS[emotion].clips, opts);
+    mascotRef.current?.express(emotion);
+  }, [act, mascotRef]);
+
+  const react = useCallback((e: CompanionEvent): boolean => {
+    const r = companionBrain.react(e, { now: Date.now(), inAssessment: false });
+    if (!r) return false;
+    feel(r.emotion, { afterCurrent: true });
+    if (r.then) act(EMOTIONS[r.then].clips, { afterCurrent: true });
+    const rank = r.priority >= PRIORITY.achievement ? Priority.Result : r.priority >= PRIORITY.advice ? Priority.Alert : Priority.Reply;
+    if (r.text) say({ text: r.text, tone: r.tone, ...(e.type === 'long_study_session' ? { action: { label: 'Take a break', id: 'break' as const } } : {}) }, rank);
+    return true;
+  }, [act, feel, say]);
+
   const pointAt = useCallback((el: Element | null): MascotActionName => {
     const me = slotRef.current?.querySelector('[data-companion]')?.getBoundingClientRect();
     return me && el ? pointTowards(me, el.getBoundingClientRect()) : 'Point_Right';
@@ -114,11 +135,31 @@ export function useCompanion(
   }, [uid, act]);
 
   const onReady = useCallback(() => {
-    const moment = takeCompanionMoment();
-    if (!moment) return;
-    act(reactionFor(moment), { afterCurrent: true });
-    say(momentSpeech(moment), Priority.Result);
-  }, [act, say]);
+    setIsReady(true);
+    const kept = takeKeptEvent();
+    if (kept) react(kept);
+  }, [react]);
+
+  useEffect(() => (isReady ? onCompanionEvent(react) : undefined), [isReady, react]);
+
+  // One piece of advice per visit, once the hello is over, and only if it has not been given lately
+  const brief = useCompanionBrief().data;
+  const runAction = useCompanionAction();
+  const adviceRef = useRef<ReturnType<typeof adviceToGive<NonNullable<typeof brief>['recommendations'][number]>>>(null);
+  useEffect(() => {
+    if (!isReady || !uid || !brief || adviceRef.current) return;
+    const timer = window.setTimeout(() => {
+      const next = adviceToGive(uid, brief.recommendations);
+      if (!next || lineRef.current) return;
+      adviceRef.current = next;
+      markAdviceGiven(uid, next.id);
+      const exam = next.kind === 'EXAM_APPROACHING';
+      feel(exam ? 'focused' : next.kind === 'STRETCH' ? 'proud' : 'encouraging', { afterCurrent: true });
+      const label = next.actions[0]?.label ?? '';
+      say({ text: companionBrain.say(`advice:${next.kind}`, next.speech), tone: exam ? 'alert' : 'friendly', action: label && label.length <= 36 ? { label, id: 'advice' } : undefined }, exam ? Priority.Alert : Priority.Reply);
+    }, 9000);
+    return () => window.clearTimeout(timer);
+  }, [isReady, uid, brief, feel, say]);
 
   const onTouch = useCallback((zone: TouchZone, walking: boolean) => {
     if (walking) {
@@ -129,15 +170,18 @@ export function useCompanion(
     moodRef.current = mood;
     if (!reply) return;
     act(reply.clips);
+    mascotRef.current?.express(reply.feeling);
     say({ ...reply.speech, note: reply.surprise && discover(reply.surprise) }, Priority.Alert);
     if (mood.angryUntil) {
       if (calmTimer.current != null) window.clearTimeout(calmTimer.current);
       calmTimer.current = window.setTimeout(() => {
-        act(calmDownReply.clips, { afterCurrent: true });
-        say(calmDownReply.speech, Priority.Reply);
+        const calm = calmDownReply();
+        act(calm.clips, { afterCurrent: true });
+        mascotRef.current?.express(calm.feeling);
+        say(calm.speech, Priority.Reply);
       }, angryMs);
     }
-  }, [act, discover, say]);
+  }, [act, discover, mascotRef, say]);
 
   const onSpin = useCallback((turns: number) => {
     if (turns >= 2) {
@@ -288,8 +332,7 @@ export function useCompanion(
         hiddenAt = Date.now();
       } else if (hiddenAt && Date.now() - hiddenAt > AWAY_MS) {
         hiddenAt = 0;
-        act(['Wave_Greeting'], { hint: true });
-        say({ text: 'You’re back! I missed you. Ready to continue?', tone: 'happy' }, Priority.Reply);
+        react({ type: 'student_returned', minutes: 1 });
       }
     };
     restart();
@@ -302,7 +345,7 @@ export function useCompanion(
       window.removeEventListener('keydown', restart);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [act, say]);
+  }, [act, react, say]);
 
   useEffect(() => () => {
     [lineTimer, calmTimer, hoverTimer].forEach((t) => t.current != null && window.clearTimeout(t.current));
@@ -313,7 +356,7 @@ export function useCompanion(
     if (hoverTimer.current != null) window.clearTimeout(hoverTimer.current);
     hoverTimer.current = window.setTimeout(() => {
       act(stepHint(id, done, pointAt(card)), { hint: true });
-      const text = done ? 'You’ve already done this one. Proud of you!' : STEP_SPEECH[id];
+      const text = done ? 'You’ve already done this one. Nicely done!' : STEP_SPEECH[id];
       if (text) say({ text, tone: done ? 'happy' : 'friendly' }, Priority.Tip);
     }, 140);
   }, [act, pointAt, say]);
@@ -323,8 +366,11 @@ export function useCompanion(
       window.dispatchEvent(new Event(OPEN_NOTIFICATIONS_EVENT));
       act(['Nod_Yes'], { afterCurrent: true });
     }
+    if (lineRef.current?.action?.id === 'break') openActivities();
+    const advised = lineRef.current?.action?.id === 'advice' ? adviceRef.current?.actions[0] : undefined;
     show(null);
-  }, [act, show]);
+    if (advised) runAction(advised);
+  }, [act, runAction, show]);
 
   /** Reacts to something the student did on the dashboard itself. */
   const reply = useCallback((clips: MascotActionName[], text: string, tone: CompanionSpeech['tone'] = 'friendly') => {

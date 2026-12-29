@@ -997,15 +997,6 @@ export default function Settings() {
                   selected={selectedPlan === 'pro'} onSelect={() => setSelectedPlan('pro')}
                 />
               )}
-
-              {/* Institution / Custom card */}
-              <div className="rounded-2xl bg-neutral-900 text-white p-5 flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-[15px] font-bold">Institution &amp; Schools</div>
-                  <p className="text-[13px] text-neutral-300 mt-1 max-w-md leading-snug">Custom per-seat pricing, onboarding support, and institutional curriculum setup.</p>
-                </div>
-                <Link to="/contact" className="shrink-0 px-4 py-2 rounded-lg bg-white text-neutral-900 text-[11px] font-bold uppercase tracking-wide hover:opacity-90 transition-opacity">Talk to us</Link>
-              </div>
             </div>
 
             <div className="flex justify-end mt-6">

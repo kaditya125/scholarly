@@ -50,6 +50,7 @@ import { FocusAreasWidget } from "../components/dashboard/FocusAreasWidget";
 import { StudentMascot3D, type StudentMascotHandle } from "../components/dashboard/StudentMascot3D";
 import { useCompanion } from "../hooks/useCompanion";
 import { useDockedCompanion } from "../hooks/useDockedCompanion";
+import { useStudentMilestones } from "../hooks/companion/useStudentMilestones";
 import { SURPRISE_COUNT } from "../lib/companionGuide";
 import { getExamAvatar } from "../lib/examAvatars";
 import { getExamDoubts } from "../lib/examDoubts";
@@ -119,6 +120,7 @@ export default function StudentDashboard() {
   const mascotBoxRef = useRef<HTMLDivElement | null>(null);
   const lastThinkRef = useRef(0);
   const companion = useCompanion(user?.uid, mascotRef, mascotSlotRef);
+  useStudentMilestones(user?.uid, stats?.gamification?.studyStreakDays, stats?.gamification?.badges);
   const dock = useDockedCompanion(mascotSlotRef, mascotBoxRef, mascotRef);
   const lastExplainRef = useRef(0);
   const lastEmptyAskRef = useRef(0);

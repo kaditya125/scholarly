@@ -123,11 +123,10 @@ class NotificationWorker {
       // 1. Validate Payload
       const payload = NotificationValidator.validate(rawPayload);
 
-      // 2. Preference Engine Check
+      // 2. Preference Engine Check (security notifications can never be muted)
       const preferences = await notificationService.getPreferences(payload.userId);
       
-      // If the user has disabled this category, drop the notification
-      if (preferences[payload.category] === false) {
+      if (payload.category !== 'security' && preferences[payload.category] === false) {
         logger.info(`[NotificationWorker] Dropped notification ${payload.type} for user ${payload.userId} (muted by preference)`);
         NotificationAnalytics.trackFailed(payload, 'Muted by Preferences');
         return;
@@ -198,8 +197,15 @@ class NotificationWorker {
         }
       }
 
-      // 5. Deliver to In-App Center (Firestore)
-      await notificationService.createNotification(payload);
+      // 5. Deliver to In-App Center (Firestore) idempotently so BullMQ retries never duplicate
+      const { id: createdId, duplicate } = await notificationService.createNotificationOnce(
+        payload,
+        payload.dedupeKey || payload.id,
+      );
+      if (duplicate) {
+        logger.info(`[NotificationWorker] Skipping duplicate notification ${payload.type} (${createdId})`);
+        return;
+      }
       NotificationLogger.logCreated(payload);
       NotificationAnalytics.trackDelivered(payload);
 
@@ -207,7 +213,7 @@ class NotificationWorker {
       const activeChannels = recommendation.recommendedChannels.filter(ch => {
         if (ch === 'in_app') return true;
         if (ch === 'push') return preferences.channels.inApp && preferences.channels.push;
-        if (ch === 'email') return preferences.channels.email;
+        if (ch === 'email') return preferences.channels.email && notificationService.emailAllowed(preferences, payload.category);
         if (ch === 'whatsapp') return preferences.channels.whatsapp && preferences.whatsappNumber;
         if (ch === 'sms') return preferences.channels.sms && preferences.phoneNumber;
         return false;
@@ -231,8 +237,8 @@ class NotificationWorker {
               },
               data: {
                 type: payload.type,
-                actionUrl: payload.actionUrl || '',
-                id: (payload as any).id || ''
+                actionUrl: payload.actionUrl && /^\/(?![/\\])/.test(payload.actionUrl) ? payload.actionUrl : '',
+                id: createdId
               },
               tokens: tokens,
             };

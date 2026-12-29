@@ -145,7 +145,7 @@ function homeMain(): string {
     ul(exams),
     h2('Pricing'),
     p(
-      `A free tier at ₹0 with monthly usage limits. ${esc(SITE.name)} Pro at a launch price of ₹${PRO_MONTHLY_INR}/month, or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year (₹${PRO_YEARLY_PER_MONTH_INR}/month); the regular price is ₹${PRO_REGULAR_MONTHLY_INR}/month. Schools and coaching centres: custom per-seat pricing. ${a('/pricing', 'See pricing')}`,
+      `A free tier at ₹0 with monthly usage limits. ${esc(SITE.name)} Pro at a launch price of ₹${PRO_MONTHLY_INR}/month, or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year (₹${PRO_YEARLY_PER_MONTH_INR}/month); the regular price is ₹${PRO_REGULAR_MONTHLY_INR}/month. ${a('/pricing', 'See pricing')}`,
     ),
     h2('Who builds Sadhya'),
     p(
@@ -221,11 +221,10 @@ function pricingMain(): string {
   return [
     `<p style="${EYEBROW}">Plans</p>`,
     `<h1 style="${H1}">Pricing</h1>`,
-    p('The tutor, your notebooks and the practice engine are free to use. Pro lifts the limits and adds the studio.'),
+    p('Both plans use the same tutor, notebooks and question bank. Pro raises how much you can use each month.'),
     ul([
-      '<strong>Free Starter</strong> — ₹0, forever. Monthly usage limits; no card required.',
-      `<strong>${esc(SITE.name)} Pro</strong> — launch price ₹${PRO_MONTHLY_INR}/month, or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')} billed yearly (₹${PRO_YEARLY_PER_MONTH_INR}/month). Regular price ₹${PRO_REGULAR_MONTHLY_INR}/month.`,
-      '<strong>Institution</strong> — custom per-seat pricing for schools, coaching centres and batch educators.',
+      '<strong>Free</strong> — ₹0, forever. Monthly usage limits; no card required.',
+      `<strong>${esc(SITE.name)} Pro</strong> — launch price ₹${PRO_MONTHLY_INR}/month, or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')} for a 12-month pass (₹${PRO_YEARLY_PER_MONTH_INR}/month). Regular price ₹${PRO_REGULAR_MONTHLY_INR}/month.`,
     ]),
     p(`Payments are processed by Razorpay and billed by ${esc(SITE.legalEntity)}. ${a('/refunds', 'Refunds & cancellation')} · ${a('/terms', 'Terms of Service')}`),
   ].join('');

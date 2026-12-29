@@ -259,7 +259,7 @@ export function registerEventSubscribers(): { registered: boolean } {
       payload.userId,
       'Podcast Ready',
       `Your podcast has been successfully generated (${Math.round(payload.durationMs / 60000)} mins).`,
-      `/podcast/${payload.podcastId}`
+      `/podcasts?id=${payload.podcastId}`
     );
     await eventBus.publish('notification.created', notification);
   });

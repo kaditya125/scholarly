@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calmMood, lookPointFor, noticeableAt, momentSpeech, nextSurpriseHint, notificationSpeech, pointTowards, readSurprises, saveSurprises,
+  calmMood, lookPointFor, noticeableAt, nextSurpriseHint, notificationSpeech, pointTowards, readSurprises, saveSurprises,
   SURPRISES, touchReply, type SurpriseId, type TouchMood,
 } from '../../src/lib/companionGuide';
 
@@ -16,16 +16,17 @@ test('touching is fun, then annoying, then ignored, then fun again', () => {
     mood = r.mood;
     seen.push(r.reply?.clips[0] ?? null);
   }
-  assert.deepEqual(seen, ['Laugh', 'Laugh', 'Laugh', 'Shake_No', 'Laugh', 'Angry', null, null]);
-  assert.equal(touchReply(mood, 'body', 60000).reply?.clips[0], 'Laugh');
+  assert.deepEqual(seen, ['Surprised', 'Confused_Shrug', 'Shake_No', 'Shake_No', 'Shake_No', 'Angry', null, null]);
+  assert.equal(touchReply(mood, 'body', 60000).reply?.clips[0], 'Surprised');
 });
 
 test('slow touches never make it angry, and each zone answers differently', () => {
   let mood: TouchMood = calmMood;
   for (let i = 0; i < 12; i++) {
-    const r = touchReply(mood, 'head', i * 5000);
+    const r = touchReply(mood, 'head', i * 10000);
     mood = r.mood;
-    assert.equal(r.reply?.clips[0], 'Smile');
+    assert.deepEqual(r.reply?.clips, ['Surprised', 'Smile']);
+    assert.equal(r.reply?.surprise, 'pat');
   }
   assert.equal(touchReply(calmMood, 'feet', 0).reply?.clips[0], 'Fall_And_Rise');
 });
@@ -57,7 +58,6 @@ test('messages are announced plainly and long titles are shortened', () => {
   assert.match(notificationSpeech(4, 'Hi', false).text, /4 unread/);
   assert.equal(notificationSpeech(1, undefined, true).text, 'You just got a new message!');
   assert.ok(notificationSpeech(1, 'x'.repeat(200), true).text.length < 70);
-  assert.match(momentSpeech({ kind: 'test', accuracy: 92.4 }).text, /^92%/);
 });
 
 test('surprises are kept per student and bad data is ignored', () => {

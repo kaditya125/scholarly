@@ -114,14 +114,26 @@ export class BackgroundQueue {
   }
 
   async enqueueNotification(payload: NotificationPayload, retries = 3, backoffMs = 1000, delayMs = 0): Promise<void> {
-    if (!this.notificationQueue) return;
-    await this.notificationQueue.add('notification.process', payload, {
-      attempts: retries,
-      backoff: { type: 'exponential', delay: backoffMs },
-      removeOnComplete: true,
-      removeOnFail: 100,
-      delay: delayMs
-    });
+    if (!this.notificationQueue) return this.deliverInApp(payload, queueBrokerDisabledReason());
+    try {
+      await this.notificationQueue.add('notification.process', payload, {
+        attempts: retries,
+        backoff: { type: 'exponential', delay: backoffMs },
+        removeOnComplete: true,
+        removeOnFail: 100,
+        delay: delayMs
+      });
+    } catch (error: any) {
+      await this.deliverInApp(payload, error?.message || 'enqueue failed');
+    }
+  }
+
+  /** No broker, or it refused the job (e.g. quota): the inbox needs neither, so the student still gets it. */
+  private async deliverInApp(payload: NotificationPayload, reason: string): Promise<void> {
+    logger.warn(`[BackgroundQueue] Notification ${payload.type} delivered in-app only (${reason})`);
+    // Required lazily: the service reaches Firestore, which importing the queue must not do.
+    const { notificationService } = require('../../../services/notification/notification.service');
+    await notificationService.notifyInApp(payload);
   }
 
   async close(): Promise<void> {

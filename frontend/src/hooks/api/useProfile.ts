@@ -33,6 +33,8 @@ export function useProfile() {
     mutationFn: (patch: ProfileUpdate) => profileApi.update(user!.uid, patch),
     onSuccess: (updated) => {
       queryClient.setQueryData(key, updated);
+      // Another exam or course is another library, and other advice
+      for (const what of ['personal_library', 'library_papers', 'library_chapters', 'companion_brief']) queryClient.invalidateQueries({ queryKey: [what] });
     },
   });
 

@@ -45,7 +45,7 @@ jest.mock('../../src/config/firebase', () => ({
 }));
 
 jest.mock('../../src/services/notification/notification.service', () => ({
-  notificationService: { createNotification: jest.fn().mockResolvedValue(undefined) },
+  notificationService: { notifyInApp: jest.fn().mockResolvedValue(true) },
 }));
 
 import { classPostService } from '../../src/services/classPost.service';
@@ -69,7 +69,7 @@ beforeEach(() => {
   store.classes = {}; store.classPosts = {}; store.classEnrollments = {};
   autoId = 0;
   jest.clearAllMocks();
-  (notificationService.createNotification as jest.Mock).mockResolvedValue(undefined);
+  (notificationService.notifyInApp as jest.Mock).mockResolvedValue(undefined);
 });
 
 describe('creating an announcement', () => {
@@ -90,7 +90,7 @@ describe('creating an announcement', () => {
   it('notifies every ACTIVE member except the poster', async () => {
     seedClass(); seedActive(STUDENT); seedActive(STUDENT_2); seedActive(TEACHER); // teacher is not really "active" via this doc, but proves self-exclusion by uid
     await classPostService.create(CLASS, TEACHER, { kind: 'announcement', body: 'Heads up.' });
-    const notifiedUids = (notificationService.createNotification as jest.Mock).mock.calls.map((c) => c[0].userId);
+    const notifiedUids = (notificationService.notifyInApp as jest.Mock).mock.calls.map((c) => c[0].userId);
     expect(notifiedUids.sort()).toEqual([STUDENT, STUDENT_2].sort());
     expect(notifiedUids).not.toContain(TEACHER);
   });
@@ -149,18 +149,18 @@ describe('creating a discussion post', () => {
   it('notifies the parent post author on a reply, not the replier', async () => {
     seedClass(); seedActive(STUDENT);
     const original = await classPostService.create(CLASS, TEACHER, { kind: 'announcement', body: 'New material posted.' });
-    (notificationService.createNotification as jest.Mock).mockClear();
+    (notificationService.notifyInApp as jest.Mock).mockClear();
     await classPostService.create(CLASS, STUDENT, { kind: 'discussion', body: 'Thanks!', parentId: original.id });
-    expect(notificationService.createNotification).toHaveBeenCalledTimes(1);
-    expect((notificationService.createNotification as jest.Mock).mock.calls[0][0].userId).toBe(TEACHER);
+    expect(notificationService.notifyInApp).toHaveBeenCalledTimes(1);
+    expect((notificationService.notifyInApp as jest.Mock).mock.calls[0][0].userId).toBe(TEACHER);
   });
 
   it('does not notify when replying to your own post', async () => {
     seedClass(); seedActive(STUDENT);
     const original = await classPostService.create(CLASS, STUDENT, { kind: 'discussion', body: 'Starting a thread.' });
-    (notificationService.createNotification as jest.Mock).mockClear();
+    (notificationService.notifyInApp as jest.Mock).mockClear();
     await classPostService.create(CLASS, STUDENT, { kind: 'discussion', body: 'Following up on my own post.', parentId: original.id });
-    expect(notificationService.createNotification).not.toHaveBeenCalled();
+    expect(notificationService.notifyInApp).not.toHaveBeenCalled();
   });
 
   it('rejects a parentId from another class', async () => {

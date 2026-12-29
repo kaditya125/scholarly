@@ -69,7 +69,6 @@ const PRO_BENEFITS = [
   { text: 'Up to 100 document / PDF uploads (up to 50MB per file)', highlight: '100 documents' },
   { text: '25 AI Podcast Studio episodes with cinematic mixing', highlight: '25 podcasts' },
   { text: 'Up to 1,000 AI adaptive mock tests with weakness heatmaps', highlight: '1,000 tests' },
-  { text: 'Priority server queue & direct expert human support', highlight: 'Priority access' },
 ];
 
 export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, source = 'general' }) => {
@@ -160,7 +159,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, sou
                   <span className="text-[12px] text-slate-500 dark:text-slate-400">/ month</span>
                 </div>
                 <div className="text-[11.5px] text-slate-600 dark:text-slate-400 mt-1">
-                  Billed monthly &middot; Cancel anytime
+                  Paid once &middot; Doesn&rsquo;t auto-renew
                 </div>
               </div>
 

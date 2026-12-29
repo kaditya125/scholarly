@@ -56,9 +56,9 @@ export const SendInAppNotificationNode: WorkflowNodeHandler = {
     }
 
     // Idempotency check: notification already created for this execution?
-    const existingSnap = await db
-      .collection('notifications')
-      .where('userId', '==', studentId)
+    // Written to the student's own inbox: the root `notifications` collection is read by nothing.
+    const inbox = db.collection('users').doc(studentId).collection('notifications');
+    const existingSnap = await inbox
       .where('workflowExecutionId', '==', ctx.executionId)
       .limit(1)
       .get();
@@ -73,16 +73,34 @@ export const SendInAppNotificationNode: WorkflowNodeHandler = {
       };
     }
 
-    const notifRef = db.collection('notifications').doc();
+    const notifRef = inbox.doc();
+    const now = new Date().toISOString();
+    const safeActionUrl =
+      typeof config.actionUrl === 'string' && /^\/(?![/\\])/.test(config.actionUrl)
+        ? config.actionUrl
+        : '';
     await notifRef.set({
       id: notifRef.id,
       userId: studentId,
-      title: config.title,
-      body: config.body,
+      recipientId: studentId,
+      senderId: null,
+      targetId: ctx.executionId,
+      title: String(config.title || 'Notification').slice(0, 100),
+      body: String(config.body || '').slice(0, 500),
+      message: String(config.body || '').slice(0, 500),
       category: config.category || 'learning',
-      actionUrl: config.actionUrl || '',
+      type: 'automation.message',
+      priority: 'medium',
+      actionUrl: safeActionUrl,
+      actions: [],
+      actionState: null,
+      metadata: { workflowExecutionId: ctx.executionId },
+      isRead: false,
       read: false,
-      createdAt: new Date().toISOString(),
+      isArchived: false,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
       workflowExecutionId: ctx.executionId
     });
 

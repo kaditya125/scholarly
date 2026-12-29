@@ -264,9 +264,9 @@ export default function SiteHeader() {
                     </p>
                   ) : (
                     <p className="text-[13px] text-slate-600 dark:text-gray-300">
-                      Everything above is included in{' '}
+                      Everything above is on the Free plan. Need more each month? Get{' '}
                       <span className="font-semibold text-slate-900 dark:text-white">Pro</span>
-                      <span className="text-slate-500 dark:text-gray-400"> — ₹{PRO_MONTHLY_INR}/month, cancel anytime.</span>
+                      <span className="text-slate-500 dark:text-gray-400"> — ₹{PRO_MONTHLY_INR} for a month, no auto-renewal.</span>
                     </p>
                   )}
                   <Link

@@ -262,7 +262,7 @@ Query: "${query}"`;
       return [
         "What is the difference between Free and Pro tiers?",
         "How does the 7-Day 100% Refund Policy work?",
-        "Can I cancel my subscription anytime?",
+        "Does Pro renew automatically?",
         "Do you offer annual discounts or group plans?"
       ];
     }

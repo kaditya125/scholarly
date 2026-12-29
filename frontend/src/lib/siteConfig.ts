@@ -135,7 +135,7 @@ export const SITE = {
   ] as { name: string; handle: string; href: string; icon: SocialIcon }[],
 
   /** Shown as "Last updated" on every legal page. Bump when you revise them. */
-  legalLastUpdated: '12 August 2026',
+  legalLastUpdated: '29 December 2026',
 } as const;
 
 /** Every brand glyph the footer knows how to draw — independent of which accounts exist today. */

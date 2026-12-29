@@ -9,8 +9,20 @@ import { prepareScene } from '../../lib/library3d/prepare';
 import { cuttingMat, softShadow } from '../../lib/library3d/surfaces';
 import { LibraryDirector } from '../../lib/library3d/libraryDirector';
 import type { StoryState } from '../../lib/library3d/libraryStory';
+import type { Emotion } from '../../lib/companion/emotions';
+
+/** What the page can ask of the companion while it reads. */
+export interface LibraryCompanionHandle {
+  feel: (emotion: Emotion) => void;
+  sleep: (asleep: boolean) => void;
+  /** The pointer, in pixels on the screen; null when there is nothing to look at. */
+  notice: (point: { x: number; y: number } | null) => void;
+  /** Its head and body on the screen, in pixels from the corner of the stage, for taps and the bubble. */
+  place: () => { x: number; y: number; width: number; height: number } | null;
+}
 
 export interface LibraryCompanionStageProps {
+  handle?: React.MutableRefObject<LibraryCompanionHandle | null>;
   companion: CompanionId;
   isDark: boolean;
   /** Real documents whose covers the pile wears. */
@@ -75,7 +87,7 @@ function studio() {
   return { room, dispose: () => { plane.dispose(); paints.forEach((p) => p.dispose()); } };
 }
 
-function Scene({ companion, isDark, books, settled, still, onPrepared, onState, onReady, moment }: Omit<LibraryCompanionStageProps, 'active'> & { onPrepared: () => void }) {
+function Scene({ companion, isDark, books, settled, still, onPrepared, onState, onReady, moment, handle }: Omit<LibraryCompanionStageProps, 'active'> & { onPrepared: () => void }) {
   const { gl, scene, camera, size } = useThree();
   const model = useGLTF(COMPANION_MODELS[companion]);
   const callbacks = useRef({ onState, onReady });
@@ -172,6 +184,34 @@ function Scene({ companion, isDark, books, settled, still, onPrepared, onState, 
     return () => { gone = true; release(); };
   }, [gl, scene, camera, director]);
 
+  useEffect(() => {
+    if (!handle) return;
+    const ray = new THREE.Vector3();
+    const project = (v: THREE.Vector3) => {
+      v.project(camera);
+      return { x: (v.x * 0.5 + 0.5) * size.width, y: (0.5 - v.y * 0.5) * size.height };
+    };
+    handle.current = {
+      feel: (emotion) => director.feel(emotion),
+      sleep: (asleep) => director.sleep(asleep),
+      notice: (point) => {
+        if (!point) return director.notice(null);
+        const r = gl.domElement.getBoundingClientRect();
+        // A point in the air between the companion and the glass, under the pointer
+        ray.set(((point.x - r.left) / r.width) * 2 - 1, 1 - ((point.y - r.top) / r.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+        director.notice(camera.position.clone().addScaledVector(ray, (camera.position.z - 1.5) / Math.max(0.2, -ray.z)));
+      },
+      place: () => {
+        if (!ready.current) return null;
+        const head = project(director.headAt().add(new THREE.Vector3(0, 0.24, 0)));
+        const hips = project(director.weightAt().add(new THREE.Vector3(0, -0.12, 0)));
+        const height = hips.y - head.y;
+        return { x: (head.x + hips.x) / 2, y: head.y, width: height * 0.85, height };
+      },
+    };
+    return () => { handle.current = null; };
+  }, [handle, director, camera, size, gl]);
+
   const clock = useRef(settled || still ? director.walkSeconds + 20 : 0);
   const last = useRef<StoryState | null>(null);
   const ready = useRef(false);
@@ -183,7 +223,7 @@ function Scene({ companion, isDark, books, settled, still, onPrepared, onState, 
     // After a pause or a slow frame carry on from the same pose instead of jumping ahead
     const dt = Math.min(delta, 1 / 20);
     if (moment !== undefined) clock.current = moment;
-    else if (ready.current && !still) clock.current += dt;
+    else if (ready.current && !still) clock.current += dt * director.pace;
     director.update(clock.current, dt, camera.position);
     gl.toneMappingExposure = isDark ? 1.08 : 1.12;
     // Drawn even before coming in: the first drawing is the slow one, and nobody is watching yet

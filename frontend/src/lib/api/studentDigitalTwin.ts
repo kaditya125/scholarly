@@ -1,5 +1,5 @@
 import { api } from './client';
-import { recordCompanionMoment } from '../companionMoments';
+import { emitCompanion } from '../companion/events';
 
 export type BaselineDifficulty = 'Easy' | 'Medium' | 'Hard';
 export type AnswerConfidence = 'very_confident' | 'confident' | 'not_sure' | 'guess';
@@ -216,7 +216,7 @@ export const baselineAssessmentApi = {
     for (let attempt = 1; ; attempt++) {
       try {
         const report = await call<BaselineReport>(api.post(`/baseline-assessment/submit/${userId}`));
-        recordCompanionMoment({ kind: 'baseline' });
+        emitCompanion({ type: 'assessment_completed', baseline: true });
         return report;
       } catch (e) {
         if (!(e instanceof BaselineError) || e.code !== 'PROCESSING' || attempt >= 6) throw e;

@@ -75,7 +75,9 @@ export default function BaselineAssessmentEngine() {
       // Everything that reads the result: profile, stats, dashboard, plan.
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'baselineReport' && q.queryKey.includes(uid) });
       sendRealNotification({
-        userId: uid, type: 'assessment', category: 'ai', title: 'Your starting check is marked', body: 'See what to work on first.',
+        userId: uid, type: 'assessment', category: 'ai',
+        // One per result, so a retake is announced too.
+        dedupeKey: `baseline-${report.completedAt ?? 'complete'}`, title: 'Your starting check is marked', body: 'See what to work on first.',
         actionUrl: '/baseline-assessment/report', actions: ['See the report'], priority: 'high',
       }).catch(() => {});
       navigate('/baseline-assessment/report', { replace: true });

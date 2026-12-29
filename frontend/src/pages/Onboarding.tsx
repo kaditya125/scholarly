@@ -180,7 +180,7 @@ export default function Onboarding() {
       localStorage.removeItem(stepMemory(user?.uid));
       if (user?.uid && !isEditMode) {
         sendRealNotification({
-          userId: user.uid, type: 'welcome', category: 'system', title: `Welcome to Sadhya${firstName ? `, ${firstName}` : ''}`,
+          userId: user.uid, type: 'welcome', dedupeKey: 'welcome', category: 'system', title: `Welcome to Sadhya${firstName ? `, ${firstName}` : ''}`,
           body: config.assessment.enabled ? `You’re set up for ${config.shortName}. Take the short starting check when you’re ready.` : `You’re set up for ${config.shortName}.`,
           actionUrl: config.assessment.enabled ? '/baseline-assessment' : '/dashboard', priority: 'high',
         }).catch(() => {});
