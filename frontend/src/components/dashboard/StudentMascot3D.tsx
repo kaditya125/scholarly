@@ -60,6 +60,8 @@ export interface StudentMascot3DProps extends MascotTouchHandlers {
   inCorner?: boolean;
   /** Walking across the page: the glow of its usual place stays behind. */
   isCrossing?: boolean;
+  /** Stops drawing, for when it is scrolled out of view. */
+  paused?: boolean;
   /** Show compact Male/Female companion toggle pill beneath the mascot. */
   showSwitcher?: boolean;
   /** Called once the 3D companion is on screen and can react (never in the static fallback). */
@@ -82,6 +84,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       showSwitcher = true,
       inCorner = false,
       isCrossing = false,
+      paused = false,
       onReady,
       onTouch,
       onSpin,
@@ -326,6 +329,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
                     initialClip={initialClipOf(actor)}
                     held={actor.held}
                     hitArea={hitArea}
+                    paused={paused}
                     onReady={() => {
                       setReady(true);
                       if (!switchRef.current) onReady?.();
