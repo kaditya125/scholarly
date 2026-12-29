@@ -101,15 +101,14 @@ const KNOWLEDGE_BODY = `
 ### C. Pro Plan (Launch Event: ₹199/mo or ₹1,788/yr = ₹149/mo)
 - **Regular Price**: ₹499/month or ₹5,088/year.
 - **Launch Offer Price**:
-  - **Monthly**: ₹199 / month (Billed monthly, cancel anytime).
+  - **Monthly**: ₹199 / month (one-time pass for 1 month, does not auto-renew).
   - **Yearly**: ₹1,788 / year (**₹149 / month**, Save ₹600/year against regular launch annual price).
 - **Included Monthly Pro Allowances**:
   - **AI Chat & Doubts**: Up to 2,000 AI Chat messages / month with GraphRAG knowledge grounding.
   - **Realtime Voice AI Tutoring**: Up to 300 minutes (5 hours) / month of live spoken AI tutoring.
   - **Document & Note Uploads**: Up to 100 documents / month (up to 50MB per file with OCR).
   - **AI Podcast Studio**: 25 full multi-speaker podcast episodes / month with cinematic mix and SFX.
-  - **Adaptive Mock Tests**: Up to 1,000 AI adaptive mock tests / month with diagnostic weakness heatmaps and percentile ranking.
-  - **Priority Processing**: Fast-lane queue compute with flagship AI routing.
+  - **Adaptive Mock Tests**: Up to 1,000 AI adaptive mock tests / month with diagnostic weakness heatmaps.
   - **Priority Support**: Direct human specialist support.
 
 ### D. 7-Day 100% Refund Policy & Cancellation Terms
@@ -122,16 +121,9 @@ const KNOWLEDGE_BODY = `
   - Debit/Credit Cards & Netbanking: Credited in 5–7 working days.
 - **Cancellation**: Cancel anytime from Settings → Plan & Billing. Access continues until the end of the paid billing period.
 
-### E. Institutional & Academy Tier
-- **Target Audience**: Coaching institutes, schools, colleges, and batch educators.
-- **Cost**: Custom per-seat pricing based on cohort size. Contact sales@sadhya.app.
-- **Included Capabilities**:
-  - Full Teacher LMS Workspace with live WebRTC video classes (powered by 100ms) and student tracking.
-  - Central student seat licensing and administrative dashboard.
-  - Custom question banks and canonical institutional syllabus upload.
-  - Automated assignment grading and cohort performance matrix.
-  - Custom institutional branding on podcasts, notes, and video lessons.
-  - Dedicated Account Manager, custom SLAs, invoicing, and PO support.
+### E. No Other Plans
+- Free and Pro are the only two plans currently offered. There is no institution, school, group or per-seat plan at the moment.
+- Schools and coaching centres with questions can write to sales@sadhya.app. Do not quote any institutional price or feature.
 
 ### F. Payment Methods & Security
 - 256-Bit SSL encrypted payments processed securely via Razorpay.
