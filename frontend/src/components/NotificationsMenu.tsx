@@ -9,6 +9,7 @@ import { useNotificationStore } from '../lib/store/useNotificationStore';
 import { useNotificationsSync } from '../lib/hooks/useNotificationsSync';
 import { OPEN_NOTIFICATIONS_EVENT } from '../lib/companionGuide';
 import { MarkAllRead, NotificationList, NotificationTabs } from './notifications/NotificationList';
+import { SeeAllStrip } from './notifications/SeeAllStrip';
 
 const ICON_BUTTON = 'flex size-8 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-primary-500 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white';
 
@@ -20,6 +21,7 @@ export function NotificationsMenu() {
   const bell = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const unreadCount = useNotificationStore((s) => s.unreadCount);
+  const hasLoaded = useNotificationStore((s) => s.hasLoaded);
   useNotificationsSync();
 
   const close = useCallback((returnFocus = false) => {
@@ -115,15 +117,15 @@ export function NotificationsMenu() {
               transition={{ duration: 0.14 }}
               className={cn(
                 'fixed inset-0 z-[100] flex flex-col bg-white font-sans outline-none dark:bg-[#161619]',
-                'sm:inset-auto sm:right-[var(--right)] sm:top-[var(--top)] sm:h-[min(620px,calc(100dvh-var(--top)-16px))] sm:w-[420px]',
-                'sm:overflow-hidden sm:rounded-xl sm:border sm:border-slate-200 sm:shadow-lg dark:sm:border-white/10',
+                'sm:inset-auto sm:right-[var(--right)] sm:top-[var(--top)] sm:h-[min(660px,calc(100dvh-var(--top)-16px))] sm:w-[432px]',
+                'sm:overflow-hidden sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-lg dark:sm:border-white/10',
               )}
             >
-              <header className="flex h-14 shrink-0 items-center gap-1 pl-4 pr-2">
-                <h2 className="flex-1 truncate text-[15px] font-semibold text-slate-900 dark:text-white">
-                  Notifications
-                  {unreadCount > 0 && <span className="ml-2 text-[12.5px] font-normal text-slate-500 dark:text-slate-400">{unreadCount} unread</span>}
-                </h2>
+              <header className="flex shrink-0 items-center gap-1 pb-2 pl-5 pr-3 pt-4">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[18px] font-semibold leading-6 tracking-[-0.01em] text-slate-900 dark:text-white">Notifications</h2>
+                  <p className="text-[12.5px] text-slate-500 dark:text-slate-400">{unreadCount > 0 ? `${unreadCount} unread` : hasLoaded ? 'You’re all caught up' : 'Your messages and study updates'}</p>
+                </div>
                 <MarkAllRead />
                 <Link to="/settings?tab=notifications" onClick={() => close()} aria-label="Notification settings" title="Notification settings" className={ICON_BUTTON}>
                   <Settings className="size-4" aria-hidden="true" />
@@ -132,17 +134,11 @@ export function NotificationsMenu() {
                   <X className="size-[18px]" aria-hidden="true" />
                 </button>
               </header>
-              <div className="shrink-0 border-b border-slate-100 pb-2 dark:border-white/[0.06]">
+              <div className="shrink-0 border-b border-slate-200/80 px-1 pt-1 dark:border-white/[0.08]">
                 <NotificationTabs tab={tab} onChange={setTab} idPrefix="bell" />
               </div>
               <NotificationList tab={tab} idPrefix="bell" onOpen={() => close()} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain" />
-              <Link
-                to="/notifications"
-                onClick={() => close()}
-                className="flex h-11 shrink-0 items-center justify-center border-t border-slate-100 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500 dark:border-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.04]"
-              >
-                See all notifications
-              </Link>
+              <SeeAllStrip onOpen={() => close()} />
             </motion.div>
           )}
         </AnimatePresence>,

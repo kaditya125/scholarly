@@ -5,7 +5,7 @@ import { Loader2, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { NotificationPayload } from '../../lib/api/notifications';
 import { actionStateFor, safeInternalPath } from '../../lib/notificationActions';
-import { notificationIcon, shortTime } from '../../lib/notificationMeta';
+import { notificationIcon, notificationTone, shortTime } from '../../lib/notificationMeta';
 import { useNotificationStore } from '../../lib/store/useNotificationStore';
 import { PeerAvatar } from '../social/PeerAvatar';
 
@@ -38,14 +38,12 @@ export function NotificationItem({ notification: n, onOpen }: { notification: No
   };
 
   return (
-    <li className={cn('group relative flex gap-3 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03]', unread && 'bg-primary-50/40 dark:bg-[#c8e558]/[0.04]')}>
-      {unread && <span aria-hidden="true" className="absolute left-1.5 top-7 size-1.5 rounded-full bg-primary-500 dark:bg-[#c8e558]" />}
-
+    <li className={cn('group relative flex gap-3.5 rounded-xl px-3 py-3 transition-colors hover:bg-slate-100/80 dark:hover:bg-white/[0.05]', unread && 'bg-primary-50/60 dark:bg-[#c8e558]/[0.05]')}>
       {n.senderId ? (
-        <PeerAvatar name={n.actorName} photoURL={n.avatar} seed={n.senderId} className="size-9 text-[12px]" />
+        <PeerAvatar name={n.actorName} photoURL={n.avatar} seed={n.senderId} className="size-10 text-[13px]" />
       ) : (
-        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
-          <Icon className="size-[17px]" strokeWidth={1.75} />
+        <span aria-hidden="true" className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', notificationTone(n))}>
+          <Icon className="size-[19px]" strokeWidth={1.75} />
         </span>
       )}
 
@@ -56,16 +54,17 @@ export function NotificationItem({ notification: n, onOpen }: { notification: No
           onClick={open}
           className="block w-full cursor-pointer rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
         >
-          <span className="flex items-baseline gap-3">
-            <span className={cn('min-w-0 flex-1 text-[13.5px] leading-snug [overflow-wrap:anywhere] text-slate-900 dark:text-white', unread ? 'font-semibold' : 'font-medium')}>
+          <span className="flex items-start gap-3">
+            <span className={cn('min-w-0 flex-1 text-[14px] leading-snug [overflow-wrap:anywhere] text-slate-900 dark:text-white', unread ? 'font-semibold' : 'font-medium')}>
               {unread && <span className="sr-only">Unread. </span>}
               {n.title}
             </span>
-            <time dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString()} className="shrink-0 text-[11.5px] tabular-nums text-slate-500 dark:text-slate-400">
+            <time dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString()} className="flex shrink-0 items-center gap-1.5 pt-0.5 text-[12px] tabular-nums text-slate-500 transition-opacity dark:text-slate-400 [@media(hover:hover)]:group-focus-within:opacity-0 [@media(hover:hover)]:group-hover:opacity-0">
               {shortTime(n.createdAt)}
+              {unread && <span aria-hidden="true" className="size-2 rounded-full bg-primary-500 dark:bg-[#c8e558]" />}
             </time>
           </span>
-          {n.body && <span className="mt-0.5 line-clamp-2 pr-6 text-[12.5px] leading-relaxed [overflow-wrap:anywhere] text-slate-600 dark:text-slate-400">{n.body}</span>}
+          {n.body && <span className="mt-0.5 line-clamp-2 pr-7 text-[13px] leading-[1.45] [overflow-wrap:anywhere] text-slate-600 dark:text-slate-400">{n.body}</span>}
         </button>
 
         {replies.length > 0 && (
@@ -98,7 +97,7 @@ export function NotificationItem({ notification: n, onOpen }: { notification: No
         onClick={() => void archive(n.id)}
         aria-label={`Dismiss: ${n.title}`}
         title="Dismiss"
-        className="absolute bottom-2 right-3 flex size-7 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 focus-visible:opacity-100 dark:hover:bg-white/10 dark:hover:text-white [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+        className="absolute bottom-2 right-2 flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-200 hover:text-slate-700 focus-visible:opacity-100 [@media(hover:hover)]:bottom-auto [@media(hover:hover)]:top-2 dark:hover:bg-white/10 dark:hover:text-white [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
       >
         <X className="size-3.5" aria-hidden="true" />
       </button>
