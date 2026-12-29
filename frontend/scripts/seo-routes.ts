@@ -226,7 +226,7 @@ const STATIC_ROUTES: SeoRoute[] = [
     path: '/refunds',
     title: `Refunds & Cancellation — ${SITE.name}`,
     description:
-      'When you can cancel, when you can get your money back, how to trigger 1-click refunds, and how long it takes.',
+      'How a Pro pass ends, when you can get your money back, how to trigger 1-click refunds, and how long it takes.',
     changefreq: 'yearly',
     priority: 0.3,
     lastmod: '2026-08-01',

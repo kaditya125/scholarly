@@ -11,7 +11,7 @@ export default function Refunds() {
   return (
     <LegalPage
       title="Refunds & Cancellation"
-      intro="When you can cancel, when you can get your money back, how to trigger 1-click refunds, and how long it takes."
+      intro="How a Pro pass ends, when you can get your money back, how to trigger 1-click refunds, and how long it takes."
       sections={[
         {
           id: 'summary',
@@ -20,12 +20,12 @@ export default function Refunds() {
             <>
               <UL
                 items={[
-                  'Cancel whenever you like — you retain complete Pro access until the end of the billing cycle you already paid for.',
+                  'Pro is a one-time pass. It does not renew automatically, and you keep Pro until the period you paid for ends.',
                   '7-Day 100% Refund Policy: If you are new to Pro and decide it isn’t right for you, request a 100% full refund within 7 days of your purchase.',
                   'Self-Service 1-Click Refund: Trigger instant automated refunds directly from Settings → Plan & Billing without waiting for email support.',
                   'Fast UPI & Card Refund Timelines: UPI refunds typically credit within 1–3 business days; Netbanking in 3–5 working days; Cards within 5–7 working days.',
-                  '100% Study Data Preserved: Refunding or cancelling never deletes your notebooks, study circles, community posts, or chat history. You simply revert to the generous Free tier.',
-                  'Charged twice, or charged after cancelling? We refund that in full, always.',
+                  '100% Study Data Preserved: A refund, or a pass ending, never deletes your notebooks, study circles, community posts, or chat history. You simply revert to the generous Free tier.',
+                  'Charged twice? We refund that in full, always.',
                 ]}
               />
               <P>
@@ -41,25 +41,21 @@ export default function Refunds() {
         },
         {
           id: 'cancel',
-          title: '2. Cancelling your subscription',
+          title: '2. When your pass ends',
           body: (
             <>
               <P>
-                You can cancel your subscription at any time directly from <strong className="font-semibold">Settings → Plan &amp; Billing</strong>,
-                or by emailing{' '}
-                <a href={`mailto:${SITE.email.support}`} className="underline underline-offset-2">
-                  {SITE.email.support}
-                </a>{' '}
-                from your registered account email.
+                Sadhya Pro is a one-time pass for 1 month or 12 months. It does not renew automatically and we never charge you
+                again on our own, so there is nothing to cancel. If you stop using Pro early, you keep your full Pro allowances
+                (up to 2,000 AI Chat messages, 300 minutes of Voice, 100 document uploads, 25 podcasts, and 1,000 mock tests each
+                month) until the pass ends.
               </P>
               <P>
-                Cancelling stops all future recurring charges immediately. It does not prematurely terminate your active period — if you
-                cancel a monthly subscription on day 3, you keep your full Pro allowances (up to 2,000 AI Chat messages, 300 minutes of Voice,
-                100 document uploads, 25 podcasts, and 1,000 mock tests) for the remaining 27 days you already paid for.
+                When it ends, you can buy another pass if you want one. If you want your money back instead, see the refund terms below.
               </P>
               <P>
                 <strong className="font-semibold">Data Preservation Guarantee:</strong> Your account, study materials, smart notebooks,
-                saved flashcards, and community discussions are never deleted upon cancellation. You automatically drop back to the Free plan
+                saved flashcards, and community discussions are never deleted when a pass ends or is refunded. You automatically drop back to the Free plan
                 (100 AI Chat messages/mo, 15 min Voice Tutoring/mo, 5 documents, 1 podcast, 3 AI mock tests, and unlimited PYQs).
               </P>
             </>
@@ -72,7 +68,7 @@ export default function Refunds() {
             <>
               <H3>First-time Pro purchase — 7 days</H3>
               <P>
-                If you subscribe to Sadhya Pro (Monthly at ₹{PRO_MONTHLY_INR} or Annual at ₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')})
+                If you buy Sadhya Pro (Monthly at ₹{PRO_MONTHLY_INR} or Annual at ₹{PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')})
                 and decide within <strong className="font-semibold">7 calendar days</strong> of the transaction that it doesn’t meet your study needs,
                 you can claim a 100% full refund. No questions asked. This applies once per student account.
               </P>
@@ -81,7 +77,6 @@ export default function Refunds() {
               <UL
                 items={[
                   'Duplicate charges resulting from gateway latency or multiple checkout submissions.',
-                  'Any automatic charge billed after you requested cancellation.',
                   'Any payment successfully debited from your bank where Pro was not activated on your account.',
                   'Unauthorized or fraudulent transactions, verified in coordination with Razorpay.',
                 ]}
@@ -90,7 +85,7 @@ export default function Refunds() {
               <H3>Extended outage or service failure</H3>
               <P>
                 If core AI study tools or tutoring gateways experience extended downtime due to platform infrastructure faults,
-                we will automatically extend your subscription duration or issue a proportionate refund, based on your preference.
+                we will automatically extend your pass or issue a proportionate refund, based on your preference.
               </P>
             </>
           ),
@@ -103,13 +98,13 @@ export default function Refunds() {
               <UL
                 items={[
                   'Refund requests submitted after the 7-day guarantee window from the transaction timestamp.',
-                  'Subsequent renewal cycles after the initial 7-day refund window from your first purchase.',
+                  'Later passes bought after your first Pro purchase, because the 7-day guarantee applies once per account.',
                   'Accounts terminated due to severe violations of our Terms of Service (e.g., unauthorized scraping, commercial credential sharing, or abusive conduct).',
                   'Dissatisfaction with an official competitive exam result, cutoff, or ranking. Sadhya is an AI-powered preparation companion and makes no guarantee of examination results.',
                 ]}
               />
               <P>
-                Annual subscriptions bought during promotional events are covered by the exact same 7-day refund window as monthly plans.
+                Annual passes bought during promotional events are covered by the exact same 7-day refund window as monthly passes.
               </P>
             </>
           ),
@@ -126,7 +121,7 @@ export default function Refunds() {
               <UL
                 items={[
                   'Go to Settings → Plan & Billing tab.',
-                  'Under your active subscription card, click the "Request 100% Refund" button.',
+                  'Under your active plan card, click the "Request 100% Refund" button.',
                   'Confirm the refund dialog — the system automatically verifies eligibility, communicates with Razorpay, and triggers the refund transfer immediately.',
                 ]}
               />

@@ -332,8 +332,8 @@ export const SADHYA_POLICIES: PolicySection[] = [
     title: 'Payments, Subscriptions & Refunds',
     badge: 'Billing & Plans',
     category: 'billing',
-    summary: 'Transparent Indian Rupee pricing, Free vs Pro tiers, anytime cancellation, and 7-Day 100% Refund Policy.',
-    lastUpdated: 'August 31, 2026',
+    summary: 'Transparent Indian Rupee pricing, Free vs Pro tiers, one-time passes with no auto-renewal, and 7-Day 100% Refund Policy.',
+    lastUpdated: 'December 29, 2026',
     paragraphs: [
       {
         heading: '1. Free Tier & Pro Upgrades',
@@ -341,11 +341,11 @@ export const SADHYA_POLICIES: PolicySection[] = [
       },
       {
         heading: '2. Transparent INR Pricing via Razorpay',
-        text: 'Subscriptions are billed in Indian Rupees (INR) at ₹199/month (Launch Rate) or ₹1,788/year (equivalent to ₹149/month). Payments are securely processed via Razorpay supporting UPI, Cards, and Net Banking.',
+        text: 'Pro is a one-time pass in Indian Rupees (INR): ₹199 for 1 month (Launch Rate) or ₹1,788 for 12 months (equivalent to ₹149/month). Payments are securely processed via Razorpay supporting UPI, Cards, and Net Banking.',
       },
       {
-        heading: '3. Cancel Anytime & 7-Day 100% Refund Policy',
-        text: 'You can cancel your subscription at any time from Settings → Plan & Billing. If you are unsatisfied with your Pro subscription, you can trigger an instant 1-click refund directly in Settings within 7 days of your purchase.',
+        heading: '3. No Auto-Renewal & 7-Day 100% Refund Policy',
+        text: 'A Pro pass does not renew automatically, so there is nothing to cancel. Your account returns to the Free plan when the pass ends. If you are unsatisfied with your first Pro purchase, you can trigger an instant 1-click refund directly in Settings within 7 days of your purchase.',
       },
     ],
   },
