@@ -1,0 +1,19 @@
+[Unit]
+Description=Send today's study reminders (Sadhya)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/usr/bin/bash /var/www/sadhya/backend-firestore/deploy/reminders/send-reminders.sh
+# A hung run must not still be going when the next one starts.
+TimeoutStartSec=2h
+Nice=10
+
+# It reads one file and talks to the local API. Nothing else.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

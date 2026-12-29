@@ -1,0 +1,10 @@
+[Unit]
+Description=Study reminders every morning (Sadhya)
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 Asia/Kolkata
+# No catch-up: "tasks in your plan today" is no use late in the evening after an outage.
+Persistent=false
+
+[Install]
+WantedBy=timers.target
