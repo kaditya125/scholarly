@@ -15,7 +15,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { CanonicalPYQQuestion } from '../../../src/types/pyq.types';
+import type { CanonicalPYQQuestion, PYQLanguage } from '../../../src/types/pyq.types';
 
 const DIR = path.join(__dirname, 'out', 'teaching-neet');
 const read = (f: string) => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
@@ -34,18 +34,29 @@ const SOCIAL = ['history', 'geography', 'economics', 'political science'];
 interface Item {
   examId: string; examName: string; year: number; session: string; paper: string; paperCode: string; sourceId: string; subject: string; topic?: string;
   number: string; page: number; text: string; options: string[]; answer: string; authority: string; paperUrl: string; paperSha: string; keyUrl: string; keySha: string; retrievedAt: string;
+  language?: PYQLanguage;
 }
+
+const LANGUAGES: Record<string, PYQLanguage> = { hi: 'hi', hindi: 'hi', sanskrit: 'sa', maithili: 'mai', bhojpuri: 'bho', magahi: 'mag', pali: 'pi', prakrit: 'pra' };
+
+/** Directions or a passage go above the question, so it makes sense wherever it is shown. The booklet's question numbers and its notes on filling the answer sheet mean nothing there. */
+const HOW_TO_MARK = /^Directions?[^:]*:\s*Choose the correct (?:option|alternative)(?: of the following questions)?\.?$|(?:हर|प्रत्येक) (?:प्रश्न|सवाल).*विकल्प/;
+const withContext = (o: any): string => (o.context && !(o.context.length < 320 && HOW_TO_MARK.test(o.context)) ? `${o.context.replace(/\s*\([^()]*\d{1,3}\s*(?:to|and|से|और|एवं|तथा|[-–—])\s*(?:[HE]\s?[-–]\s?)?\d{1,3}[^()]*\)/, '').replace(/^(Directions?|निर्देश)\s*[:\-–—]*\s*/, '')}\n\n${o.text}` : o.text);
 
 function treItem(o: any): Item {
   const social = o.booklet === 'social science' && SOCIAL.includes(o.subject);
-  const subject = social ? 'Social Science' : TRE_SUBJECTS[o.subject] ?? title(o.subject);
+  const part = o.subject === 'language part';
+  const subject = social ? 'Social Science' : part ? 'Language' : o.subject === 'language' && o.lang ? 'Hindi' : TRE_SUBJECTS[o.subject] ?? title(o.subject);
+  // TRE 1.0 held these papers in two sittings with different questions.
+  const sitting = o.sitting ? `_s${o.sitting[0]}` : '';
   const stage = o.stage[0];
   const classes = o.cls.replace(/\b0/g, '');
   return {
-    examId: 'BPSC_TRE', examName: 'Bihar School Teacher Recruitment Examination', year: o.year, session: `TRE ${o.stage}`,
+    examId: 'BPSC_TRE', examName: 'Bihar School Teacher Recruitment Examination', year: o.year, session: `TRE ${o.stage}${o.sitting ? `, ${o.sitting} sitting` : ''}`,
     paper: `Classes ${classes.replace('-', ' to ')}: ${subject}`, paperCode: `Series ${o.series}`,
-    sourceId: `src_bpsc_tre${stage}_c${slug(classes)}_${slug(subject)}_official`, subject, topic: social ? title(o.subject) : undefined,
-    number: o.number, page: o.page, text: o.text, options: o.options, answer: o.answer, authority: 'Bihar Public Service Commission (BPSC)',
+    sourceId: `src_bpsc_tre${stage}_c${slug(classes)}_${slug(subject)}${sitting}_official`, subject, topic: social ? title(o.subject) : part ? (o.lang ? 'Hindi' : 'English') : undefined,
+    ...(o.lang ? { language: LANGUAGES[o.lang] } : {}),
+    number: o.number, page: o.page, text: withContext(o), options: o.options, answer: o.answer, authority: 'Bihar Public Service Commission (BPSC)',
     paperUrl: o.paperUrl, paperSha: o.paperSha256, keyUrl: o.keyUrl, keySha: o.keySha256, retrievedAt: o.retrievedAt,
   };
 }
@@ -78,7 +89,7 @@ function record(i: Item, now: number): CanonicalPYQQuestion {
     examId: i.examId, examName: i.examName, year: i.year, session: i.session, paper: i.paper, subject: i.subject, ...(i.topic ? { topic: i.topic } : {}),
     questionNumber: Number(i.number.replace(/\D/g, '')), questionText: i.text, questionType: 'MCQ_SINGLE' as any, options: i.options,
     correctAnswer: i.answer, correctAnswerSource: `${i.authority}, final answer key, ${i.paperCode}`,
-    language: 'en' as any, extractionQualityScore: scanned ? 0.95 : 1,
+    language: i.language ?? 'en', extractionQualityScore: scanned ? 0.95 : 1,
     sourceId: i.sourceId, sourceUrl: i.paperUrl, sourceType: 'TIER_A_OFFICIAL',
     provenanceRecords: [
       { sourceId: i.sourceId, sourceName: `${i.authority}, question booklet, ${i.paperCode}`, sourceUrl: i.paperUrl, sourceType: 'TIER_A_OFFICIAL', isOfficial: true, contentHash: i.paperSha, retrievedAt: Date.parse(i.retrievedAt) || now, notes: `Question ${i.number}, PDF page ${i.page}. ${scanned ? 'Scan, read by two models that agreed.' : 'Read from the PDF text.'}` },
@@ -94,16 +105,22 @@ function record(i: Item, now: number): CanonicalPYQQuestion {
 export function buildRecords(now = Date.now()): CanonicalPYQQuestion[] {
   const items = [...read('extracted.json').map((o: any) => (o.exam === 'CTET' ? ctetItem(o) : treItem(o))), ...(fs.existsSync(path.join(DIR, 'neet2020.json')) ? neetItems() : [])];
   const seen = new Set<string>();
+  const general = new Set<string>();
   const out: CanonicalPYQQuestion[] = [];
   for (const i of items) {
     if (!i.subject || !/^[A-E]$/.test(i.answer) || i.answer.charCodeAt(0) - 65 >= i.options.length) throw new Error(`Bad item ${i.sourceId} ${i.number}`);
     // Print from the booklet itself, such as the rough-work label that once ended up in 34 CTET options.
     if (/ROUGH\s+WORK|P\.\s?T\.\s?O\b|SPACE FOR|Test Booklet/.test([i.text, ...i.options].join('\n'))) throw new Error(`Booklet print inside ${i.sourceId} ${i.number}`);
+    // Options printed so wide that their second line fell outside the column.
+    if (i.options.slice(3).some((o) => /(?:^|\s)(?:More than one|None)(?: of)?(?: the)?$/i.test(o.trim()))) throw new Error(`Cut option in ${i.sourceId} ${i.number}`);
     const q = record(i, now);
     // The same General Studies part is printed in every subject's booklet.
     const same = `${q.sourceId}|${q.contentHash}`;
     if (seen.has(same)) continue;
     seen.add(same);
+    const again = `${q.sourceId}|${i.number}|${i.language ?? 'en'}`;
+    if (['General Studies', 'Language'].includes(i.subject) && general.has(again)) continue;
+    general.add(again);
     out.push(q);
   }
   if (new Set(out.map((q) => q.questionId)).size !== out.length) throw new Error('Two questions share an id');
@@ -125,11 +142,16 @@ async function writeNew(records: CanonicalPYQQuestion[]) {
   const { db } = await import('../../../src/config/firebase');
   const col = db.collection('pyq_questions');
   let made = 0, kept = 0;
+  // A better reading of a question we already hold, such as "pro-democracy" for "prodemocracy" or one that now has its directions, would get a new id.
+  const letters = (q: any) => `${q.sourceId}|${[q.questionText.split('\n\n').pop(), ...q.options].join('|').toLowerCase().replace(/[^a-z0-9\u0900-\u097f|]/g, '')}`;
+  const held = new Set<string>();
+  const sources = [...new Set(records.map((q) => q.sourceId))];
+  for (let i = 0; i < sources.length; i += 30) (await col.where('sourceId', 'in', sources.slice(i, i + 30)).select('sourceId', 'questionText', 'options').get()).forEach((d) => held.add(letters(d.data())));
   for (let i = 0; i < records.length; i += 400) {
     const part = records.slice(i, i + 400);
     const found = await db.getAll(...part.map((q) => col.doc(q.questionId)));
     const batch = db.batch();
-    part.forEach((q, n) => { if (found[n].exists) kept++; else { batch.create(col.doc(q.questionId), q as any); made++; } });
+    part.forEach((q, n) => { if (found[n].exists || held.has(letters(q))) kept++; else { batch.create(col.doc(q.questionId), q as any); made++; } });
     await batch.commit();
     console.log(`written ${made}, already there ${kept}`);
   }

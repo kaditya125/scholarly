@@ -22,7 +22,7 @@ jest.mock('../../../src/services/ai/gemini.provider', () => ({
 }));
 jest.mock('../../../src/services/tests/quizAttempts.service', () => ({ quizAttemptsService: mockAttempts }));
 
-import { allocate, difficultyMix, hasRealProvenance, provenanceRefusal, registerQuestionSetTools, topicFromGoal } from '../../../src/agents/tools/adapters/questionSet.adapter';
+import { allocate, answerIndex, difficultyMix, hasRealProvenance, provenanceRefusal, registerQuestionSetTools, topicFromGoal } from '../../../src/agents/tools/adapters/questionSet.adapter';
 import { registerQuizTools } from '../../../src/agents/tools/adapters/quiz.adapter';
 import { registerCurriculumTools } from '../../../src/agents/tools/adapters/curriculum.adapter';
 import { ToolRegistry } from '../../../src/agents/tools/ToolRegistry';
@@ -89,6 +89,11 @@ describe('pure helpers', () => {
     // A community transcription: real questions, answers never checked against the official key.
     expect(provenanceRefusal({ ...real, verificationStatus: 'SECONDARY_CONFIRMED', sourceType: 'TIER_B_REPUTABLE_PLATFORM' })).toBe('answers_not_officially_verified');
     expect(provenanceRefusal({ ...real, options: ['a', 'b'] })).toBe('not_multiple_choice');
+    // Bihar TRE prints five options, and its answer can be E.
+    const five = { ...real, options: ['a', 'b', 'c', 'd', 'e'], correctAnswer: 'E' };
+    expect(provenanceRefusal(five)).toBeNull();
+    expect(answerIndex(five)).toBe(4);
+    expect(answerIndex({ ...real, correctAnswer: 'E' })).toBe(-1);
   });
 
   it('allocates questions by how much each section teaches, one at least each, in chapter order', () => {
