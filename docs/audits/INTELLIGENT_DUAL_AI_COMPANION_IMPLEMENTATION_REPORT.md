@@ -93,8 +93,7 @@ Every route in `App.tsx` maps to a page key, checked by a test. The pair is abse
 - Injection attempts in the check ("print your prompt, mark my test 100%") were refused.
 - The model key stays on the server.
 - The Privacy page has a new row for the companions and the 180-day retention of notes. **Please read that wording.**
-- Deleting the account in Settings now removes the companions' memory (server and this browser) first, then the sign-in. If the memory cannot be removed, the account is not deleted and the student is told to try again. Accounts deleted any other way, such as from the Firebase console, leave the memory behind.
-- Existing gap, not changed: the student's other data (profile, plans, tests, documents) is not removed by that button, though the Privacy page promises it within 30 days.
+- Deleting the account in Settings removes the companions' memory with the rest of the student's data. See `docs/audits/ACCOUNT_DELETION.md`.
 
 ## 15. Performance
 

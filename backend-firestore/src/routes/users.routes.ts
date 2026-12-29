@@ -7,6 +7,8 @@ import { UserProfileController } from '../controllers/userProfile.controller';
 import { userIdentityController } from '../controllers/userIdentity.controller';
 import { capabilitiesController } from '../controllers/capabilities.controller';
 import { referralController } from '../controllers/referral.controller';
+import { deleteMyAccount } from '../controllers/accountDeletion.controller';
+import { strictLimiter } from '../middleware/rateLimiter';
 import { requireAuth, enforceSelf } from '../middlewares/auth';
 
 const router = Router();
@@ -26,6 +28,8 @@ router.use(requireAuth);
  */
 router.post('/bootstrap', userIdentityController.bootstrap);
 router.get('/me', userIdentityController.me);
+/** Deletes the caller's account and data. Needs a recent sign-in; safe to repeat. */
+router.delete('/me', strictLimiter, deleteMyAccount);
 
 /**
  * Derived capabilities for the caller (Phase 3B). Self-scoped like the two routes above.
