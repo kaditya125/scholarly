@@ -5,6 +5,7 @@ import {
   ArrowLeft, Clock, Loader2, CheckCircle2, XCircle, MinusCircle, AlertTriangle,
 } from 'lucide-react';
 import { useQuizAttempt, useSubmitQuizAttempt } from '../hooks/api/useQuizAttempts';
+import { useCompanionPlace } from '../lib/companion/pair/place';
 import { useAuth } from '../lib/AuthContext';
 import { sendRealNotification } from '../lib/api/realtimeNotifications';
 import { cn } from '../lib/utils';
@@ -41,6 +42,7 @@ export default function QuizAttemptPage() {
   const [error, setError] = useState<string | null>(null);
 
   const isCompleted = attempt?.status === 'completed';
+  useCompanionPlace(isCompleted ? 'attempt' : null);
 
   useEffect(() => {
     if (!attempt || isCompleted) return;

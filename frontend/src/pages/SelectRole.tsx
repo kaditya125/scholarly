@@ -1,3 +1,5 @@
+import { useFormSignal } from '../hooks/companion/useFormSignal';
+import { emitCompanion } from '../lib/companion/events';
 import { useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { GraduationCap, Presentation } from 'lucide-react';
@@ -31,6 +33,7 @@ export default function SelectRole() {
   const [selected, setSelected] = useState<ProductRole | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useFormSignal(error);
 
   if (isPasswordAccountUnverified(user)) {
     return <Navigate to="/verify-email" replace />;

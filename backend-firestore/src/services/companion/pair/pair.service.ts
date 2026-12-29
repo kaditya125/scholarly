@@ -7,7 +7,7 @@ import { offeredActions, resolveAction } from './actions';
 import { pairBudget } from './budget';
 import { modelReplySchema, type ModelReply, type PairAction, type PairDecision, type PairLine, type RespondRequest } from './contract';
 import { loadFacts, type PairFacts } from './facts';
-import { clean, numbersIn, repeats, shorten, unsafeReason } from './guard';
+import { clean, honest, numbersIn, repeats, roman, shorten, unsafeReason } from './guard';
 import { pairMemoryService } from './pairMemory.service';
 import { SILENT_PAGES } from './pages';
 import { SYSTEM, userPrompt } from './prompt';
@@ -45,7 +45,7 @@ export class PairService {
 
     const question = req.trigger.type === 'question' ? redact(req.trigger.text) : null;
     const [facts, memory] = await Promise.all([
-      loadFacts(userId).catch(() => NO_FACTS),
+      req.page.startsWith('teach') ? { ...NO_FACTS, unavailable: [] } : loadFacts(userId).catch(() => NO_FACTS),
       pairMemoryService.get(userId).catch(() => null),
     ]);
     const known = { question, facts, topic: req.trigger.type === 'event' ? req.trigger.data.topic : undefined };
@@ -80,11 +80,19 @@ export class PairService {
     }
     if (reply.silent && req.trigger.type === 'event') return log({ ...silence(), source: 'ai', interpretation: reply.interpretation });
 
-    reply.text = clean(reply.text);
-    if (reply.partner) reply.partner.text = clean(reply.partner.text);
+    reply.text = roman(clean(reply.text));
+    if (reply.partner) reply.partner.text = roman(clean(reply.partner.text));
+    reply.text = honest(reply.text, facts.practice?.reading);
     if (!reply.text) return byRules('invalid');
     const why = unsafeReason(reply, { numbers: numbersIn(prompt), measured: Boolean(facts.practice?.testsTaken || facts.weak.length || facts.strong.length || req.trigger.type === 'event') });
     if (why) return byRules('unsafe', { why });
+
+    const remember = this.rememberAction(reply, question, req.lang);
+    if (remember) {
+      // Nothing is remembered until they press the button, so nothing may sound as if it were
+      reply.text = req.lang === 'hi' ? 'Achha. Neeche haan kar dijiye, phir hum yeh yaad rakhenge.' : 'Okay. Say yes below and we’ll remember it.';
+      reply.partner = null;
+    }
 
     const lines: PairLine[] = [{ who: reply.speaker, text: shorten(reply.text, MAX_CHARS[req.style]), emotion: reply.emotion, ...(reply.gesture ? { gesture: reply.gesture } : {}) }];
     const other = reply.speaker === 'male' ? 'female' : 'male';
@@ -93,7 +101,7 @@ export class PairService {
     return log({
       ...base, source: 'ai', silent: false, interpretation: reply.interpretation, intent: reply.intent,
       primary: reply.speaker, secondary: lines[1]?.who ?? null, lines,
-      action: this.rememberAction(reply, question, req.lang) ?? resolveAction(reply.action, reply.topic, offered, known, req.lang),
+      action: remember ?? resolveAction(reply.action, reply.topic, offered, known, req.lang),
     });
   }
 
@@ -101,7 +109,7 @@ export class PairService {
   private rememberAction(reply: ModelReply, question: string | null, lang: 'hi' | 'en'): PairAction | null {
     const asked = question && /\b(yaad|remember|note kar|dhyan rakh|keep in mind|don['’]t forget|bhool\w* mat)\b/i.test(question);
     if (!asked || !reply.remember) return null;
-    const note = clean(redact(reply.remember));
+    const note = roman(clean(redact(reply.remember))).replace(/[.\s]+$/, '');
     if (!note) return null;
     return {
       id: 'remember', label: lang === 'hi' ? 'Yaad rakho' : 'Remember this', level: 'confirm', requiresConfirmation: true, run: { kind: 'remember', note },

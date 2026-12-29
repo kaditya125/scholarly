@@ -65,7 +65,7 @@ export function ruleReply(req: RespondRequest, question: string | null, facts: P
       case 'baseline_result':
         return { intent: 'explain_result', actionId: 'open_plan', lines: [line('male', hi ? 'Yeh aapka shuruaati point hai, pass ya fail nahi. Pehle woh topic dekhiye jo report sabse upar rakhti hai.' : 'This is your starting point, not a pass or fail. Begin with the topic your report puts first.', 'focused', 'Explain')] };
       case 'struggling':
-        return { intent: 'encourage', actionId: 'take_break', lines: [line('female', hi ? 'Yeh set thoda tough hai. Ek galat sawaal ka solution dhyan se padhiye, phir agla.' : 'This set is a tough one. Read one solution slowly, then try the next.', 'encouraging', 'Thumbs_Up')] };
+        return { intent: 'encourage', actionId: 'suggestion_1_1', lines: [line('female', hi ? 'Pichhle tests tough rahe. Aaj ek hi topic, chhota set, bina jaldi ke.' : 'The last tests were tough ones. Today, one topic, a short set, no hurry.', 'encouraging', 'Thumbs_Up')] };
       case 'returned':
         return { ...adviceReply(facts, hi), intent: 'encourage' };
       default:

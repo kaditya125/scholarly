@@ -65,6 +65,12 @@ export default function Privacy() {
                   Your conversations with the tutor, saved doubts, quiz and mock-test attempts,
                   assessment results, planner entries, and progress analytics derived from them.
                 </DefRow>
+                <DefRow term="Companions">
+                  The two companions read your exam, plan and results to answer you, and your
+                  question goes to our AI provider. They keep your settings for them, your feedback
+                  and only the notes you confirm; not the conversation itself. You can delete all
+                  of it from their settings.
+                </DefRow>
                 <DefRow term="Community">
                   Posts, replies and study-group membership, plus direct messages you send through
                   the product.
@@ -185,6 +191,7 @@ export default function Privacy() {
                   'Account and learning profile — for as long as your account exists.',
                   'Uploaded documents and notebooks — until you delete them. Deleted items go to Trash and are recoverable for 30 days, after which they and their embeddings are permanently removed.',
                   'Conversations and activity history — for as long as your account exists, unless you delete individual items.',
+                  'Notes the companions remember — 180 days, or until you delete them.',
                   'Payment and invoice records — retained for the period Indian tax and accounting law requires, typically eight financial years, even after you close your account.',
                   'Security and request logs — up to 12 months.',
                 ]}

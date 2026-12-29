@@ -26,7 +26,6 @@ export const respondSchema = z.object({
       data: z.object({
         accuracy: z.number().min(0).max(100).optional(),
         topic: text(80).optional(),
-        misses: z.number().int().min(1).max(50).optional(),
       }).strict().default({}),
     }).strict(),
   ]),

@@ -35,7 +35,7 @@ import { PairBudget, pairBudget } from '../../src/services/companion/pair/budget
 import { respondSchema, preferencesSchema, type RespondRequest } from '../../src/services/companion/pair/contract';
 import { offeredActions } from '../../src/services/companion/pair/actions';
 import { loadFacts } from '../../src/services/companion/pair/facts';
-import { repeats, shorten, unsafeReason } from '../../src/services/companion/pair/guard';
+import { honest, repeats, roman, shorten, unsafeReason } from '../../src/services/companion/pair/guard';
 import { MAX_NOTES, PairMemoryService } from '../../src/services/companion/pair/pairMemory.service';
 import { PAGE_KEYS, pageKnowledge } from '../../src/services/companion/pair/pages';
 import { PairService } from '../../src/services/companion/pair/pair.service';
@@ -282,4 +282,18 @@ describe('routes', () => {
 it('small helpers', () => {
   expect(repeats('Percentage se shuru karte hain', 'Timer main pakadti hoon')).toBe(false);
   expect(shorten('Ek baat. Doosri baat. Teesri lambi baat yahan.', 24)).toBe('Ek baat. Doosri baat.');
+});
+
+it('writes stray Devanagari letters in Roman, so Hinglish stays readable', () => {
+  expect(roman('sabse kamज़ोर topic')).toBe('sabse kamzor topic');
+  expect(roman('Yeh काम aaj, नमक kal।')).toBe('Yeh kam aaj, namak kal.');
+  expect(roman('No change, 33%.')).toBe('No change, 33%.');
+});
+
+it('does not call low results good, and leaves the facts beside it alone', () => {
+  const t = 'Aapka progress achha chal raha hai. Last accuracy 58% thi.';
+  expect(honest(t, 'low')).toBe('Last accuracy 58% thi.');
+  expect(honest(t, 'good')).toBe(t);
+  expect(honest('Accuracy 58% thi, ise achha banane ke liye ek set lagaiye.', 'low')).toContain('banane');
+  expect(honest('Your progress is not good yet.', 'low')).toContain('not good');
 });

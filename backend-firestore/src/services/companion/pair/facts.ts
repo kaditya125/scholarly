@@ -13,7 +13,7 @@ export interface PairFacts {
   examDate: { status: string; date: string | null; daysRemaining: number | null };
   weak: { topic: string; accuracy: number; answered: number }[];
   strong: { topic: string; accuracy: number; answered: number }[];
-  practice: { testsTaken: number; lastAccuracy: number | null; daysSinceLast: number | null; recentAccuracies: number[] } | null;
+  practice: { testsTaken: number; /** What the last result is in words, so it is not called good when it is not. */ reading: 'low' | 'middling' | 'good' | null; lastAccuracy: number | null; daysSinceLast: number | null; recentAccuracies: number[] } | null;
   plan: { tasksToday: number; doneToday: number; missedEarlier: number; next: string | null } | null;
   suggestions: { reason: string; actions: CompanionAction[] }[];
   /** Parts that could not be read just now. Not the same as "none". */
@@ -61,6 +61,7 @@ export async function loadFacts(userId: string, now = Date.now()): Promise<PairF
     strong: topics(brief?.strong),
     practice: !brief || unavailable.includes('progress') ? null : {
       testsTaken: brief.testsTaken,
+      reading: !last ? null : last.accuracy >= 75 ? 'good' : last.accuracy >= 60 ? 'middling' : 'low',
       lastAccuracy: last ? Math.round(last.accuracy) : null,
       daysSinceLast: last ? Math.max(0, Math.floor((now - last.at) / DAY)) : null,
       recentAccuracies: brief.attempts.map((a) => Math.round(a.accuracy)),

@@ -1,3 +1,4 @@
+import { useFormSignal } from '../hooks/companion/useFormSignal';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Github } from 'lucide-react';
@@ -82,6 +83,7 @@ export default function Signin() {
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useFormSignal(error);
   const [busy, setBusy] = useState<null | 'email' | 'google' | 'github' | 'reset' | 'confirm-reset'>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -284,6 +286,7 @@ export default function Signin() {
               label="New Password"
               type="password"
               autoComplete="new-password"
+              minLength={6}
               placeholder="At least 6 characters"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}

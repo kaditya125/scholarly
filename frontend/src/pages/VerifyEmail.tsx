@@ -1,3 +1,5 @@
+import { useFormSignal } from '../hooks/companion/useFormSignal';
+import { emitCompanion } from '../lib/companion/events';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Mail, RefreshCw, LogOut, CheckCircle2 } from 'lucide-react';
@@ -51,6 +53,7 @@ export default function VerifyEmail() {
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  useFormSignal(error);
   const [notice, setNotice] = useState<string | null>(null);
   const [bootstrapFailed, setBootstrapFailed] = useState(false);
   const [applyingActionCode, setApplyingActionCode] = useState(false);
@@ -117,6 +120,7 @@ export default function VerifyEmail() {
           await identityApi.bootstrap(roleToAssign, pending.ref);
           await refreshClaims();
           clearPendingAuthState();
+          emitCompanion({ type: 'email_verified' });
           navigate(roleToAssign === 'teacher' ? '/teacher/onboarding' : '/onboarding', {
             replace: true,
           });

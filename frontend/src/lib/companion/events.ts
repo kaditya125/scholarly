@@ -23,7 +23,22 @@ export interface CompanionEventMap {
   weak_topic_detected: { topic: string };
   student_returned: { minutes: number };
   mascot_poked: { zone: 'head' | 'body' | 'feet' };
+  /* Forms and set-up. Which field and what kind of problem, never what was typed. */
+  role_chosen: { role: 'student' | 'teacher' };
+  field_invalid: { field: FormField; problem: 'format' | 'short' | 'missing' };
+  field_fixed: { field: FormField };
+  password_focused: Record<never, never>;
+  form_error: { kind: FormErrorKind };
+  account_created: Record<never, never>;
+  email_verified: Record<never, never>;
+  exam_chosen: { exam: string; step?: string };
+  setup_step: { step: string };
+  setup_finished: { /** The exam has a starting check, which comes next. */ check: boolean };
+  notifications_arrived: { count: number };
+  plan_task_done: Record<never, never>;
 }
+export type FormField = 'email' | 'password' | 'name' | 'other';
+export type FormErrorKind = 'email_taken' | 'wrong_credentials' | 'bad_email' | 'weak_password' | 'name_missing' | 'network' | 'too_many' | 'popup' | 'role_conflict' | 'link_expired' | 'not_verified' | 'choice_missing' | 'other';
 export type CompanionEventType = keyof CompanionEventMap;
 export type CompanionEvent = { [K in CompanionEventType]: { type: K } & CompanionEventMap[K] }[CompanionEventType];
 
@@ -42,7 +57,7 @@ export function onCompanionEvent(fn: Listener, rank: Rank = Rank.Stage): () => v
 }
 
 /** Worth hearing about a little later. Everything else only means something at that moment. */
-const KEPT: Partial<Record<CompanionEventType, number>> = { assessment_completed: 3, milestone_achieved: 2, chapter_completed: 1 };
+const KEPT: Partial<Record<CompanionEventType, number>> = { assessment_completed: 3, milestone_achieved: 2, chapter_completed: 1, account_created: 1, email_verified: 1, setup_finished: 1 };
 const KEY = 'sadhya_companion_event_v1';
 /** Older than this, a reaction would look unrelated to what the student just did. */
 export const KEPT_MAX_AGE_MS = 30 * 60 * 1000;

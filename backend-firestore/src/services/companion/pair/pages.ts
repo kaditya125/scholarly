@@ -21,6 +21,7 @@ const PAGES = define({
   signin: { title: 'Sign in', does: 'Signs in to an existing account and resets a forgotten password.', can: ['sign in', 'ask for a password reset link'] },
   verify_email: { title: 'Verify email', does: 'Waits for the person to open the link sent to their email.', can: ['confirm the email is verified', 'send the link again', 'use another email'] },
   select_role: { title: 'Choose role', does: 'Asks whether the account is for a student or a teacher. Only support can change it later.', can: ['choose student or teacher'] },
+  consent: { title: 'Terms and privacy step', does: 'Shows a short summary of the terms and privacy policy with links to the full text. The person decides whether to agree.', can: ['read the summary', 'open the full policies'], next: ['terms', 'privacy'] },
   onboarding: { title: 'Set-up', does: 'Asks for the exam, paper, subjects, own level, optional target and study preferences.', can: ['choose an exam', 'choose subjects', 'say how prepared they feel', 'finish later'], next: ['baseline', 'dashboard'] },
   teacher_onboarding: { title: 'Teacher set-up', does: 'Collects the teacher’s subjects, experience and introduction for their profile.', can: ['fill in the teaching profile'], next: ['teach'] },
   terms: { title: 'Terms of Service', does: 'The rules for using Sadhya.', can: ['read the terms'], next: ['privacy', 'refunds'] },

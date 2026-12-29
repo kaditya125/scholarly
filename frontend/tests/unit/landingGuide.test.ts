@@ -141,3 +141,12 @@ test('she walks in second, and he and she speak in their own grammar', () => {
   }
   assert.equal(reactionTo({ type: 'voice-stopped' }), null);
 });
+
+test('what is next in line is not pushed out by something less important', () => {
+  const { said, director, tick } = stage();
+  director.play(scene('role', PRIORITY.feedback, ['role']));
+  director.play(scene('wrong', PRIORITY.warning, ['wrong email']));
+  assert.equal(director.play(scene('tip', PRIORITY.explain, ['tip'])), false);
+  tick(MIN_LINE_MS);
+  assert.deepEqual(said, ['role', 'wrong email']);
+});
