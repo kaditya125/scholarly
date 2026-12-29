@@ -29,7 +29,7 @@ export class DmService {
   }
 
   /** Enforces the messaging policy: not yourself, not blocked either way, and an accepted connection. */
-  private async assertCanMessage(uid: string, otherId: string): Promise<void> {
+  async assertCanMessage(uid: string, otherId: string): Promise<void> {
     if (!otherId) throw new DmError(400, 'A recipient is required');
     if (uid === otherId) throw new DmError(400, 'You cannot message yourself');
     if (await connectionRepository.isBlockedEitherWay(uid, otherId)) {

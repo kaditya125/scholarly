@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { collection, query as fsQuery, where, doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../../lib/firestore';
+import { useLiveUpdates } from '../../lib/live/useLiveUpdates';
 import { useAuth } from '../../lib/AuthContext';
 import { dmApi, ConversationSummary, ConversationThread, DmMessage, Attachment } from '../../lib/api/dm';
 import { toggleReactionLocal } from '../../lib/reactions';
@@ -56,24 +55,11 @@ export function useConversations() {
     refetchInterval: 20000,
   });
 
-  useEffect(() => {
-    if (!user?.uid) return;
-    let first = true;
-    const q = fsQuery(collection(db, 'dmConversations'), where('users', 'array-contains', user.uid));
-    const unsub = onSnapshot(
-      q,
-      () => {
-        if (first) {
-          first = false;
-          return; // ignore the initial snapshot (data already loaded via the query)
-        }
-        qc.invalidateQueries({ queryKey: ['dm', user.uid, 'conversations'] });
-        qc.invalidateQueries({ queryKey: ['dm', user.uid, 'unread'] });
-      },
-      (err) => console.warn('DM conversations realtime unavailable (using polling):', err.message)
-    );
-    return () => unsub();
-  }, [user?.uid, qc]);
+  useLiveUpdates((e) => {
+    if (e.type !== 'dm' && e.type !== 'ready') return;
+    qc.invalidateQueries({ queryKey: ['dm', user?.uid, 'conversations'] });
+    qc.invalidateQueries({ queryKey: ['dm', user?.uid, 'unread'] });
+  }, { enabled: !!user?.uid, uid: user?.uid });
 
   return {
     conversations: query.data || [],
@@ -132,27 +118,15 @@ export function useConversation(otherId?: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data?.id]);
 
-  // Realtime: listen to the conversation doc and refetch the thread on any change.
-  useEffect(() => {
-    if (!user?.uid || !otherId) return;
-    const convId = [user.uid, otherId].sort().join('__');
-    let first = true;
-    const unsub = onSnapshot(
-      doc(db, 'dmConversations', convId),
-      () => {
-        if (first) {
-          first = false;
-          return;
-        }
-        qc.invalidateQueries({ queryKey: ['dm', user.uid, 'thread', otherId] });
-        qc.invalidateQueries({ queryKey: ['dm', user.uid, 'conversations'] });
-        qc.invalidateQueries({ queryKey: ['dm', user.uid, 'unread'] });
-        qc.invalidateQueries({ queryKey: ['dm', user.uid, 'pins', otherId] });
-      },
-      (err) => console.warn('DM thread realtime unavailable (using polling):', err.message)
-    );
-    return () => unsub();
-  }, [user?.uid, otherId, qc]);
+  // Refetch the thread as soon as the server says it changed.
+  const convId = user?.uid && otherId ? [user.uid, otherId].sort().join('__') : '';
+  useLiveUpdates((e) => {
+    if (e.type !== 'ready' && !(e.type === 'dm' && e.conversationId === convId)) return;
+    qc.invalidateQueries({ queryKey: ['dm', user?.uid, 'thread', otherId] });
+    qc.invalidateQueries({ queryKey: ['dm', user?.uid, 'conversations'] });
+    qc.invalidateQueries({ queryKey: ['dm', user?.uid, 'unread'] });
+    qc.invalidateQueries({ queryKey: ['dm', user?.uid, 'pins', otherId] });
+  }, { enabled: !!convId, uid: user?.uid });
 
   const send = useMutation({
     mutationFn: async (payload: {

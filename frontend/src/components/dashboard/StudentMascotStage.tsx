@@ -911,6 +911,8 @@ function GroundContactShadow({ isDarkMode, meshRef }: { isDarkMode: boolean; mes
 
 export interface StudentMascotStageProps extends Omit<SceneProps, 'companion'> {
   companion?: CompanionId;
+  /** Stops drawing, for when it is scrolled out of view. */
+  paused?: boolean;
 }
 
 function ExposureSync({ isDarkMode }: { isDarkMode: boolean }) {
@@ -933,12 +935,14 @@ export default function StudentMascotStage({
   onSpin,
   held,
   hitArea,
+  paused = false,
 }: StudentMascotStageProps) {
   const shadowRef = useRef<THREE.Mesh | null>(null);
   const modelUrl = COMPANION_MODELS[companion];
 
   return (
     <Canvas
+      frameloop={paused ? 'never' : 'always'}
       dpr={isCompact ? [1, 1.5] : [1, 2]}
       camera={{ position: [0, 0.02, 2.58], fov: 35, near: 0.1, far: 20 }}
       gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}

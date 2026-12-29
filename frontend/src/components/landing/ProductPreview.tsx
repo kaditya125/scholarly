@@ -28,6 +28,9 @@ import { LogoMark } from '../brand/Logo';
  * — do not restore the branch from history.
  */
 
+/** The parts of the chat that can be explained; see HeroDemo. */
+export type PreviewPart = 'question' | 'steps' | 'mistake' | 'sources';
+
 const SOURCES = [
   { icon: BookText, label: 'NCERT Physics XII — Current Electricity' },
   { icon: BookText, label: 'NCERT Physics XII — Drift of Electrons' },
@@ -36,7 +39,18 @@ const SOURCES = [
 
 const MODES = ['Explain', 'Revise', 'Quiz', 'Essay', 'Research'];
 
-export default function ProductPreview() {
+export default function ProductPreview({ focus = null, onPoint }: {
+  /** Stays bright while the rest dims. */
+  focus?: PreviewPart | null;
+  /** Called with the part under the pointer, and null when it leaves. */
+  onPoint?: (part: PreviewPart | null) => void;
+}) {
+  const dim = (on: boolean) => cn('transition-opacity duration-500', focus && !on && 'opacity-35');
+  const part = (name: PreviewPart) => ({
+    'data-part': name,
+    onPointerEnter: () => onPoint?.(name),
+    onPointerLeave: () => onPoint?.(null),
+  });
   return (
     <div className="relative">
       {/* A single soft wash behind the panel to lift it off the page. No blobs, no glow.
@@ -59,14 +73,14 @@ export default function ProductPreview() {
 
         <div className="px-4 sm:px-5 py-5 space-y-4">
           {/* ── Student message ───────────────────────────────────────────── */}
-          <div className="flex justify-end">
+          <div {...part('question')} className={cn('flex justify-end', dim(focus === 'question'))}>
             <p className="max-w-[86%] rounded-2xl rounded-tr-sm bg-slate-800 dark:bg-gray-200 px-4 py-2.5 text-[13px] leading-relaxed text-white dark:text-slate-900">
               Why does the resistance of a metal go up when it heats up?
             </p>
           </div>
 
           {/* ── Reasoning ─────────────────────────────────────────────────── */}
-          <div className="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-gray-400">
+          <div {...part('steps')} className={cn('flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-gray-400', dim(focus === 'steps'))}>
             <ChevronDown className="w-3.5 h-3.5" strokeWidth={2} />
             <span>Thought for 6 steps</span>
             <span className="text-slate-400 dark:text-gray-600">·</span>
@@ -75,20 +89,16 @@ export default function ProductPreview() {
 
           {/* ── Answer ────────────────────────────────────────────────────── */}
           <div className="space-y-3.5">
-            <div className="space-y-2.5 text-[13px] leading-[1.65] text-slate-700 dark:text-gray-300">
+            <div className={cn('space-y-2.5 text-[13px] leading-[1.65] text-slate-700 dark:text-gray-300', dim(false))}>
               <p>
-                Current in a metal is carried by free electrons drifting through a lattice of
-                positive ions. Heat the metal and those ions vibrate harder, so a drifting
-                electron collides with them more often.
-              </p>
-              <p>
-                That shortens the average time between collisions, <em>τ</em>. Since resistivity{' '}
-                <span className="font-medium text-slate-900 dark:text-white">ρ = m / (n e² τ)</span>,
-                a smaller <em>τ</em> means larger ρ — so the resistance rises.
+                Heat makes the metal&rsquo;s ions vibrate harder, so drifting electrons collide
+                more often and the time between collisions, <em>τ</em>, gets shorter. Since{' '}
+                <span className="font-medium text-slate-900 dark:text-white whitespace-nowrap">ρ = m / (n e² τ)</span>,
+                the resistance rises.
               </p>
             </div>
 
-            <div className="rounded-xl border border-amber-200/70 dark:border-amber-400/20 bg-amber-50/70 dark:bg-amber-400/[0.07] px-3.5 py-2.5">
+            <div {...part('mistake')} className={cn('rounded-xl border border-amber-200/70 dark:border-amber-400/20 bg-amber-50/70 dark:bg-amber-400/[0.07] px-3.5 py-2.5', dim(focus === 'mistake'))}>
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-amber-700 dark:text-amber-400/90">
                 Common mistake
               </p>
@@ -99,7 +109,7 @@ export default function ProductPreview() {
             </div>
 
             {/* Source list — same treatment as AssistantReply's "N results". */}
-            <div>
+            <div {...part('sources')} className={dim(focus === 'sources')}>
               <p className="text-[11.5px] text-slate-500 dark:text-gray-400 mb-1.5">3 results</p>
               <div className="space-y-1">
                 {SOURCES.map((s) => (

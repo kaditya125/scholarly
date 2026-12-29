@@ -490,6 +490,8 @@ const server = app.listen(env.PORT, () => {
 // Graceful shutdown handling
 const shutdown = (signal: string) => {
   console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
+  // Loaded here, not at the top: controllers must not load before bootstrapDI().
+  require('./controllers/live.controller').closeLiveStreams();
   server.close(() => {
     console.log('💤 HTTP server closed.');
     process.exit(0);

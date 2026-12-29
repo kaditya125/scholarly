@@ -2,6 +2,7 @@ import * as admin from 'firebase-admin';
 import { db } from '../config/firebase';
 import { DmConversation, DmMessage } from '../types/dm.types';
 import { Attachment } from '../types/attachment.types';
+import { announceDm } from '../core/live/liveHub';
 
 const FieldValue = admin.firestore.FieldValue;
 
@@ -88,6 +89,7 @@ export class DmRepository {
       { merge: true }
     );
     await batch.commit();
+    announceDm(id);
     return message;
   }
 
@@ -147,6 +149,7 @@ export class DmRepository {
     batch.update(msgRef, { reactions });
     batch.set(convRef, { reactionsUpdatedAt: Date.now() }, { merge: true });
     await batch.commit();
+    announceDm(convId);
 
     return { ...message, reactions };
   }
@@ -163,6 +166,7 @@ export class DmRepository {
     batch.update(convRef.collection('messages').doc(messageId), { text, editedAt: Date.now() });
     batch.set(convRef, { reactionsUpdatedAt: Date.now() }, { merge: true });
     await batch.commit();
+    announceDm(convId);
   }
 
   /** Soft-deletes a message (keeps the doc so replies/order survive; clears its content). */
@@ -178,6 +182,7 @@ export class DmRepository {
     });
     batch.set(convRef, { reactionsUpdatedAt: Date.now() }, { merge: true });
     await batch.commit();
+    announceDm(convId);
   }
 
   /** Pins/unpins a message and bumps `reactionsUpdatedAt` so realtime listeners refetch. */
@@ -190,6 +195,7 @@ export class DmRepository {
     );
     batch.set(convRef, { reactionsUpdatedAt: Date.now() }, { merge: true });
     await batch.commit();
+    announceDm(convId);
   }
 
   /** All pinned messages in a conversation, most-recently-pinned first. */

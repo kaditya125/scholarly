@@ -1,13 +1,11 @@
-import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query as fsQuery, where } from 'firebase/firestore';
-import { db } from '../lib/firestore';
+import { useEffect, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../lib/AuthContext';
 import { getAuth } from 'firebase/auth';
-import { API_BASE_URL as API_BASE } from '../lib/api/client';
+import { api, API_BASE_URL as API_BASE } from '../lib/api/client';
 
 const HEARTBEAT_MS = 60_000;
 const ACTIVITY_THROTTLE_MS = 60_000;
-const FRESH_MS = 300_000; // 5 minutes
 
 
 async function postPresence(state: 'online' | 'offline') {
@@ -96,52 +94,15 @@ export function usePresenceHeartbeat() {
 
 /** Reactive set of the given uids that are currently online (fresh heartbeat within 5min). */
 export function useOnlineStatuses(uids: string[]): Set<string> {
-  const [online, setOnline] = useState<Set<string>>(new Set());
-  const key = [...new Set(uids.filter(Boolean))].sort().join(',');
-
-  useEffect(() => {
-    const ids = key ? key.split(',') : [];
-    if (ids.length === 0) {
-      setOnline(new Set());
-      return;
-    }
-
-    const statuses = new Map<string, { state: string; lastActive: number }>();
-    const recompute = () =>
-      setOnline(
-        new Set(
-          [...statuses.entries()]
-            .filter(([, v]) => v.state === 'online' && Date.now() - (v.lastActive || 0) < FRESH_MS)
-            .map(([k]) => k)
-        )
-      );
-
-    const unsubs: (() => void)[] = [];
-    for (let i = 0; i < ids.length; i += 10) {
-      const chunk = ids.slice(i, i + 10);
-      const q = fsQuery(collection(db, 'presence'), where('uid', 'in', chunk));
-      unsubs.push(
-        onSnapshot(
-          q,
-          (snap) => {
-            snap.forEach((d) => {
-              const data = d.data() as { uid: string; state: string; lastActive?: number };
-              statuses.set(data.uid, { state: data.state, lastActive: data.lastActive || 0 });
-            });
-            recompute();
-          },
-          () => {}
-        )
-      );
-    }
-
-    // Re-evaluate periodically so users drop to offline even without a new snapshot event.
-    const staleTimer = window.setInterval(recompute, HEARTBEAT_MS);
-    return () => {
-      unsubs.forEach((u) => u());
-      clearInterval(staleTimer);
-    };
-  }, [key]);
-
-  return online;
+  const { user } = useAuth();
+  const ids = [...new Set(uids.filter(Boolean))].sort().slice(0, 100);
+  const { data } = useQuery<string[]>({
+    queryKey: ['presence', 'online', ids.join(',')],
+    queryFn: async () => (await api.get('/live/online', { params: { uids: ids.join(',') } })).data.online,
+    enabled: !!user?.uid && ids.length > 0,
+    staleTime: 30_000,
+    refetchInterval: HEARTBEAT_MS,
+    retry: false,
+  });
+  return useMemo(() => new Set(data ?? []), [data]);
 }
