@@ -23,28 +23,52 @@ export type NotificationCategory = typeof NOTIFICATION_CATEGORIES[number];
 export type NotificationPriority = typeof NOTIFICATION_PRIORITIES[number];
 
 export interface NotificationPayload {
+  id?: string;
   userId: string;
+  /** Canonical alias for userId (always set server-side to the target recipient uid). */
+  recipientId?: string;
+  /** Actor uid, or null for system/platform notifications. */
+  senderId?: string | null;
   category: NotificationCategory;
   type: string;
   title: string;
   body: string;
   priority?: NotificationPriority;
   actionUrl?: string;
+  /** Optional entity id associated with this notification (connectionId, conversationId, groupId, classId, etc.). */
+  targetId?: string | null;
+  /** Optional deterministic idempotency key to prevent duplicate inbox entries on retries. */
+  dedupeKey?: string;
+  avatar?: string;
+  actions?: string[];
   metadata?: Record<string, any>;
   correlationId?: string;
   templateId?: string;
   templateVariables?: Record<string, string>;
 }
 
+const SAFE_INTERNAL_PATH_RE = /^\/(?![/\\])/;
+
 // --- Validator ---
 const NotificationSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_.:-]{1,160}$/).optional(),
   userId: z.string().min(1),
+  recipientId: z.string().min(1).optional(),
+  senderId: z.string().min(1).nullable().optional(),
   category: z.enum(NOTIFICATION_CATEGORIES),
   type: z.string().min(1),
   title: z.string().max(NOTIFICATION_CONFIG.MAX_TITLE_LENGTH),
   body: z.string().max(NOTIFICATION_CONFIG.MAX_BODY_LENGTH),
   priority: z.enum(NOTIFICATION_PRIORITIES).optional(),
-  actionUrl: z.string().optional(),
+  // Allow only empty string or in-app relative paths; blocks "//host", "/\\host", "http:", "javascript:"
+  actionUrl: z.string().max(300).refine(
+    (v) => v === '' || SAFE_INTERNAL_PATH_RE.test(v),
+    { message: 'actionUrl must be a safe in-app path' }
+  ).optional(),
+  targetId: z.string().max(200).nullable().optional(),
+  dedupeKey: z.string().regex(/^[A-Za-z0-9_.:-]{1,140}$/).optional(),
+  avatar: z.string().max(600).optional(),
+  actions: z.array(z.string().min(1).max(30)).max(3).optional(),
   metadata: z.record(z.any()).optional(),
   correlationId: z.string().optional(),
   templateId: z.string().optional(),

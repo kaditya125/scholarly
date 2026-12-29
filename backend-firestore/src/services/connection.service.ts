@@ -1,5 +1,6 @@
-import { auth } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 import { connectionRepository, pairId } from '../repositories/connection.repository';
+import { notificationService } from './notification/notification.service';
 import {
   Block,
   Connection,
@@ -409,8 +410,9 @@ export class ConnectionService {
   // ─── Request lifecycle ─────────────────────────────────────────────────────────
 
   /**
-   * Sends a connection request. Auto-accepts when the target already has a pending request out to
-   * the caller, and re-opens a previously declined relationship.
+   * Sends a connection request atomically. Auto-accepts when the target already has a pending
+   * request out to the caller, and re-opens a previously declined relationship. Wrapped in a
+   * Firestore transaction so concurrent clicks never create duplicate connections or notifications.
    */
   async sendRequest(uid: string, targetId: string): Promise<Connection> {
     if (!targetId) throw new ConnectionError(400, 'A target user is required');
@@ -419,59 +421,169 @@ export class ConnectionService {
       throw new ConnectionError(403, 'This connection is unavailable');
     }
 
+    const id = pairId(uid, targetId);
     const now = Date.now();
-    const existing = await this.repo.getConnection(uid, targetId);
 
-    if (existing) {
-      if (existing.status === 'accepted') return existing;
-      if (existing.status === 'pending') {
-        if (existing.requesterId === uid) return existing; // already sent
-        // Reverse pending request exists → accept it.
-        const accepted: Connection = { ...existing, status: 'accepted', respondedAt: now, updatedAt: now };
-        await this.repo.updateConnection(existing.id, {
-          status: 'accepted',
-          respondedAt: now,
-          updatedAt: now,
-        });
-        return accepted;
-      }
-      // Previously declined → re-open as a fresh pending request from the caller.
-      const reopened: Connection = {
-        id: existing.id,
-        users: [uid, targetId].sort(),
-        requesterId: uid,
-        recipientId: targetId,
-        status: 'pending',
-        createdAt: existing.createdAt,
-        updatedAt: now,
-      };
-      await this.repo.setConnection(reopened);
-      return reopened;
+    const outcome = await (typeof db?.runTransaction === 'function'
+      ? db.runTransaction(async (tx) => {
+          const ref = db.collection('connections').doc(id);
+          const snap = await tx.get(ref);
+          const existing = snap.exists ? (snap.data() as Connection) : null;
+
+          if (existing) {
+            if (existing.status === 'accepted') {
+              return { connection: existing, notify: null as 'friend_request' | 'friend_accepted' | null };
+            }
+            if (existing.status === 'pending') {
+              if (existing.requesterId === uid) {
+                return { connection: existing, notify: null as 'friend_request' | 'friend_accepted' | null };
+              }
+              const accepted: Connection = {
+                ...existing,
+                users: [uid, targetId].sort(),
+                status: 'accepted',
+                respondedAt: now,
+                updatedAt: now,
+              };
+              tx.update(ref, { status: 'accepted', respondedAt: now, updatedAt: now });
+              return { connection: accepted, notify: 'friend_accepted' as const };
+            }
+            const reopened: Connection = {
+              id: existing.id,
+              users: [uid, targetId].sort(),
+              requesterId: uid,
+              recipientId: targetId,
+              status: 'pending',
+              createdAt: existing.createdAt,
+              updatedAt: now,
+            };
+            tx.set(ref, reopened);
+            return { connection: reopened, notify: 'friend_request' as const };
+          }
+
+          const connection: Connection = {
+            id,
+            users: [uid, targetId].sort(),
+            requesterId: uid,
+            recipientId: targetId,
+            status: 'pending',
+            createdAt: now,
+            updatedAt: now,
+          };
+          tx.set(ref, connection);
+          return { connection, notify: 'friend_request' as const };
+        })
+      : (async () => {
+          const existing = await this.repo.getConnection(uid, targetId);
+          if (existing) {
+            if (existing.status === 'accepted') return { connection: existing, notify: null as 'friend_request' | 'friend_accepted' | null };
+            if (existing.status === 'pending') {
+              if (existing.requesterId === uid) return { connection: existing, notify: null as 'friend_request' | 'friend_accepted' | null };
+              const accepted: Connection = { ...existing, users: [uid, targetId].sort(), status: 'accepted', respondedAt: now, updatedAt: now };
+              await this.repo.updateConnection(existing.id, { status: 'accepted', respondedAt: now, updatedAt: now });
+              return { connection: accepted, notify: 'friend_accepted' as const };
+            }
+            const reopened: Connection = { id: existing.id, users: [uid, targetId].sort(), requesterId: uid, recipientId: targetId, status: 'pending', createdAt: existing.createdAt, updatedAt: now };
+            await this.repo.setConnection(reopened);
+            return { connection: reopened, notify: 'friend_request' as const };
+          }
+          const connection: Connection = { id, users: [uid, targetId].sort(), requesterId: uid, recipientId: targetId, status: 'pending', createdAt: now, updatedAt: now };
+          await this.repo.setConnection(connection);
+          return { connection, notify: 'friend_request' as const };
+        })());
+
+    if (outcome.notify) {
+      await this.notifyPeer(uid, targetId, outcome.notify, outcome.connection);
     }
-
-    const connection: Connection = {
-      id: pairId(uid, targetId),
-      users: [uid, targetId].sort(),
-      requesterId: uid,
-      recipientId: targetId,
-      status: 'pending',
-      createdAt: now,
-      updatedAt: now,
-    };
-    await this.repo.setConnection(connection);
-    return connection;
+    return outcome.connection;
   }
 
-  /** Accepts or declines a pending request. Only the recipient may respond. */
-  async respond(uid: string, otherId: string, accept: boolean): Promise<Connection> {
-    const conn = await this.repo.getConnection(uid, otherId);
-    if (!conn || conn.status !== 'pending') throw new ConnectionError(404, 'No pending request found');
-    if (conn.recipientId !== uid) throw new ConnectionError(403, 'You cannot respond to this request');
+  /** Tells `toUid` about a request or acceptance. The sender's name comes from the directory, never the client. */
+  private async notifyPeer(
+    fromUid: string,
+    toUid: string,
+    type: 'friend_request' | 'friend_accepted',
+    connection: Connection,
+  ): Promise<void> {
+    const sender = await this.repo.getDirectory(fromUid).catch(() => null);
+    const name = sender?.displayName || 'A learner';
+    const isRequest = type === 'friend_request';
+    const eventStamp = isRequest ? connection.updatedAt : (connection.respondedAt || connection.updatedAt);
+    const dedupeKey = `${isRequest ? 'friend-req' : 'friend-acc'}-${connection.id}-${eventStamp}`;
+    await notificationService.notifyInApp({
+      userId: toUid,
+      recipientId: toUid,
+      senderId: fromUid,
+      targetId: connection.id,
+      dedupeKey,
+      category: 'social',
+      type,
+      title: (isRequest ? `${name} sent you a connection request` : `${name} accepted your connection request`).slice(0, 100),
+      body: isRequest
+        ? 'Accept to start messaging and studying together.'
+        : 'You are now connected and can message each other.',
+      priority: 'high',
+      avatar: sender?.photoURL,
+      actions: isRequest ? ['Accept', 'Decline'] : [],
+      actionUrl: isRequest ? '/community?tab=people&sub=requests' : `/community?tab=chats&dm=${fromUid}`,
+      metadata: isRequest
+        ? { requesterId: fromUid, connectionId: connection.id }
+        : { responderId: fromUid, connectionId: connection.id },
+    });
+  }
 
+  /**
+   * Accepts or declines a pending request atomically. Only the recipient may respond.
+   * Repeated accept calls on an already-accepted connection return safely without duplicate
+   * connections or duplicate acceptance notifications.
+   */
+  async respond(uid: string, otherId: string, accept: boolean): Promise<Connection> {
+    if (!otherId) throw new ConnectionError(400, 'A target user is required');
+    const id = pairId(uid, otherId);
     const now = Date.now();
-    const status = accept ? 'accepted' : 'declined';
-    await this.repo.updateConnection(conn.id, { status, respondedAt: now, updatedAt: now });
-    return { ...conn, status, respondedAt: now, updatedAt: now };
+
+    const outcome = await (typeof db?.runTransaction === 'function'
+      ? db.runTransaction(async (tx) => {
+          const ref = db.collection('connections').doc(id);
+          const snap = await tx.get(ref);
+          if (!snap.exists) throw new ConnectionError(404, 'No pending request found');
+          const conn = snap.data() as Connection;
+          if (!conn.users.includes(uid)) throw new ConnectionError(403, 'You cannot respond to this request');
+          if (conn.status === 'accepted' && accept) {
+            return { connection: conn, shouldNotify: false };
+          }
+          if (conn.status !== 'pending') throw new ConnectionError(404, 'No pending request found');
+          if (conn.recipientId !== uid) throw new ConnectionError(403, 'You cannot respond to this request');
+
+          const status = accept ? 'accepted' : 'declined';
+          const updated: Connection = {
+            ...conn,
+            users: [uid, otherId].sort(),
+            status,
+            respondedAt: now,
+            updatedAt: now,
+          };
+          tx.update(ref, { status, respondedAt: now, updatedAt: now });
+          return { connection: updated, shouldNotify: accept };
+        })
+      : (async () => {
+          const conn = await this.repo.getConnection(uid, otherId);
+          if (!conn) throw new ConnectionError(404, 'No pending request found');
+          if (!conn.users.includes(uid)) throw new ConnectionError(403, 'You cannot respond to this request');
+          if (conn.status === 'accepted' && accept) return { connection: conn, shouldNotify: false };
+          if (conn.status !== 'pending') throw new ConnectionError(404, 'No pending request found');
+          if (conn.recipientId !== uid) throw new ConnectionError(403, 'You cannot respond to this request');
+
+          const status = accept ? 'accepted' : 'declined';
+          const updated: Connection = { ...conn, users: [uid, otherId].sort(), status, respondedAt: now, updatedAt: now };
+          await this.repo.updateConnection(conn.id, { status, respondedAt: now, updatedAt: now });
+          return { connection: updated, shouldNotify: accept };
+        })());
+
+    if (outcome.shouldNotify) {
+      await this.notifyPeer(uid, otherId, 'friend_accepted', outcome.connection);
+    }
+    return outcome.connection;
   }
 
   /** Cancels a pending outgoing request. Only the requester may cancel. */

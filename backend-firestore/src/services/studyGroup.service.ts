@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import { studyGroupRepository } from '../repositories/studyGroup.repository';
 import { connectionRepository } from '../repositories/connection.repository';
+import { notificationService } from './notification/notification.service';
 import { StudyGroup } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -165,8 +166,10 @@ export class StudyGroupService {
       throw new StudyGroupError('NOT_CONNECTED', 'You can only add people you are connected with.', { notConnected });
     }
 
+    let added: string[] = [];
     const group = await this.mutateAs(groupId, userId, 'admin', (g) => {
       const fresh = targets.filter((t) => !isMember(g, t));
+      added = fresh; // reassigned, not appended: the transaction may retry
       if (!fresh.length) return null;
       if (g.memberIds.length + fresh.length > MAX_GROUP_MEMBERS) {
         throw new StudyGroupError('GROUP_FULL', `A group can have at most ${MAX_GROUP_MEMBERS} members.`);
@@ -178,7 +181,25 @@ export class StudyGroupService {
         updatedAt: now,
       };
     });
-    return this.toDetail(group);
+    const detail = await this.toDetail(group);
+    const inviter = detail.memberProfiles.find((m) => m.uid === userId);
+    // Inviting adds people directly, so this informs them; there is nothing to accept.
+    await Promise.all(added.map((uid) => notificationService.notifyInApp({
+      userId: uid,
+      recipientId: uid,
+      senderId: userId,
+      targetId: groupId,
+      dedupeKey: `sg-add-${groupId}-${uid}-${group.updatedAt}`,
+      category: 'social',
+      type: 'study_group_added',
+      title: `${inviter?.displayName || 'A classmate'} added you to a study group`.slice(0, 100),
+      body: `You are now a member of "${group.name}".`,
+      priority: 'medium',
+      avatar: inviter?.photoURL,
+      actionUrl: `/community?tab=chats&g=${groupId}`,
+      metadata: { groupId, addedBy: userId },
+    })));
+    return detail;
   }
 
   /** Legacy single-add route (POST /:id/members): same rules as invite. */

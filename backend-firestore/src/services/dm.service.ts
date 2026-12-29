@@ -147,28 +147,45 @@ export class DmService {
     await this.assertCanMessage(uid, otherId);
     const id = conversationId(uid, otherId);
 
-    if (!(await dmRepository.getById(id))) await dmRepository.create(uid, otherId);
+    let conversation = await dmRepository.getById(id);
+    if (!conversation) conversation = await dmRepository.create(uid, otherId);
+    if (!conversation.users.includes(uid) || !conversation.users.includes(otherId)) {
+      throw new DmError(403, 'This conversation is unavailable');
+    }
     const replyTo = await this.resolveReply(id, replyToId);
     const msg = await dmRepository.addMessage(id, uid, otherId, clean, atts, replyTo);
 
-    // Get sender profile for notification
-    const sender = await connectionRepository.getDirectory(uid);
-    const senderName = sender?.displayName || 'Someone';
+    // Never notify sender about their own message; resilient directory lookup so message send succeeds even if directory read fails.
+    if (otherId !== uid) {
+      const sender = await connectionRepository.getDirectory(uid).catch(() => null);
+      const senderName = sender?.displayName || 'Someone';
 
-    const isEncrypted = clean.startsWith('e2ee:v1:');
-    const notificationBody = isEncrypted
-      ? (atts.length ? 'Sent an encrypted attachment' : 'Sent an encrypted message')
-      : clean || (atts.length ? 'Sent an attachment' : 'New message');
+      const isEncrypted = clean.startsWith('e2ee:v1:');
+      const notificationBody = isEncrypted
+        ? (atts.length ? 'Sent an encrypted attachment' : 'Sent an encrypted message')
+        : clean || (atts.length ? 'Sent an attachment' : 'New message');
 
-    eventBus.publish('notification.created', {
-      userId: otherId,
-      category: 'social',
-      type: 'dm.received',
-      title: `New Message from ${senderName}`,
-      body: notificationBody,
-      actionUrl: `/messages/${uid}`,
-      priority: 'high'
-    });
+      eventBus.publish(
+        'notification.created',
+        {
+          id: `dm-${msg.id}`,
+          dedupeKey: `dm-${msg.id}`,
+          userId: otherId,
+          recipientId: otherId,
+          senderId: uid,
+          targetId: id,
+          category: 'social',
+          type: 'dm.received',
+          title: `New Message from ${senderName}`.slice(0, 100),
+          body: notificationBody.slice(0, 500),
+          avatar: sender?.photoURL,
+          actionUrl: `/community?tab=chats&dm=${uid}`,
+          priority: 'high',
+          metadata: { senderId: uid, conversationId: id, messageId: msg.id },
+        },
+        { eventId: `dm.received:${msg.id}` },
+      );
+    }
 
     return msg;
   }

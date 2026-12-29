@@ -1,159 +1,244 @@
 import create from 'zustand';
-import { doc, updateDoc, writeBatch, collection, getDocs } from 'firebase/firestore';
 import { auth } from '../firebase';
-import { db } from '../firestore';
-import { NotificationPayload, notificationsApi } from '../api/notifications';
-import { handleNotificationAction } from '../api/realtimeNotifications';
+import { NotificationPayload, NotificationPreferences, notificationsApi } from '../api/notifications';
+import { connectionsApi } from '../api/connections';
+import type { NotificationActionState } from '../notificationActions';
+
+const PAGE = 20;
 
 interface NotificationState {
   notifications: NotificationPayload[];
   unreadCount: number;
-  isSyncing: boolean;
-  preferences: Record<string, boolean>;
+  preferences: NotificationPreferences;
   limit: number;
+  nextCursor: string | null;
   hasMore: boolean;
-  
-  // Actions
-  setNotifications: (notifications: NotificationPayload[]) => void;
-  addNotification: (notification: NotificationPayload) => void;
-  updateNotification: (id: string, updates: Partial<NotificationPayload>) => void;
-  removeNotification: (id: string) => void;
-  
+  isLoading: boolean;
+  isLoadingMore: boolean;
+  hasLoaded: boolean;
+  error: string | null;
+  inFlightIds: Record<string, boolean>;
+
+  refresh: () => Promise<void>;
+  reset: () => void;
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   archive: (id: string) => Promise<void>;
-  handleAction: (id: string, actionState: 'accepted' | 'declined' | 'joined' | 'ignored') => Promise<void>;
-  
-  setPreferences: (prefs: Record<string, boolean>) => void;
-  updatePreferences: (prefs: Record<string, boolean>) => Promise<void>;
-  
-  setHasMore: (hasMore: boolean) => void;
-  loadMore: () => void;
+  handleAction: (id: string, actionState: NotificationActionState) => Promise<void>;
+  loadPreferences: () => Promise<void>;
+  updatePreferences: (prefs: NotificationPreferences) => Promise<void>;
+  loadMore: () => Promise<void>;
 }
 
-export const useNotificationStore = create<NotificationState>((set, get) => ({
-  notifications: [],
-  unreadCount: 0,
-  isSyncing: false,
-  preferences: {},
-  limit: 20,
-  hasMore: true,
+const isUnreadActive = (n: NotificationPayload) => !n.isRead && !n.isArchived;
 
-  setNotifications: (notifications) => {
-    const unreadCount = notifications.filter(n => !n.isRead && !n.isArchived).length;
-    set({ notifications, unreadCount });
-  },
+// Bumped by every local change, so a list fetched before the change cannot undo it on screen.
+let revision = 0;
 
-  addNotification: (notification) => {
-    set((state) => {
-      // Prevent duplicates
-      if (state.notifications.some(n => n.id === notification.id)) return state;
-      
-      const newNotifications = [notification, ...state.notifications];
-      const unreadCount = newNotifications.filter(n => !n.isRead && !n.isArchived).length;
-      return { notifications: newNotifications, unreadCount };
-    });
-  },
+function mergeById(existing: NotificationPayload[], incoming: NotificationPayload[]): NotificationPayload[] {
+  const map = new Map<string, NotificationPayload>();
+  for (const item of existing) map.set(item.id, item);
+  for (const item of incoming) map.set(item.id, item);
+  return [...map.values()].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
 
-  updateNotification: (id, updates) => {
-    set((state) => {
-      const newNotifications = state.notifications.map(n => 
-        n.id === id ? { ...n, ...updates } : n
-      );
-      const unreadCount = newNotifications.filter(n => !n.isRead && !n.isArchived).length;
-      return { notifications: newNotifications, unreadCount };
-    });
-  },
+export const useNotificationStore = create<NotificationState>((set, get) => {
+  /** Shows the change at once; never double-decrements unreadCount; rolls back if the server refuses. */
+  const change = async (
+    id: string,
+    updates: Partial<NotificationPayload>,
+    save: () => Promise<{ unreadCount?: number } | void>,
+  ) => {
+    const before = get().notifications.find((n) => n.id === id);
+    if (!before || get().inFlightIds[id]) return;
 
-  removeNotification: (id) => {
-    set((state) => {
-      const newNotifications = state.notifications.filter(n => n.id !== id);
-      const unreadCount = newNotifications.filter(n => !n.isRead && !n.isArchived).length;
-      return { notifications: newNotifications, unreadCount };
-    });
-  },
+    const wasUnreadActive = isUnreadActive(before);
+    const nextItem: NotificationPayload = { ...before, ...updates };
+    const willBeUnreadActive = isUnreadActive(nextItem);
+    const delta = (willBeUnreadActive ? 1 : 0) - (wasUnreadActive ? 1 : 0);
 
-  markAsRead: async (id) => {
-    // Optimistic update
-    get().updateNotification(id, { isRead: true });
-    try {
-      const user = auth.currentUser;
-      if (user) {
-        const ref = doc(db, 'users', user.uid, 'notifications', id);
-        await updateDoc(ref, { isRead: true, read: true });
-      }
-      await notificationsApi.markAsRead(id).catch(() => {});
-    } catch (error) {
-      console.error('Failed to mark notification as read:', error);
-    }
-  },
-
-  markAllAsRead: async () => {
-    // Optimistic update
-    set((state) => ({
-      notifications: state.notifications.map(n => ({ ...n, isRead: true })),
-      unreadCount: 0
+    revision++;
+    set((s) => ({
+      inFlightIds: { ...s.inFlightIds, [id]: true },
+      notifications: s.notifications.map((x) => (x.id === id ? nextItem : x)),
+      unreadCount: Math.max(0, s.unreadCount + delta),
+      error: null,
     }));
 
     try {
-      const user = auth.currentUser;
-      if (user) {
-        const notificationsRef = collection(db, 'users', user.uid, 'notifications');
-        const snap = await getDocs(notificationsRef);
-        const batch = writeBatch(db);
-        snap.docs.forEach(docSnap => {
-          batch.update(docSnap.ref, { isRead: true, read: true });
+      const result = await save();
+      revision++;
+      set((s) => {
+        const nextInFlight = { ...s.inFlightIds };
+        delete nextInFlight[id];
+        return {
+          inFlightIds: nextInFlight,
+          ...(result && typeof result.unreadCount === 'number' ? { unreadCount: result.unreadCount } : {}),
+        };
+      });
+    } catch (error) {
+      console.error('Notification update failed:', error);
+      revision++;
+      set((s) => {
+        const nextInFlight = { ...s.inFlightIds };
+        delete nextInFlight[id];
+        return {
+          inFlightIds: nextInFlight,
+          notifications: s.notifications.map((x) => (x.id === id ? before : x)),
+          unreadCount: Math.max(0, s.unreadCount - delta),
+          error: 'Could not update notification. Please try again.',
+        };
+      });
+    }
+  };
+
+  return {
+    notifications: [],
+    unreadCount: 0,
+    preferences: {},
+    limit: PAGE,
+    nextCursor: null,
+    hasMore: false,
+    isLoading: false,
+    isLoadingMore: false,
+    hasLoaded: false,
+    error: null,
+    inFlightIds: {},
+
+    refresh: async () => {
+      const uid = auth.currentUser?.uid;
+      if (!uid) return;
+      const at = revision;
+      if (!get().hasLoaded) set({ isLoading: true, error: null });
+      try {
+        const pageSize = Math.min(Math.max(get().notifications.length, PAGE), 100);
+        const res = await notificationsApi.getNotifications(pageSize);
+        if (auth.currentUser?.uid !== uid || at !== revision) return;
+        const unreadCount =
+          typeof res.unreadCount === 'number'
+            ? res.unreadCount
+            : res.notifications.filter(isUnreadActive).length;
+        set({
+          notifications: res.notifications,
+          unreadCount,
+          nextCursor: res.nextCursor ?? null,
+          hasMore: res.hasMore,
+          isLoading: false,
+          hasLoaded: true,
+          error: null,
         });
-        await batch.commit();
+      } catch (error) {
+        if (auth.currentUser?.uid !== uid) return;
+        console.warn('Could not load notifications:', error);
+        set({
+          isLoading: false,
+          hasLoaded: true,
+          error: 'Could not load notifications right now.',
+        });
       }
-      await notificationsApi.markAllAsRead().catch(() => {});
-    } catch (error) {
-      console.error('Failed to mark all as read:', error);
-    }
-  },
+    },
 
-  archive: async (id) => {
-    get().updateNotification(id, { isArchived: true });
-    try {
-      const user = auth.currentUser;
-      if (user) {
-        const ref = doc(db, 'users', user.uid, 'notifications', id);
-        await updateDoc(ref, { isArchived: true, archived: true });
+    reset: () => {
+      revision++;
+      set({
+        notifications: [],
+        unreadCount: 0,
+        preferences: {},
+        limit: PAGE,
+        nextCursor: null,
+        hasMore: false,
+        isLoading: false,
+        isLoadingMore: false,
+        hasLoaded: false,
+        error: null,
+        inFlightIds: {},
+      });
+    },
+
+    markAsRead: (id) => {
+      const existing = get().notifications.find((n) => n.id === id);
+      if (!existing || existing.isRead) return Promise.resolve();
+      return change(id, { isRead: true, read: true }, () => notificationsApi.markAsRead(id));
+    },
+
+    archive: (id) => change(id, { isArchived: true, archived: true }, () => notificationsApi.archive(id)),
+
+    markAllAsRead: async () => {
+      const prevNotifications = get().notifications;
+      const prevUnread = get().unreadCount;
+      revision++;
+      set((s) => ({
+        notifications: s.notifications.map((n) => ({ ...n, isRead: true, read: true })),
+        unreadCount: 0,
+        error: null,
+      }));
+      try {
+        await notificationsApi.markAllAsRead();
+        revision++;
+      } catch (error) {
+        console.error('Failed to mark all as read:', error);
+        revision++;
+        set({
+          notifications: prevNotifications,
+          unreadCount: prevUnread,
+          error: 'Could not mark all notifications as read.',
+        });
       }
-      await notificationsApi.archive(id).catch(() => {});
-    } catch (error) {
-      console.error('Failed to archive notification:', error);
-    }
-  },
+    },
 
-  handleAction: async (id, actionState) => {
-    const notif = get().notifications.find((n) => n.id === id);
-    get().updateNotification(id, { actionState, isRead: true });
-    try {
-      const user = auth.currentUser;
-      if (user) {
-        await handleNotificationAction(user.uid, id, actionState, (notif as any)?.metadata);
+    handleAction: (id, actionState) => {
+      const n = get().notifications.find((x) => x.id === id);
+      return change(id, { actionState, isRead: true, read: true }, async () => {
+        // The domain action itself runs first: a card must never say "accepted" when the connection failed.
+        const requesterId = n?.type === 'friend_request' ? n.metadata?.requesterId : undefined;
+        if (requesterId && actionState === 'accepted') await connectionsApi.accept(requesterId);
+        if (requesterId && actionState === 'declined') await connectionsApi.decline(requesterId);
+        return notificationsApi.setAction(id, actionState);
+      });
+    },
+
+    loadPreferences: async () => {
+      try {
+        set({ preferences: await notificationsApi.getPreferences() });
+      } catch (error) {
+        console.warn('Could not load notification preferences:', error);
       }
-    } catch (error) {
-      console.error('Failed to handle notification action:', error);
-    }
-  },
+    },
 
-  setPreferences: (prefs) => set({ preferences: prefs }),
-  
-  updatePreferences: async (prefs) => {
-    // Optimistic
-    const prev = get().preferences;
-    set({ preferences: { ...prev, ...prefs } });
-    try {
-      await notificationsApi.updatePreferences(prefs);
-    } catch (error) {
-      console.error('Failed to update preferences:', error);
-      set({ preferences: prev });
-    }
-  },
-  
-  setHasMore: (hasMore) => set({ hasMore }),
-  
-  loadMore: () => set((state) => ({ limit: state.limit + 20 }))
-}));
+    updatePreferences: async (prefs) => {
+      const prev = get().preferences;
+      set({ preferences: { ...prev, ...prefs } });
+      try {
+        await notificationsApi.updatePreferences(prefs);
+      } catch (error) {
+        console.error('Failed to update preferences:', error);
+        set({ preferences: prev });
+      }
+    },
+
+    loadMore: async () => {
+      const { hasMore, nextCursor, isLoadingMore } = get();
+      const uid = auth.currentUser?.uid;
+      if (!uid || !hasMore || isLoadingMore || !nextCursor) return;
+      const at = revision;
+      set({ isLoadingMore: true });
+      try {
+        const res = await notificationsApi.getNotifications(PAGE, nextCursor);
+        if (auth.currentUser?.uid !== uid || at !== revision) {
+          set({ isLoadingMore: false });
+          return;
+        }
+        set((s) => ({
+          notifications: mergeById(s.notifications, res.notifications),
+          unreadCount: typeof res.unreadCount === 'number' ? res.unreadCount : s.unreadCount,
+          nextCursor: res.nextCursor ?? null,
+          hasMore: res.hasMore,
+          isLoadingMore: false,
+        }));
+      } catch (error) {
+        console.warn('Could not load more notifications:', error);
+        set({ isLoadingMore: false });
+      }
+    },
+  };
+});

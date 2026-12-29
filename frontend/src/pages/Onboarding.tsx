@@ -202,6 +202,7 @@ export default function Onboarding() {
         sendRealNotification({
           userId: user.uid,
           type: 'welcome',
+          dedupeKey: 'welcome',
           category: 'system',
           title: `Welcome to Sadhya, ${firstName}!`,
           body: `Your academic profile is ready for ${updated.goal || updated.targetExam || 'your target exam'}. Take the Baseline Assessment to establish your starting level and weak areas.`,

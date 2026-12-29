@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
   UserPlus,
@@ -18,10 +18,8 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { useAuth } from '../lib/AuthContext';
 import { useConnections, usePeopleSearch } from '../hooks/api/useConnections';
 import { useOnlineStatuses } from '../hooks/usePresence';
-import { sendRealNotification } from '../lib/api/realtimeNotifications';
 import { connectionsApi, PeerCard } from '../lib/api/connections';
 import { PeerAvatar } from '../components/social/PeerAvatar';
 
@@ -55,8 +53,24 @@ export default function People() {
     unblock,
   } = useConnections();
 
-  const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>('discover');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const subParam = searchParams.get('sub');
+  const initialTab: Tab =
+    subParam === 'requests' || subParam === 'network' || subParam === 'discover' ? subParam : 'discover';
+  const [tab, setTabState] = useState<Tab>(initialTab);
+  useEffect(() => {
+    if (subParam === 'requests' || subParam === 'network' || subParam === 'discover') {
+      setTabState(subParam);
+    }
+  }, [subParam]);
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set('sub', next);
+      return p;
+    }, { replace: true });
+  };
   const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -235,24 +249,6 @@ export default function People() {
               disabled={busy}
               onClick={() => run(peer.uid, async () => {
                 await sendRequest(peer.uid);
-                sendRealNotification({
-                  userId: peer.uid,
-                  type: 'friend_request',
-                  category: 'social',
-                  title: `${user?.displayName || 'A scholar'} sent you a connection request! 🤝`,
-                  body: 'Accept to start direct messaging, study together, and share notes.',
-                  avatar: user?.photoURL || undefined,
-                  actions: ['Accept', 'Decline'],
-                  actionUrl: '/community?tab=people',
-                  metadata: {
-                    requesterId: user?.uid,
-                    requesterName: user?.displayName || 'Scholar',
-                    requesterAvatar: user?.photoURL,
-                    responderName: peer.displayName,
-                    responderAvatar: peer.photoURL,
-                  },
-                  priority: 'high',
-                }).catch(() => {});
               }, 'Request sent')}
               className="flex-1 flex items-center justify-center gap-1.5 h-8.5 rounded-full bg-slate-900 text-white dark:bg-[#c8e558] dark:text-slate-900 text-[12px] font-semibold hover:opacity-90 transition-all cursor-pointer shadow-xs disabled:opacity-50"
             >
@@ -279,16 +275,6 @@ export default function People() {
                 disabled={busy}
                 onClick={() => run(peer.uid, async () => {
                   await accept(peer.uid);
-                  sendRealNotification({
-                    userId: peer.uid,
-                    type: 'friend_accepted',
-                    category: 'social',
-                    title: `${user?.displayName || 'A scholar'} accepted your connection request! 🎉`,
-                    body: 'You are now connected. You can start direct messaging in Community Chats.',
-                    avatar: user?.photoURL || undefined,
-                    actionUrl: `/community?tab=chats&dm=${user?.uid}`,
-                    priority: 'high',
-                  }).catch(() => {});
                 }, 'Connected')}
                 className="flex-1 flex items-center justify-center gap-1.5 h-8.5 rounded-full bg-slate-900 text-white dark:bg-[#c8e558] dark:text-slate-900 text-[12px] font-semibold hover:opacity-90 transition-all cursor-pointer shadow-xs disabled:opacity-50"
               >
