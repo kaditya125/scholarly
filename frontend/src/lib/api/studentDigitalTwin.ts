@@ -30,7 +30,7 @@ export type BaselinePlan =
     };
 
 export interface BaselineTurn {
-  status: 'in_progress' | 'finished' | 'completed';
+  status: 'in_progress' | 'finished' | 'completed' | 'preparing';
   question: BaselineQuestion | null;
   answered: number;
   total: number;
@@ -203,13 +203,25 @@ async function call<T>(request: Promise<{ data: T }>): Promise<T> {
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** The server says "preparing" when a question needs longer than one request should wait. Then we ask again. */
+export async function untilReady(first: Promise<BaselineTurn>, again: () => Promise<BaselineTurn>): Promise<BaselineTurn> {
+  let turn = await first;
+  for (let asked = 0; turn.status === 'preparing'; asked++) {
+    if (asked >= 8) throw new BaselineError('Your questions are taking longer than usual. Your answers are saved. Please try again in a moment.', 'PREPARING');
+    turn = await again();
+  }
+  return turn;
+}
+
+const start = (userId: string) => call<BaselineTurn>(api.get(`/baseline-assessment/start/${userId}`));
+
 export const baselineAssessmentApi = {
   plan: (userId: string) => call<BaselinePlan>(api.get(`/baseline-assessment/plan/${userId}`)),
 
   /** Starts the check, or returns the question the student left. */
-  startOrResume: (userId: string) => call<BaselineTurn>(api.get(`/baseline-assessment/start/${userId}`)),
+  startOrResume: (userId: string) => untilReady(start(userId), () => start(userId)),
 
-  answer: (userId: string, answer: BaselineAnswer) => call<BaselineTurn>(api.post(`/baseline-assessment/answer/${userId}`, answer)),
+  answer: (userId: string, answer: BaselineAnswer) => untilReady(call<BaselineTurn>(api.post(`/baseline-assessment/answer/${userId}`, answer)), () => start(userId)),
 
   /** Marks the check. Another tab may already be marking it, so that case waits and asks again. */
   async submit(userId: string): Promise<BaselineReport> {

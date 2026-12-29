@@ -14,7 +14,8 @@ const everySelection = (examId: string): Record<string, string>[] => {
   });
 };
 
-it.each((examCatalogue() as any).exams.map((e: any) => [e.examId]))('%s: finishing onboarding never empties the library', (examId) => {
+const examIds: string[] = examCatalogue().exams.map((e) => e.examId);
+it.each(examIds)('%s: finishing onboarding never empties the library', (examId: string) => {
   const c = getExamConfig(examId)!;
   for (const selections of everySelection(examId)) {
     const subjects = resolveSubjects(c, selections).map((s: any) => s.name);

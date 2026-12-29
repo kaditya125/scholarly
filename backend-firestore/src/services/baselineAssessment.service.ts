@@ -116,11 +116,16 @@ const total = (s: Session) => s.plan.reduce((n, p) => n + (s.closed?.[p.id] ? s.
 /** Prepared questions needed before the first is shown. */
 const ENOUGH_TO_START = 3;
 
+/** Proxies cut a silent request at 60 seconds, so a longer wait is answered with "preparing" and the app asks again. */
+const REPLY_WITHIN_MS = 25_000;
+
 export class BaselineAssessmentService {
   /** Question preparation in flight, so two requests never prepare the same subject twice. */
   private preparing = new Map<string, Promise<AdaptiveQuestion[]>>();
   /** Subjects with questions being written right now, so the same gap isn't filled twice. */
   private filling = new Set<string>();
+  /** The next question being worked out, so a repeated request waits for it instead of starting again. */
+  private serving = new Map<string, ReturnType<BaselineAssessmentService['serve']>>();
 
   // ── Before it starts ─────────────────────────────────────────────────────────────────────
 
@@ -177,7 +182,7 @@ export class BaselineAssessmentService {
     });
     if (outcome === 'completed') return { status: 'completed' as const, question: null, answered: 0, total: 0 };
     if (outcome === 'processing') throw new BaselineRequestError(409, 'PROCESSING', 'Your answers are being marked. Please check back in a moment.');
-    return this.serve(userId);
+    return this.nextTurn(userId);
   }
 
   /**
@@ -207,7 +212,25 @@ export class BaselineAssessmentService {
       };
       tx.set(ref, { responses: [...s.responses, response], currentQuestionId: null, updatedAt: Date.now() }, { merge: true });
     });
-    return this.serve(userId);
+    return this.nextTurn(userId);
+  }
+
+  /** The next question, or "preparing" when it needs longer than one request should wait. The work carries on. */
+  private async nextTurn(userId: string) {
+    const session = (await sessionRef(userId).get()).data() as Session;
+    const key = `${userId}:${session.startedAt}`;
+    let work = this.serving.get(key);
+    if (!work) {
+      work = this.serve(userId).finally(() => this.serving.delete(key));
+      // The request that started it may have replied already, so a failure must not go unhandled.
+      work.catch(() => {});
+      this.serving.set(key, work);
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const preparing = new Promise<{ status: 'preparing'; examName: string; question: null; answered: number; total: number; subjects: PlannedSubject[] }>((resolve) => {
+      timer = setTimeout(() => resolve({ status: 'preparing', examName: session.examName, question: null, answered: session.responses.length, total: total(session), subjects: session.plan }), REPLY_WITHIN_MS);
+    });
+    return Promise.race([work, preparing]).finally(() => clearTimeout(timer));
   }
 
   /** The open question, or the next one the answers so far call for. */
@@ -256,8 +279,8 @@ export class BaselineAssessmentService {
       const chosen = next;
       await db.runTransaction(async (tx) => {
         const now = (await tx.get(ref)).data() as Session;
-        // A parallel request may have served one, or saved another answer, first. Then this choice is stale.
-        if (now.currentQuestionId || now.responses.length !== session.responses.length || isDone(now)) return;
+        // A parallel request may have served one, saved an answer, or restarted for another exam. Then this choice is stale.
+        if (now.startedAt !== session.startedAt || now.currentQuestionId || now.responses.length !== session.responses.length || isDone(now)) return;
         tx.set(ref, { questions: [...now.questions, chosen], currentQuestionId: chosen.id, updatedAt: Date.now() }, { merge: true });
       });
       if (mine.length + 1 < subject.count) void this.lookAhead(userId, session, subject, chosen).catch(() => {});

@@ -80,7 +80,7 @@ describe('failure is surfaced, not disguised', () => {
 
   it('retries generation rather than substituting', () => {
     expect(code).toMatch(/MAX_GENERATION_ATTEMPTS/);
-    expect(code).toMatch(/for \(let attempt = 1; attempt <= MAX_GENERATION_ATTEMPTS/);
+    expect(code).toMatch(/for \(let attempt = 1; attempt <= \(req\.tries \?\? MAX_GENERATION_ATTEMPTS\)/);
   });
 
   it('has no catch that returns questions instead of rethrowing', () => {

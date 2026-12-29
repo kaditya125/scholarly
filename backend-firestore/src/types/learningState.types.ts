@@ -163,7 +163,7 @@ export interface Observations {
    * The onboarding baseline for the student's current exam, or null when there isn't one. It is
    * about 20 questions, so it stays apart from topics and never counts as practice evidence.
    */
-  baseline: BaselineObservation | null;
+  baseline?: BaselineObservation | null;
 }
 
 export interface BaselineObservation {

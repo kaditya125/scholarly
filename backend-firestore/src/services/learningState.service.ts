@@ -119,7 +119,7 @@ export class LearningStateService {
     const observations = this.buildObservations(progress, masteryByTopic, stats, degraded, baselineFrom(profile));
     const analysis = this.buildAnalysis(observations);
     const goalGap = this.buildGoalGap(goal, observations);
-    const currentPriority = this.buildPriority(analysis, observations.baseline);
+    const currentPriority = this.buildPriority(analysis, observations.baseline ?? null);
     const readiness = this.buildReadiness(observations, analysis, goalGap, degraded);
 
     const lastEvidenceAt = observations.topics.reduce<number | null>(

@@ -332,3 +332,21 @@ it('keeps climbing for a student who gets everything right, even when past paper
   expect(levels.slice(1).filter((l) => l === 'Hard').length).toBeGreaterThanOrEqual(4);
   expect(levels).not.toContain('Easy');
 });
+
+it('says "preparing" rather than hold a request open, and the next request gets the question', async () => {
+  await onboard('SSC_CGL', { stage: 'tier-1' }, { subjects: ['Quantitative Aptitude'] });
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const normal = mockPrepare.getMockImplementation()!;
+  mockPrepare.mockImplementationOnce(async (req: any) => { await gate; return normal(req); });
+  const real = global.setTimeout;
+  const quick = jest.spyOn(global, 'setTimeout').mockImplementation(((fn: any, ms: number, ...a: any[]) => real(fn, ms === 25_000 ? 5 : ms, ...a)) as any);
+  try {
+    expect(await baseline.startOrResumeAssessment('u')).toMatchObject({ status: 'preparing', question: null, answered: 0, total: 12 });
+    expect(await baseline.startOrResumeAssessment('u')).toMatchObject({ status: 'preparing' });
+  } finally { quick.mockRestore(); }
+  const waiting = baseline.startOrResumeAssessment('u');
+  release();
+  expect((await waiting as any).question).toBeTruthy();
+  expect(mockPrepare.mock.calls.filter(([r]) => !r.avoid)).toHaveLength(1);
+});
