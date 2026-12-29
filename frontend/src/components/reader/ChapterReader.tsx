@@ -42,6 +42,7 @@ import { PreparingChapter } from './PreparingChapter';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firestore';
 import { api } from '../../lib/api/client';
+import { useReadingProgress } from '../../hooks/companion/useReadingProgress';
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -51,6 +52,8 @@ interface ChapterReaderProps {
   chapterTitle?: string;
   bookTitle?: string;
   subject?: string;
+  /** Where the student stopped last time. */
+  initialPage?: number;
   onBack: () => void;
 }
 
@@ -441,6 +444,7 @@ export function ChapterReader({
   chapterTitle,
   bookTitle,
   subject,
+  initialPage = 1,
   onBack,
 }: ChapterReaderProps) {
   const navigate = useNavigate();
@@ -726,7 +730,7 @@ export function ChapterReader({
         if (cancelled) { pdf.destroy(); return; }
         pdfRef.current = pdf;
         setNumPages(pdf.numPages);
-        setPageNum(1);
+        setPageNum(Math.min(Math.max(1, initialPage), pdf.numPages));
       } catch (e: any) {
         if (controller.signal.aborted || cancelled) return;
         const isTimeout = e?.name === 'AbortError';
@@ -809,6 +813,14 @@ export function ChapterReader({
       if (task) { try { task.cancel(); } catch { /* already settled */ } }
     };
   }, [pageNum, scale, numPages, mode, canvasMountedEpoch]);
+
+  useReadingProgress({
+    uid: user?.uid,
+    chapter: { notebookId, sourceId, title: chapterTitle || 'Chapter', book: bookTitle || '', subject: subject || '' },
+    page: mode === 'documentary' && docChapter ? null : pageNum,
+    pages: numPages,
+    article: articleScrollRef,
+  });
 
   const gotoPage = (p: number) => setPageNum(Math.max(1, Math.min(numPages || 1, p)));
   const zoom = (delta: number) => setScale((s) => Math.max(0.6, Math.min(3, s + delta)));

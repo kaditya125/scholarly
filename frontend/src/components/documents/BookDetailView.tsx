@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, BookOpen, Clock3, GraduationCap, ClipboardCheck, Loader2,
-  CheckCircle2, Hourglass, ChevronRight, Star, Bookmark, Users, ChevronDown,
-  Sparkles
+  Bookmark, ChevronDown,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useBookDetail } from '../../hooks/ai/useDocuments';
@@ -43,12 +42,7 @@ export function BookDetailView({ notebookId, onBack }: BookDetailViewProps) {
   const meta = getSubjectMeta(book.subject);
 
   // Calculate stats
-  const completedChapters = book.chapters.filter((ch) => ch.status === 'READY').length;
   const totalChapters = book.chapters.length;
-  const completionRate = Math.round((completedChapters / Math.max(1, totalChapters)) * 100);
-
-  const reviewCount = 148;
-  const rating = 4.8;
 
   const handleLearn = (chapter?: BookChapter) => {
     const params = new URLSearchParams({
@@ -147,23 +141,6 @@ export function BookDetailView({ notebookId, onBack }: BookDetailViewProps) {
               )}
             </div>
 
-            {/* Rating */}
-            <div className="flex items-center gap-1.5 mb-4">
-              {[...Array(5)].map((_, i) => (
-                <Star
-                  key={i}
-                  className={cn(
-                    'w-4 h-4',
-                    i < Math.floor(rating)
-                      ? 'fill-[#8ba32b] text-[#8ba32b] dark:fill-[#c8e558] dark:text-[#c8e558]'
-                      : 'text-slate-300 dark:text-slate-600'
-                  )}
-                />
-              ))}
-              <span className="text-[13px] font-bold text-slate-800 dark:text-slate-200 ml-1">{rating}</span>
-              <span className="text-[12px] text-slate-400 dark:text-slate-500">({reviewCount} student ratings)</span>
-            </div>
-
             {/* Description */}
             <p className="text-[13.5px] text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
               {showFullDescription ? book.description : shortDescription}
@@ -201,7 +178,7 @@ export function BookDetailView({ notebookId, onBack }: BookDetailViewProps) {
       </div>
 
       {/* Secondary Quick Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+      <div className="grid grid-cols-2 gap-3 mb-8 sm:max-w-md">
         <div className="p-4 rounded-2xl bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] shadow-2xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Chapters</div>
           <div className="text-[16px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -210,29 +187,13 @@ export function BookDetailView({ notebookId, onBack }: BookDetailViewProps) {
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] shadow-2xs">
+        {book.estimatedStudyHours > 0 && <div className="p-4 rounded-2xl bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] shadow-2xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Study Hours</div>
           <div className="text-[16px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
             <Clock3 className="w-4 h-4 text-slate-400 dark:text-slate-500" />
-            <span>~{book.estimatedStudyHours || 24}h</span>
+            <span>~{book.estimatedStudyHours}h</span>
           </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] shadow-2xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">Indexed Content</div>
-          <div className="text-[16px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 text-[#8ba32b] dark:text-[#c8e558]" />
-            <span>{completionRate}% Ready</span>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#1a1a1e] border border-slate-200/90 dark:border-white/[0.08] shadow-2xs">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1">AI Question Scan</div>
-          <div className="text-[16px] font-bold text-[#8ba32b] dark:text-[#c8e558] flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4" />
-            <span>Active</span>
-          </div>
-        </div>
+        </div>}
       </div>
 
       {/* Chapters Grid */}

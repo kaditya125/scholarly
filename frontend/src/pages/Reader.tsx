@@ -15,6 +15,7 @@ export default function Reader() {
   const chapterTitle = sp.get('title') || undefined;
   const bookTitle = sp.get('book') || undefined;
   const subject = sp.get('subject') || undefined;
+  const page = parseInt(sp.get('page') || '', 10) || 1;
 
   if (!notebookId || !sourceId) {
     return (
@@ -34,6 +35,7 @@ export default function Reader() {
       chapterTitle={chapterTitle}
       bookTitle={bookTitle}
       subject={subject}
+      initialPage={page}
       onBack={() => navigate(-1)}
     />
   );

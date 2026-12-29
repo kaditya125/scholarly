@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { TouchZone } from '../../lib/companionGuide';
+import { EMOTIONS, type Emotion, type Face } from '../../lib/companion/emotions';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export type CompanionId = 'male' | 'female';
@@ -78,6 +79,8 @@ export interface StudentMascotHandle {
   /** Turns eyes, then head, then shoulders to a point on screen; null looks back at the student. */
   lookAt: (point: { x: number; y: number } | null) => void;
   playHoverAck: () => void;
+  /** Wears an expression for a few seconds, on top of whatever the body is doing. */
+  express: (emotion: Emotion) => void;
   /**
    * Plays clips one after another. `afterCurrent` lets an entrance or gesture finish first.
    * `hint` marks a pointer hint: a newer hint replaces it, and it never interrupts a reaction.
@@ -267,6 +270,19 @@ function StudentRigActor({
   });
   const poseRef = useRef(new Map<THREE.Object3D, THREE.Quaternion>());
   const spinRef = useRef({ yaw: 0, velocity: 0, dragging: false });
+  /** Shape keys of the face. `clip` is what the animation wanted, put back before it runs again. */
+  const faceKeys = useMemo(() => {
+    const keys: { name: string; mesh: THREE.Mesh; index: number; clip: number; felt: number }[] = [];
+    clonedScene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      for (const [name, index] of Object.entries(mesh.morphTargetDictionary ?? {})) {
+        const influence = mesh.morphTargetInfluences![index];
+        keys.push({ name, mesh, index, clip: influence, felt: 0 });
+      }
+    });
+    return keys;
+  }, [clonedScene]);
+  const feltRef = useRef<{ face: Face; left: number; weight: number }>({ face: {}, left: 0, weight: 0 });
 
   // Dispose cloned materials on unmount / companion switch
   useEffect(() => {
@@ -641,6 +657,10 @@ function StudentRigActor({
     lookAt: (point) => {
       lookPointRef.current = point;
     },
+    express: (emotion) => {
+      feltRef.current.face = EMOTIONS[emotion].face;
+      feltRef.current.left = EMOTIONS[emotion].seconds;
+    },
     playHoverAck: () => {
       const cur = currentClipRef.current;
       // Hovering only livens up a resting companion; it never cuts off a gesture
@@ -680,6 +700,8 @@ function StudentRigActor({
     // The mixer skips bones whose value did not change, so take last frame's extra turn off first
     poseRef.current.forEach((q, bone) => bone.quaternion.copy(q));
     poseRef.current.clear();
+    const felt = feltRef.current;
+    if (felt.weight) for (const k of faceKeys) k.mesh.morphTargetInfluences![k.index] = k.clip;
     const cross = crossRef.current;
     const crossAction = cross && currentClipRef.current === cross.clip && !walkRef.current ? actionsRef.current[cross.clip] : undefined;
     if (cross && crossAction) {
@@ -688,6 +710,18 @@ function StudentRigActor({
       crossAction.timeScale = 1 - 0.85 * THREE.MathUtils.smoothstep(cross.turning, 0, 0.8);
     }
     mixerRef.current.update(dt);
+    felt.left -= dt;
+    felt.weight = THREE.MathUtils.damp(felt.weight, felt.left > 0 ? 0.85 : 0, 6, dt);
+    if (felt.weight < 0.002) felt.weight = 0;
+    if (felt.weight) {
+      for (const k of faceKeys) {
+        const at = k.mesh.morphTargetInfluences!;
+        k.clip = at[k.index];
+        const lid = k.name.startsWith('Blink');
+        k.felt = THREE.MathUtils.damp(k.felt, (lid ? felt.face.lids : felt.face[k.name as keyof Face]) ?? 0, 9, dt);
+        at[k.index] = lid ? Math.max(k.clip, k.felt * felt.weight) : THREE.MathUtils.lerp(k.clip, k.felt, felt.weight);
+      }
+    }
     if (cross && crossAction && crossRef.current === cross && bones.root) {
       const track = crossAction.getClip();
       const [from, to] = STRIDE[cross.clip];

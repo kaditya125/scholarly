@@ -3,6 +3,7 @@ import type { BookSpec } from './bookSpec';
 import { buildBook, type BookModel } from './bookModel';
 import { CompanionRig, handTurn, vec, type HandGoal, type Side } from './companionRig';
 import { EDITIONS } from './coverArt';
+import { EMOTIONS, type Emotion, type EmotionLook, type Face } from '../companion/emotions';
 import { PAGE, ReadingBook } from './readingBook';
 import {
   beatAt, BODY, BOOK_AT, BOOK_OPEN, BOOK_TURN, CURL_L, CURL_R, FACE, GAZE, HAND_L, HAND_R, HIPS, HOLD_L, HOLD_R,
@@ -16,6 +17,7 @@ const euler = (x: number, y: number, z: number, order: THREE.EulerOrder = 'YXZ')
 /** The male companion's hip height; the set is measured against it. */
 const HIP_HEIGHT = 0.66;
 const WALK = 'Walk_In_Right';
+const FACE_KEYS = ['Smile', 'Smile_Broad', 'Jaw_Open', 'Mouth_O', 'Brow_Up', 'Brow_Furrow', 'Frown', 'Brow_Sad', 'lids'] as const;
 
 /** Books of the pile: which way they lie, slightly askew as if put down by hand. */
 const PILE: { size: [number, number, number]; x: number; y: number; z: number; turn: number; look: keyof typeof EDITIONS }[] = [
@@ -40,6 +42,8 @@ interface Pose {
   gaze: THREE.Vector3;
   tilt: number;
   face: number[];
+  /** Shaking the head: a quick turn on top of where it looks. */
+  turn?: number;
 }
 
 /** Runs the story: every frame it works out where everything is at that moment and poses the skeleton. */
@@ -63,6 +67,18 @@ export class LibraryDirector {
   private clipPose = new Map<THREE.Bone, THREE.Quaternion>();
   private hipsClip: THREE.Vector3 | null = null;
   private rootClip: THREE.Vector3 | null = null;
+  /** An expression laid over the story: its look, how far it has come in, and how long it has left. */
+  private look: EmotionLook = EMOTIONS.happy;
+  private feltFor = Infinity;
+  private feltAge = 0;
+  private felt = 0;
+  private feltFace: Record<string, number> = {};
+  private asleep = false;
+  /** Where the pointer is, as a point in the room, and how much it holds the companion's attention. */
+  private pointer: THREE.Vector3 | null = null;
+  private watching = 0;
+  /** Breathing goes on while an expression holds the story still. */
+  private alive = 0;
   private blinkAt = 1.2;
   private blinkClock = 0;
 
@@ -135,10 +151,75 @@ export class LibraryDirector {
     this.actor.updateWorldMatrix(true, true);
   }
 
+  /** Shows an expression for a moment, then goes back to reading. */
+  feel(emotion: Emotion) {
+    this.look = EMOTIONS[emotion];
+    this.feltFor = this.look.seconds;
+    this.feltAge = 0;
+  }
+
+  sleep(asleep: boolean) {
+    if (asleep === this.asleep) return;
+    this.asleep = asleep;
+    if (asleep) this.look = EMOTIONS.sleepy;
+    else this.feltFor = 0;
+  }
+
+  /** Lets the eyes follow the pointer now and then; null when it has gone or rests. */
+  notice(at: THREE.Vector3 | null) {
+    this.pointer = at;
+  }
+
+  /** How fast the story runs: it waits while the companion reacts, so a page is never turned mid-sulk. */
+  get pace() {
+    return this.time - this.walkSeconds < STORY_END ? 1 : 1 - this.felt;
+  }
+
+  private feeling(dt: number) {
+    this.alive += dt;
+    this.feltAge += dt;
+    if (!this.asleep) this.feltFor -= dt;
+    const on = this.asleep || this.feltFor > 0;
+    this.felt = THREE.MathUtils.damp(this.felt, on ? 1 : 0, this.asleep ? 1.4 : 7, dt);
+    if (this.felt < 0.001) this.felt = 0;
+    // From one expression straight into the next, without passing through a blank face
+    for (const k of FACE_KEYS) this.feltFace[k] = THREE.MathUtils.damp(this.feltFace[k] ?? 0, (this.look.face as Face)[k] ?? 0, 9, dt);
+    this.watching = THREE.MathUtils.damp(this.watching, this.pointer && !on ? 0.62 : 0, 3.2, dt);
+  }
+
+  /** Lays the expression over the story's own. */
+  private express(story: number[], dt: number) {
+    const mix = (k: string, v = 0) => clamp(lerp(clamp(v, 0, 1), this.feltFace[k] ?? 0, this.felt), 0, 1);
+    const [smile, broad, jaw, round, up, knit] = story;
+    const lids = this.felt * (this.feltFace.lids ?? 0);
+    const { Blink_L, Blink_R } = this.blink(dt);
+    this.rig.face({
+      Smile: mix('Smile', smile), Smile_Broad: mix('Smile_Broad', broad), Jaw_Open: mix('Jaw_Open', jaw), Mouth_O: mix('Mouth_O', round),
+      Brow_Up: mix('Brow_Up', up), Brow_Furrow: mix('Brow_Furrow', knit), Frown: mix('Frown'), Brow_Sad: mix('Brow_Sad'),
+      Blink_L: Math.max(Blink_L, lids), Blink_R: Math.max(Blink_R, lids),
+    });
+  }
+
+  /** The body's share of an expression, once it sits and reads. */
+  private embody(pose: Pose, camera: THREE.Vector3) {
+    if (this.pointer) pose.gaze.lerp(this.pointer, this.watching);
+    const w = this.felt;
+    if (!w) return;
+    const { gaze, tilt, lean, shake = 0, bounce = 0 } = this.look;
+    const fade = 1 - smooth(this.feltAge, 0.9, 1.9);
+    const at = gaze === 'student' ? camera : gaze === 'up' ? vec(-0.75, 1.55, 1.7) : gaze === 'down' ? vec(-0.36, 0.5, 0.6) : pose.gaze;
+    pose.gaze.lerp(at, w * 0.9);
+    pose.tilt = lerp(pose.tilt, tilt + (this.asleep ? 0.03 * Math.sin(this.alive * 0.8) : 0), w);
+    pose.body[1] += lean * w;
+    pose.turn = shake * 0.34 * w * fade * Math.sin(this.feltAge * 13);
+    pose.hips.y += bounce * 0.012 * w * fade * Math.abs(Math.sin(this.feltAge * 8));
+  }
+
   /** Moves to a moment. Everything follows from the time, so a slow frame can only skip, never drift. */
   update(seconds: number, dt: number, camera: THREE.Vector3) {
     this.time = seconds;
     const t = seconds - this.walkSeconds;
+    this.feeling(dt);
     this.basePose(t);
     this.placeBook(Math.max(0, t), null);
     if (t < 0) {
@@ -146,7 +227,7 @@ export class LibraryDirector {
       const { pos, quat: q } = this.rig.hipsWorld();
       this.presence = 1 - smooth(pos.x + STAND.x, 1.36, 1.72);
       this.toLocal(pos.add(vec(STAND.x, 0, STAND.z)), q);
-      this.rig.face({ Smile: 0.25 * smooth(t, -1.5, 0), ...this.blink(dt) });
+      this.express([0.25 * smooth(t, -1.5, 0), 0, 0, 0, 0, 0], dt);
       return;
     }
     this.presence = 1;
@@ -223,17 +304,17 @@ export class LibraryDirector {
           break;
       }
       pose.gaze.lerp(camera, watch);
-      const bob = 0.5 + 0.5 * Math.sin(t * 1.15);
+      const bob = 0.5 + 0.5 * Math.sin(this.alive * (this.asleep ? 0.8 : 1.15));
       b[1] += 0.012 * bob;
-      this.placeBook(t, { lower: 0.03 * watch, near: this.state === 'SURPRISED_REACTION' ? 0.015 * env : 0, breathe: 0.004 * bob });
+      this.embody(pose, camera);
+      this.placeBook(t, { lower: 0.03 * Math.max(watch, this.look.gaze === 'student' ? this.felt : 0), near: this.state === 'SURPRISED_REACTION' ? 0.015 * env : 0, breathe: 0.004 * bob });
     }
     this.reading.setLeaf(turnPage);
     this.body(pose, t);
     this.legs(t, pose);
     this.arms(t, pinch, turnPage ?? (pinch ? 1 : 0), think);
     this.head(pose);
-    const [Smile, Smile_Broad, Jaw_Open, Mouth_O, Brow_Up, Brow_Furrow] = pose.face.map((v) => clamp(v, 0, 1));
-    this.rig.face({ Smile, Smile_Broad, Jaw_Open, Mouth_O, Brow_Up, Brow_Furrow, ...this.blink(dt) });
+    this.express(pose.face, dt);
   }
 
   private toLocal(pos: THREE.Vector3, q: THREE.Quaternion) {
@@ -334,8 +415,9 @@ export class LibraryDirector {
     const pitch = soft(Math.atan2(-d.y, Math.hypot(d.x, d.z)), 0.62);
     const inv = chest.clone().invert();
     const by = (name: string, y: number, x: number, roll: number) => this.rig.turn(name, chest.clone().multiply(euler(x, y, roll)).multiply(inv));
-    by('Neck', yaw * 0.32, pitch * 0.3, p.tilt * 0.4);
-    by('Head', yaw * 0.5, pitch * 0.48, p.tilt * 0.6);
+    const shake = p.turn ?? 0;
+    by('Neck', yaw * 0.32 + shake * 0.35, pitch * 0.3, p.tilt * 0.4);
+    by('Head', yaw * 0.5 + shake * 0.65, pitch * 0.48, p.tilt * 0.6);
     for (const eye of ['Eye_L', 'Eye_R']) by(eye, clamp(yaw * 0.22, -0.2, 0.2), clamp(pitch * 0.35, -0.1, 0.16), 0);
     // Long hair hangs down the back instead of sticking out when the head bows
     const hang = chest.clone().multiply(euler(-Math.max(0, pitch) * 0.62, 0, -p.tilt * 0.6)).multiply(inv);
@@ -366,6 +448,11 @@ export class LibraryDirector {
     if (u >= 1) this.blinkAt = this.blinkClock + 1.8 + Math.random() * 3.4;
     const v = u > 0 && u < 1 ? Math.sin(Math.PI * u) ** 0.7 : 0;
     return { Blink_L: v, Blink_R: v };
+  }
+
+  /** The middle of the head, where the speech bubble's tail points. */
+  headAt() {
+    return this.rig.bones.Head.getWorldPosition(vec()).add(vec(0, 0.12, 0));
   }
 
   /** The companion's weight on the floor, for its soft shadow. */

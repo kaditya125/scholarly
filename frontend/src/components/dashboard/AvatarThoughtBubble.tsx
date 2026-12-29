@@ -27,7 +27,7 @@ const OUTLINE = "M20 6C70 1 190 0 250 5c15 2 19 14 19 40s-3 38-18 41c-60 5-170 5
 const SECOND_PASS = "M25 9.5C90 3 180 4 246 8.5c13 2 18 12 17.5 35";
 
 /** The hand-drawn speech bubble behind the words, with a tail down to the companion's head. */
-function SketchBubble({ isDarkMode, side, tint }: { isDarkMode: boolean; side: "left" | "right"; tint?: string }) {
+function SketchBubble({ isDarkMode, side, tint, tail = "below" }: { isDarkMode: boolean; side: "left" | "right"; tint?: string; tail?: "below" | "beside" }) {
   const ink = isDarkMode ? "#e2e8f0" : "#1e293b";
   const paper = isDarkMode ? "#1c1c1f" : "#ffffff";
   return (
@@ -46,8 +46,8 @@ function SketchBubble({ isDarkMode, side, tint }: { isDarkMode: boolean; side: "
       {/* Overlaps the outline, so the bubble opens into its tail */}
       <svg
         viewBox="0 0 42 30"
-        className="absolute -bottom-[20px] w-[42px] h-[30px] overflow-visible"
-        style={{ [side]: 30, transform: side === "right" ? "scaleX(-1)" : undefined }}
+        className={`absolute w-[42px] h-[30px] overflow-visible ${tail === "beside" ? "-left-[28px] top-1/2 -mt-1" : "-bottom-[20px]"}`}
+        style={tail === "beside" ? { transform: "rotate(90deg)" } : { [side]: 30, transform: side === "right" ? "scaleX(-1)" : undefined }}
       >
         <path d="M10 1 34 1 34 6.5 10 6.5Z" fill={paper} />
         <path d="M10 5.5C10 13 7 21 2 27 14 23.5 27 15 34 5.5" fill={paper} stroke={ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
@@ -65,10 +65,14 @@ const TONE: Record<SpeechTone, { light: string; dark: string; accent: string }> 
 };
 
 /** What the companion says: a bubble that pops in, sized to its words, with an optional button. */
-function SpeechBubble({ speech, isDarkMode, align, onAction }: {
+export function SpeechBubble({ speech, isDarkMode, align, tail, maxWidth, onAction }: {
   speech: CompanionSpeech;
   isDarkMode: boolean;
   align: "left" | "right";
+  /** Beside: the companion is to the left of the bubble, not below it. */
+  tail?: "below" | "beside";
+  /** The room there is, on a narrow screen. */
+  maxWidth?: number;
   onAction?: () => void;
 }) {
   const reduceMotion = useReducedMotion();
@@ -81,12 +85,12 @@ function SpeechBubble({ speech, isDarkMode, align, onAction }: {
       initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.86 }}
       animate={angry && !reduceMotion ? { opacity: 1, y: 0, scale: 1, x: [0, -4, 4, -3, 3, 0] } : { opacity: 1, y: 0, scale: 1 }}
       transition={{ type: "spring", stiffness: 420, damping: 24, x: { type: "tween", duration: 0.4 } }}
-      style={{ transformOrigin: `${side} bottom` }}
-      className={`pointer-events-auto relative isolate flex flex-col justify-center w-max min-w-[150px] max-w-[250px] sm:max-w-[292px] min-h-[64px] px-6 pt-3.5 pb-4 font-hand text-left ${
+      style={{ transformOrigin: `${side} bottom`, ...(maxWidth ? { maxWidth } : {}) }}
+      className={`pointer-events-auto relative isolate flex flex-col justify-center w-max min-w-[140px] max-w-[250px] sm:max-w-[292px] min-h-[64px] px-6 pt-3.5 pb-4 font-hand text-left ${
         isDarkMode ? "text-slate-100" : "text-slate-800"
       }`}
     >
-      <SketchBubble isDarkMode={isDarkMode} side={side} tint={isDarkMode ? tone.dark : tone.light} />
+      <SketchBubble isDarkMode={isDarkMode} side={side} tint={isDarkMode ? tone.dark : tone.light} tail={tail} />
       <p className="text-[17px] leading-[1.25] text-balance">{speech.text}</p>
       {speech.note && (
         <p className={`mt-1 flex items-center gap-1 text-[15px] leading-tight ${tone.accent}`}>
@@ -99,7 +103,7 @@ function SpeechBubble({ speech, isDarkMode, align, onAction }: {
           onClick={onAction}
           className="mt-1.5 self-start inline-flex items-center gap-1.5 h-7 px-3 rounded-full font-sans text-[12px] font-semibold cursor-pointer transition-colors bg-slate-900 text-white hover:bg-slate-700 dark:bg-[#c8e558] dark:text-slate-900 dark:hover:bg-[#d5ee70] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6ca855]"
         >
-          <Bell className="w-3 h-3" aria-hidden /> {speech.action.label}
+          {speech.action.id === "open-notifications" && <Bell className="w-3 h-3" aria-hidden />} {speech.action.label}
         </button>
       )}
     </motion.div>
