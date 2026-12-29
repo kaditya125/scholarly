@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
   UserPlus,
@@ -53,7 +53,24 @@ export default function People() {
     unblock,
   } = useConnections();
 
-  const [tab, setTab] = useState<Tab>('discover');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const subParam = searchParams.get('sub');
+  const initialTab: Tab =
+    subParam === 'requests' || subParam === 'network' || subParam === 'discover' ? subParam : 'discover';
+  const [tab, setTabState] = useState<Tab>(initialTab);
+  useEffect(() => {
+    if (subParam === 'requests' || subParam === 'network' || subParam === 'discover') {
+      setTabState(subParam);
+    }
+  }, [subParam]);
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set('sub', next);
+      return p;
+    }, { replace: true });
+  };
   const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);

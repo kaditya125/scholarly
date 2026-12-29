@@ -17,6 +17,7 @@ const createLimiter = rateLimit({
 router.use(requireAuth);
 
 router.get('/', (req, res) => controller.getNotifications(req, res));
+router.get('/unread-count', (req, res) => controller.getUnreadCount(req, res));
 router.post('/', createLimiter, (req, res) => controller.createForSelf(req, res));
 router.get('/preferences', (req, res) => controller.getPreferences(req, res));
 router.post('/mark-all-read', (req, res) => controller.markAllAsRead(req, res));

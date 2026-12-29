@@ -1,12 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell, Settings, Filter, ArrowUpDown, Check, X, Sparkles, CheckCheck, ArrowRight } from 'lucide-react';
+import { Bell, Settings, Filter, ArrowUpDown, Check, Sparkles, CheckCheck, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useNotificationStore } from '../lib/store/useNotificationStore';
 import { useNotificationsSync } from '../lib/hooks/useNotificationsSync';
 import { NotificationItem } from './notifications/NotificationItem';
-import { NotificationPayload } from '../lib/api/notifications';
+import { safeInternalPath } from '../lib/notificationActions';
+import { groupNotificationsByDate } from '../lib/notificationMeta';
 import { OPEN_NOTIFICATIONS_EVENT } from '../lib/companionGuide';
 
 const TABS = [
@@ -19,39 +20,6 @@ const TABS = [
 
 type TabId = typeof TABS[number]['id'];
 type SortOrder = 'latest' | 'oldest' | 'priority';
-
-function groupNotificationsByDate(items: NotificationPayload[]) {
-  const groups: Record<string, NotificationPayload[]> = {
-    'TODAY': [],
-    'YESTERDAY': [],
-    'EARLIER THIS WEEK': [],
-    'LAST WEEK': [],
-    'OLDER': []
-  };
-
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const yesterdayStart = todayStart - 86400000;
-  const weekStart = todayStart - 6 * 86400000;
-  const lastWeekStart = todayStart - 13 * 86400000;
-
-  items.forEach((item) => {
-    const d = item.createdAt ? new Date(item.createdAt).getTime() : now.getTime();
-    if (d >= todayStart) {
-      groups['TODAY'].push(item);
-    } else if (d >= yesterdayStart) {
-      groups['YESTERDAY'].push(item);
-    } else if (d >= weekStart) {
-      groups['EARLIER THIS WEEK'].push(item);
-    } else if (d >= lastWeekStart) {
-      groups['LAST WEEK'].push(item);
-    } else {
-      groups['OLDER'].push(item);
-    }
-  });
-
-  return Object.entries(groups).filter(([_, list]) => list.length > 0);
-}
 
 export function NotificationsMenu() {
   const navigate = useNavigate();
@@ -74,6 +42,11 @@ export function NotificationsMenu() {
   const {
     notifications,
     unreadCount,
+    isLoading,
+    isLoadingMore,
+    hasLoaded,
+    error,
+    refresh,
     markAllAsRead,
     markAsRead,
     archive,
@@ -89,11 +62,19 @@ export function NotificationsMenu() {
     if (tab === 'unread') {
       result = result.filter(n => !n.isRead);
     } else if (tab === 'mentions') {
-      result = result.filter(n => n.type === 'mention' || n.category === 'social');
+      result = result.filter(n =>
+        n.type === 'mention' ||
+        n.type === 'dm.received' ||
+        n.type === 'chat' ||
+        n.type === 'friend_accepted' ||
+        n.type === 'study_group_added' ||
+        n.type === 'class_reply' ||
+        n.category === 'social'
+      );
     } else if (tab === 'requests') {
       result = result.filter(n => n.type === 'friend_request' || n.type === 'study_group_invitation' || n.type === 'team_invitation');
     } else if (tab === 'system') {
-      result = result.filter(n => n.category === 'system' || n.type === 'welcome' || n.type === 'account');
+      result = result.filter(n => n.category === 'system' || n.category === 'security' || n.type === 'welcome' || n.type === 'account' || n.type === 'class_announcement');
     }
 
     // Category Filter
@@ -341,6 +322,25 @@ export function NotificationsMenu() {
 
               {/* Notification List Container */}
               <div className="flex-1 overflow-y-auto px-4 py-3 custom-scrollbar">
+                {isLoading && !hasLoaded ? (
+                  <div className="flex flex-col items-center justify-center py-14 gap-2 text-slate-400">
+                    <Loader2 className="w-5 h-5 animate-spin text-[#8ba32b] dark:text-[#c8e558]" />
+                    <span className="text-[12.5px]">Loading notifications…</span>
+                  </div>
+                ) : error && notifications.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-14 px-6 text-center">
+                    <div className="w-11 h-11 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center mb-3">
+                      <AlertCircle className="w-5 h-5" />
+                    </div>
+                    <p className="text-[14px] font-semibold text-slate-900 dark:text-white">{error}</p>
+                    <button
+                      onClick={() => void refresh()}
+                      className="mt-3 px-4 py-1.5 rounded-full text-[12px] font-semibold bg-slate-900 text-white dark:bg-[#c8e558] dark:text-slate-900 cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : (
                 <AnimatePresence mode="popLayout">
                   {groupedItems.length > 0 ? (
                     groupedItems.map(([groupName, groupList]) => (
@@ -363,9 +363,10 @@ export function NotificationsMenu() {
                             onRead={markAsRead}
                             onArchive={archive}
                             onAction={handleAction}
-                            onSelectDetail={() => {
+                            onSelectDetail={(notif) => {
                               setOpen(false);
-                              navigate('/notifications');
+                              const path = safeInternalPath(notif.actionUrl);
+                              navigate(path || '/notifications');
                             }}
                           />
                         ))}
@@ -392,11 +393,12 @@ export function NotificationsMenu() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+                )}
 
                 {/* Infinite Scroll Trigger */}
-                {items.length > 0 && (
+                {items.length > 0 && hasMore && (
                   <div ref={loadMoreRef} className="h-8 flex items-center justify-center">
-                    {hasMore && (
+                    {isLoadingMore && (
                       <div className="w-4 h-4 border-2 border-[#8ba32b] dark:border-[#c8e558] border-t-transparent rounded-full animate-spin" />
                     )}
                   </div>

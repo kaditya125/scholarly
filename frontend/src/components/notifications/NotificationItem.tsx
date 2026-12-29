@@ -1,36 +1,12 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { 
-  Bell, 
-  ShieldAlert, 
-  GraduationCap, 
-  CreditCard, 
-  Sparkles, 
-  Check, 
-  ChevronRight,
-  UserPlus,
-  Users,
-  Briefcase,
-  Bot,
-  AtSign,
-  Award,
-  Clock,
-  Shield,
-  UserCheck,
-  Brain,
-  MessageCircle,
-  X,
-  ExternalLink,
-  Headphones,
-  Calendar,
-  CheckCircle2,
-  FileText
-} from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { NotificationPayload } from '../../lib/api/notifications';
 import { actionStateFor, safeInternalPath } from '../../lib/notificationActions';
+import { getNotificationVisual } from '../../lib/notificationMeta';
 
 interface NotificationItemProps {
   notification: NotificationPayload;
@@ -40,30 +16,10 @@ interface NotificationItemProps {
   onSelectDetail?: (notification: NotificationPayload) => void;
 }
 
-const TYPE_CONFIG: Record<string, { icon: React.ElementType; bg: string; text: string; label?: string }> = {
-  welcome: { icon: Sparkles, bg: 'bg-[#8ba32b]/10 dark:bg-[#c8e558]/10', text: 'text-[#8ba32b] dark:text-[#c8e558]' },
-  account: { icon: UserCheck, bg: 'bg-emerald-500/10 dark:bg-emerald-500/20', text: 'text-emerald-600 dark:text-emerald-400' },
-  profile: { icon: GraduationCap, bg: 'bg-indigo-500/10 dark:bg-indigo-500/20', text: 'text-indigo-600 dark:text-indigo-400' },
-  assessment: { icon: Brain, bg: 'bg-blue-500/10 dark:bg-blue-500/20', text: 'text-blue-600 dark:text-blue-400' },
-  friend_request: { icon: UserPlus, bg: 'bg-[#8ba32b]/10 dark:bg-[#c8e558]/10', text: 'text-[#8ba32b] dark:text-[#c8e558]' },
-  friend_accepted: { icon: UserCheck, bg: 'bg-emerald-500/10 dark:bg-emerald-500/20', text: 'text-emerald-600 dark:text-emerald-400' },
-  podcast_ready: { icon: Headphones, bg: 'bg-purple-500/10 dark:bg-purple-500/20', text: 'text-purple-600 dark:text-purple-400' },
-  test_scheduled: { icon: Calendar, bg: 'bg-amber-500/10 dark:bg-amber-500/20', text: 'text-amber-600 dark:text-amber-400' },
-  quiz_completed: { icon: CheckCircle2, bg: 'bg-emerald-500/10 dark:bg-emerald-500/20', text: 'text-emerald-600 dark:text-emerald-400' },
-  study_group_invitation: { icon: Users, bg: 'bg-indigo-500/10 dark:bg-indigo-500/20', text: 'text-indigo-600 dark:text-indigo-400' },
-  team_invitation: { icon: Briefcase, bg: 'bg-amber-500/10 dark:bg-amber-500/20', text: 'text-amber-600 dark:text-amber-400' },
-  ai_message: { icon: Bot, bg: 'bg-[#8ba32b]/10 dark:bg-[#c8e558]/10', text: 'text-[#8ba32b] dark:text-[#c8e558]' },
-  chat: { icon: MessageCircle, bg: 'bg-emerald-500/10 dark:bg-emerald-500/20', text: 'text-emerald-600 dark:text-emerald-400' },
-  mention: { icon: AtSign, bg: 'bg-blue-500/10 dark:bg-blue-500/20', text: 'text-blue-600 dark:text-blue-400' },
-  achievement: { icon: Award, bg: 'bg-amber-500/10 dark:bg-amber-500/20', text: 'text-amber-600 dark:text-amber-400' },
-  reminder: { icon: Clock, bg: 'bg-orange-500/10 dark:bg-orange-500/20', text: 'text-orange-600 dark:text-orange-400' },
-  system: { icon: Shield, bg: 'bg-slate-500/10 dark:bg-slate-500/20', text: 'text-slate-600 dark:text-slate-400' },
-};
-
 export function NotificationItem({ notification, onRead, onArchive, onAction, onSelectDetail }: NotificationItemProps) {
   const navigate = useNavigate();
   const isUnread = !notification.isRead;
-  const config = TYPE_CONFIG[notification.type] || TYPE_CONFIG[notification.category] || TYPE_CONFIG.system;
+  const config = getNotificationVisual(notification);
   const Icon = config.icon;
 
   let timeAgo = 'Just now';

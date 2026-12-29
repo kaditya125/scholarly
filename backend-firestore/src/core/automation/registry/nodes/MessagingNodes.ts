@@ -74,18 +74,33 @@ export const SendInAppNotificationNode: WorkflowNodeHandler = {
     }
 
     const notifRef = inbox.doc();
+    const now = new Date().toISOString();
+    const safeActionUrl =
+      typeof config.actionUrl === 'string' && /^\/(?![/\\])/.test(config.actionUrl)
+        ? config.actionUrl
+        : '';
     await notifRef.set({
       id: notifRef.id,
       userId: studentId,
-      title: config.title,
-      body: config.body,
+      recipientId: studentId,
+      senderId: null,
+      targetId: ctx.executionId,
+      title: String(config.title || 'Notification').slice(0, 100),
+      body: String(config.body || '').slice(0, 500),
+      message: String(config.body || '').slice(0, 500),
       category: config.category || 'learning',
       type: 'automation.message',
       priority: 'medium',
-      actionUrl: config.actionUrl || '',
+      actionUrl: safeActionUrl,
+      actions: [],
+      actionState: null,
+      metadata: { workflowExecutionId: ctx.executionId },
       isRead: false,
+      read: false,
       isArchived: false,
-      createdAt: new Date().toISOString(),
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
       workflowExecutionId: ctx.executionId
     });
 

@@ -4,36 +4,21 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Bell,
   CheckCheck,
-  Filter,
   Search,
   Settings,
-  Sparkles,
-  ArrowUpDown,
   Check,
-  Trash2,
   ExternalLink,
-  Shield,
-  UserCheck,
-  GraduationCap,
-  Brain,
-  UserPlus,
-  Users,
-  Briefcase,
-  Bot,
-  MessageCircle,
-  AtSign,
-  Award,
-  Clock,
   ChevronRight,
   X,
-  Calendar,
-  Layers,
-  Inbox
+  Inbox,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { useNotificationStore } from '../lib/store/useNotificationStore';
 import { useNotificationsSync } from '../lib/hooks/useNotificationsSync';
 import { NotificationPayload } from '../lib/api/notifications';
 import { actionStateFor, safeInternalPath } from '../lib/notificationActions';
+import { getNotificationVisual, groupNotificationsByDate } from '../lib/notificationMeta';
 import { cn } from '../lib/utils';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -48,55 +33,6 @@ const TABS = [
 
 type TabId = typeof TABS[number]['id'];
 type SortOrder = 'latest' | 'oldest' | 'priority';
-
-const TYPE_CONFIG: Record<string, { icon: React.ElementType; bg: string; text: string; label: string }> = {
-  welcome: { icon: Sparkles, bg: 'bg-[#8ba32b]/10 dark:bg-[#c8e558]/10', text: 'text-[#8ba32b] dark:text-[#c8e558]', label: 'Onboarding' },
-  account: { icon: UserCheck, bg: 'bg-emerald-500/10 dark:bg-emerald-500/20', text: 'text-emerald-600 dark:text-emerald-400', label: 'Account' },
-  profile: { icon: GraduationCap, bg: 'bg-indigo-500/10 dark:bg-indigo-500/20', text: 'text-indigo-600 dark:text-indigo-400', label: 'Academic Profile' },
-  assessment: { icon: Brain, bg: 'bg-blue-500/10 dark:bg-blue-500/20', text: 'text-blue-600 dark:text-blue-400', label: 'Assessment' },
-  friend_request: { icon: UserPlus, bg: 'bg-[#8ba32b]/10 dark:bg-[#c8e558]/10', text: 'text-[#8ba32b] dark:text-[#c8e558]', label: 'Peer Request' },
-  study_group_invitation: { icon: Users, bg: 'bg-indigo-500/10 dark:bg-indigo-500/20', text: 'text-indigo-600 dark:text-indigo-400', label: 'Study Circle' },
-  team_invitation: { icon: Briefcase, bg: 'bg-amber-500/10 dark:bg-amber-500/20', text: 'text-amber-600 dark:text-amber-400', label: 'Team Invite' },
-  ai_message: { icon: Bot, bg: 'bg-[#8ba32b]/10 dark:bg-[#c8e558]/10', text: 'text-[#8ba32b] dark:text-[#c8e558]', label: 'AI Tutor' },
-  chat: { icon: MessageCircle, bg: 'bg-emerald-500/10 dark:bg-emerald-500/20', text: 'text-emerald-600 dark:text-emerald-400', label: 'Chat Message' },
-  mention: { icon: AtSign, bg: 'bg-blue-500/10 dark:bg-blue-500/20', text: 'text-blue-600 dark:text-blue-400', label: 'Mention' },
-  achievement: { icon: Award, bg: 'bg-amber-500/10 dark:bg-amber-500/20', text: 'text-amber-600 dark:text-amber-400', label: 'Milestone' },
-  reminder: { icon: Clock, bg: 'bg-orange-500/10 dark:bg-orange-500/20', text: 'text-orange-600 dark:text-orange-400', label: 'Study Reminder' },
-  system: { icon: Shield, bg: 'bg-slate-500/10 dark:bg-slate-500/20', text: 'text-slate-600 dark:text-slate-400', label: 'Security & System' },
-};
-
-function groupNotificationsByDate(items: NotificationPayload[]) {
-  const groups: Record<string, NotificationPayload[]> = {
-    'TODAY': [],
-    'YESTERDAY': [],
-    'THIS WEEK': [],
-    'LAST WEEK': [],
-    'OLDER': []
-  };
-
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const yesterdayStart = todayStart - 86400000;
-  const weekStart = todayStart - 6 * 86400000;
-  const lastWeekStart = todayStart - 13 * 86400000;
-
-  items.forEach((item) => {
-    const d = item.createdAt ? new Date(item.createdAt).getTime() : now.getTime();
-    if (d >= todayStart) {
-      groups['TODAY'].push(item);
-    } else if (d >= yesterdayStart) {
-      groups['YESTERDAY'].push(item);
-    } else if (d >= weekStart) {
-      groups['THIS WEEK'].push(item);
-    } else if (d >= lastWeekStart) {
-      groups['LAST WEEK'].push(item);
-    } else {
-      groups['OLDER'].push(item);
-    }
-  });
-
-  return Object.entries(groups).filter(([_, list]) => list.length > 0);
-}
 
 // ─── Detailed Notification Modal / Drawer ──────────────────────────────
 function NotificationDetailModal({
@@ -113,7 +49,7 @@ function NotificationDetailModal({
   const navigate = useNavigate();
   if (!notification) return null;
 
-  const config = TYPE_CONFIG[notification.type] || TYPE_CONFIG[notification.category] || TYPE_CONFIG.system;
+  const config = getNotificationVisual(notification);
   const Icon = config.icon;
 
   const handleActionClick = (action: string) => {
@@ -220,16 +156,12 @@ function NotificationDetailModal({
           {/* Actions */}
           <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-white/5">
             <div>
-              {notification.actionUrl && (
+              {safeInternalPath(notification.actionUrl) && (
                 <button
                   onClick={() => {
                     onClose();
                     const path = safeInternalPath(notification.actionUrl);
-                    if (path) {
-                      navigate(path);
-                    } else if (notification.actionUrl) {
-                      window.open(notification.actionUrl, '_blank');
-                    }
+                    if (path) navigate(path);
                   }}
                   className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#8ba32b] dark:text-[#c8e558] hover:underline cursor-pointer"
                 >
@@ -288,9 +220,15 @@ export default function Notifications() {
   const {
     notifications,
     unreadCount,
+    isLoading,
+    isLoadingMore,
+    hasLoaded,
+    hasMore,
+    error,
+    refresh,
+    loadMore,
     markAllAsRead,
     markAsRead,
-    archive,
     handleAction,
   } = useNotificationStore();
 
@@ -318,7 +256,14 @@ export default function Notifications() {
       );
     } else if (tab === 'social') {
       result = result.filter(
-        (n) => n.type === 'mention' || n.type === 'chat' || n.category === 'social'
+        (n) =>
+          n.type === 'mention' ||
+          n.type === 'chat' ||
+          n.type === 'dm.received' ||
+          n.type === 'friend_accepted' ||
+          n.type === 'study_group_added' ||
+          n.type === 'class_reply' ||
+          n.category === 'social'
       );
     } else if (tab === 'achievement') {
       result = result.filter(
@@ -326,7 +271,12 @@ export default function Notifications() {
       );
     } else if (tab === 'system') {
       result = result.filter(
-        (n) => n.category === 'system' || n.type === 'welcome' || n.type === 'account'
+        (n) =>
+          n.category === 'system' ||
+          n.category === 'security' ||
+          n.type === 'welcome' ||
+          n.type === 'account' ||
+          n.type === 'class_announcement'
       );
     }
 
@@ -343,7 +293,7 @@ export default function Notifications() {
     return result;
   }, [notifications, tab, search, sortBy]);
 
-  const grouped = useMemo(() => groupNotificationsByDate(filteredNotifications), [filteredNotifications]);
+  const grouped = useMemo(() => groupNotificationsByDate(filteredNotifications, 'THIS WEEK'), [filteredNotifications]);
 
   return (
     <div className="w-full h-full overflow-y-auto custom-scrollbar bg-[#fafbfc] dark:bg-[#131315] text-slate-900 dark:text-white font-sans transition-colors">
@@ -442,7 +392,23 @@ export default function Notifications() {
         </div>
 
         {/* ── Notification Feed ────────────────────────────────────── */}
-        {filteredNotifications.length === 0 ? (
+        {isLoading && !hasLoaded ? (
+          <div className="flex flex-col items-center justify-center py-20 gap-3 bg-white dark:bg-[#141416] border border-slate-200/90 dark:border-white/10 rounded-2xl">
+            <Loader2 className="w-6 h-6 animate-spin text-[#8ba32b] dark:text-[#c8e558]" />
+            <p className="text-[13px] text-slate-500 dark:text-slate-400">Loading your notifications…</p>
+          </div>
+        ) : error && notifications.length === 0 ? (
+          <div className="flex flex-col items-center justify-center text-center py-20 px-4 bg-white dark:bg-[#141416] border border-slate-200/90 dark:border-white/10 rounded-2xl">
+            <AlertCircle className="w-8 h-8 text-rose-500 mb-3" />
+            <h3 className="text-[15px] font-bold text-slate-900 dark:text-white mb-1">{error}</h3>
+            <button
+              onClick={() => void refresh()}
+              className="mt-3 px-4 py-1.5 rounded-full text-[12px] font-semibold bg-slate-900 text-white dark:bg-[#c8e558] dark:text-slate-900 cursor-pointer"
+            >
+              Try again
+            </button>
+          </div>
+        ) : filteredNotifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center text-center py-20 px-4 bg-white dark:bg-[#141416] border border-slate-200/90 dark:border-white/10 rounded-2xl shadow-2xs">
             <div className="w-14 h-14 rounded-2xl bg-[#8ba32b]/10 dark:bg-[#c8e558]/10 text-[#8ba32b] dark:text-[#c8e558] flex items-center justify-center mb-4 border border-[#8ba32b]/20 dark:border-[#c8e558]/20">
               <Inbox className="w-7 h-7" />
@@ -470,7 +436,7 @@ export default function Notifications() {
 
                 <div className="space-y-2.5">
                   {groupList.map((n) => {
-                    const config = TYPE_CONFIG[n.type] || TYPE_CONFIG[n.category] || TYPE_CONFIG.system;
+                    const config = getNotificationVisual(n);
                     const Icon = config.icon;
                     const isUnread = !n.isRead;
                     let timeAgo = 'Just now';
@@ -586,6 +552,7 @@ export default function Notifications() {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (isUnread) markAsRead(n.id);
                                 setSelectedDetail(n);
                               }}
                               className="ml-auto inline-flex items-center gap-1 text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
@@ -601,6 +568,17 @@ export default function Notifications() {
                 </div>
               </div>
             ))}
+            {hasMore && (
+              <div className="flex justify-center pt-2">
+                <button
+                  onClick={() => void loadMore()}
+                  disabled={isLoadingMore}
+                  className="px-5 py-2 rounded-full text-[12px] font-semibold bg-white dark:bg-[#141416] border border-slate-200/90 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer disabled:opacity-50"
+                >
+                  {isLoadingMore ? 'Loading…' : 'Load more notifications'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

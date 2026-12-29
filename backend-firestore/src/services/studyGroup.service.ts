@@ -186,14 +186,18 @@ export class StudyGroupService {
     // Inviting adds people directly, so this informs them; there is nothing to accept.
     await Promise.all(added.map((uid) => notificationService.notifyInApp({
       userId: uid,
+      recipientId: uid,
+      senderId: userId,
+      targetId: groupId,
+      dedupeKey: `sg-add-${groupId}-${uid}-${group.updatedAt}`,
       category: 'social',
       type: 'study_group_added',
       title: `${inviter?.displayName || 'A classmate'} added you to a study group`.slice(0, 100),
       body: `You are now a member of "${group.name}".`,
       priority: 'medium',
       avatar: inviter?.photoURL,
-      actionUrl: '/groups',
-      metadata: { groupId },
+      actionUrl: `/community?tab=chats&g=${groupId}`,
+      metadata: { groupId, addedBy: userId },
     })));
     return detail;
   }

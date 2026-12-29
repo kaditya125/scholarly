@@ -10,10 +10,17 @@ test('reply buttons record a reply', () => {
 });
 
 test('link buttons are links, not "ignored"', () => {
-  for (const label of ['View Results', 'Listen Now', 'View Schedule', 'View AI Report']) assert.equal(actionStateFor(label), null);
+  for (const label of ['View Results', 'Listen Now', 'View Schedule', 'View AI Report']) {
+    assert.equal(actionStateFor(label), null);
+  }
 });
 
 test('only paths inside the app are followed', () => {
-  assert.equal(safeInternalPath('/community?tab=people'), '/community?tab=people');
-  for (const bad of ['//evil.test', '/\\evil.test', 'https://evil.test', 'javascript:alert(1)', '', undefined]) assert.equal(safeInternalPath(bad), null);
+  assert.equal(safeInternalPath('/community?tab=people&sub=requests'), '/community?tab=people&sub=requests');
+  assert.equal(safeInternalPath('/community?tab=chats&dm=abc'), '/community?tab=chats&dm=abc');
+  assert.equal(safeInternalPath('/community?tab=chats&g=grp1'), '/community?tab=chats&g=grp1');
+  assert.equal(safeInternalPath('/teach/classes/c1/discussion'), '/teach/classes/c1/discussion');
+  for (const bad of ['//evil.test', '/\\evil.test', 'https://evil.test', 'javascript:alert(1)', '', undefined]) {
+    assert.equal(safeInternalPath(bad), null);
+  }
 });

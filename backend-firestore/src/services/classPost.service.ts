@@ -124,12 +124,16 @@ export class ClassPostService {
         .filter((uid) => uid !== teacherUid)
         .map((uid) =>
           notificationService
-            .createNotification({
+            .notifyInApp({
               userId: uid,
+              recipientId: uid,
+              senderId: teacherUid,
+              targetId: classId,
+              dedupeKey: `class-post-${post.id}-${uid}`,
               category: 'administrative',
               type: 'class_announcement',
               priority: 'medium',
-              title: post.title || `New announcement in ${classTitle}`,
+              title: (post.title || `New announcement in ${classTitle}`).slice(0, 100),
               body: preview,
               actionUrl: '/my-classes',
               metadata: { classId, postId: post.id },
@@ -141,16 +145,21 @@ export class ClassPostService {
 
   /** Notifies the parent post's author that someone replied — never the replier themselves. */
   private async notifyReply(classId: string, classTitle: string, parent: ClassPostRecord, reply: ClassPostRecord): Promise<void> {
+    if (parent.authorUid === reply.authorUid) return;
     const preview = reply.body.length > NOTIFY_BODY_PREVIEW ? `${reply.body.slice(0, NOTIFY_BODY_PREVIEW)}…` : reply.body;
     await notificationService
-      .createNotification({
+      .notifyInApp({
         userId: parent.authorUid,
+        recipientId: parent.authorUid,
+        senderId: reply.authorUid,
+        targetId: classId,
+        dedupeKey: `class-reply-${reply.id}-${parent.authorUid}`,
         category: 'social',
         type: 'class_reply',
         priority: 'low',
-        title: `New reply in ${classTitle}`,
+        title: `New reply in ${classTitle}`.slice(0, 100),
         body: preview,
-        actionUrl: parent.authorRole === 'teacher' ? `/teach/classes/${classId}` : '/my-classes',
+        actionUrl: parent.authorRole === 'teacher' ? `/teach/classes/${classId}/discussion` : '/my-classes',
         metadata: { classId, postId: reply.id, parentId: parent.id },
       })
       .catch((err) => logger.warn('[ClassPost] Reply notify failed', { classId, error: err?.message }));
