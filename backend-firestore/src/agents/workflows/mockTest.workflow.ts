@@ -31,7 +31,7 @@ export const mockTestWorkflow: WorkflowTemplate = {
       estimatedComplexity: 'low',
       requiresUserApproval: false,
       successCriteria: [
-        { id: 'real_paper', description: 'Every question is from one real past paper, in its order, with the answer recorded from the official key' },
+        { id: 'real_paper', description: 'Every question is from one real past paper, in its order, with the answer recorded from the board’s key' },
         { id: 'saved', description: 'The paper is saved as a timed quiz the student can take' },
       ],
       steps: [
@@ -57,7 +57,7 @@ export const mockTestWorkflow: WorkflowTemplate = {
             origin: found('origin'),
             durationMinutes: found('durationMinutes'),
             source: 'pyq-paper',
-            sourceNote: 'The multiple-choice part of a real past paper, in paper order. Answers as recorded from the official key; timing and marking are Sadhya’s, not the exam’s.',
+            sourceNote: found('sourceNote'),
           },
           dependsOn: ['find'],
         },
@@ -104,7 +104,7 @@ export const mockTestWorkflow: WorkflowTemplate = {
         `The multiple-choice part of a real ${exam} paper${found.sitting?.paper ? ` (${found.sitting.paper})` : ''} — ${found.sitting?.label}, in paper order: ${sections}.`,
         leftOut ? `Left out of this paper: ${leftOut}.` : undefined,
         found.alreadySeen ? `Every real paper I found overlaps quizzes you've taken; this one repeats ${found.alreadySeen} question${found.alreadySeen === 1 ? '' : 's'} you've seen.` : undefined,
-        `Timed at ${PAPER_PACE_MINUTES} minutes a question (${found.durationMinutes} minutes) — Sadhya's pacing, since the exam's own time limit isn't recorded in Sadhya. Scored with Sadhya's usual quiz marking, not the exam's.`,
+        found.officialPace ? `Timed at the exam's own pace, one minute a question (${found.durationMinutes} minutes). Scored with Sadhya's usual quiz marking, not the exam's.` : `Timed at ${PAPER_PACE_MINUTES} minutes a question (${found.durationMinutes} minutes) — Sadhya's pacing, since the exam's own time limit isn't recorded in Sadhya. Scored with Sadhya's usual quiz marking, not the exam's.`,
         `The answers are the ones recorded with each question${keyNames.length ? ` (answer key as recorded: ${keyNames.join(', ')})` : ''}; Sadhya hasn't re-checked them against the key file.`,
         '',
         'Take it on the right, or on the full quiz page for the timer; it is scored when you submit.',

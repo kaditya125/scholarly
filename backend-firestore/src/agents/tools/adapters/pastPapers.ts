@@ -16,16 +16,34 @@
 const pyqRepo = () => require('../../../repositories/pyq.repository').pyqRepository;
 
 /**
+ * Exams whose board publishes no papers, only a provisional key inside each candidate's own login. The
+ * questions here come from response sheets a coaching site published, with the board's provisional
+ * key on them. They are real papers, but some keys are wrong and are corrected later, so they are never called
+ * official: every place that shows one says whose key it is.
+ */
+const PROVISIONAL_KEY_BOARD: Record<string, string> = { BIHAR_STET: 'BSEB' };
+export const isProvisionalKey = (q: any): boolean => q?.verificationStatus === 'SECONDARY_CONFIRMED' && q?.sourceType === 'TIER_B_REPUTABLE_PLATFORM' && !!PROVISIONAL_KEY_BOARD[q?.examId];
+/** The status an exam's usable past questions carry, for reading those first. */
+export const pastPaperStatus = (examId: string) => (PROVISIONAL_KEY_BOARD[examId] ? ('SECONDARY_CONFIRMED' as const) : ('OFFICIAL_CONFIRMED' as const));
+/** "Official answer: B." or, for a provisional key, whose it is. */
+export const answerNote = (q: any): string => {
+  const letter = String.fromCharCode(65 + answerIndex(q));
+  return isProvisionalKey(q) ? `${PROVISIONAL_KEY_BOARD[q.examId]}’s provisional key gives ${letter}.` : `Official answer: ${letter}.`;
+};
+/** Where an exam's answers come from, to follow "answers as recorded from". */
+export const keyName = (examId: string): string => (PROVISIONAL_KEY_BOARD[examId] ? `${PROVISIONAL_KEY_BOARD[examId]}’s provisional key, on response sheets a coaching site published` : 'the official key');
+
+/**
  * Why a question may NOT be presented as a past-year question, or null when its labels allow it:
  * an authentic import of a real paper, in the official bucket, neither archived nor quarantined,
- * answer confirmed against the official key from a tier-A source, four options (Bihar TRE papers have five).
+ * answer confirmed against the official key from a tier-A source (or a board's provisional key, see above), four options (Bihar TRE papers have five).
  */
 export function provenanceRefusal(q: any): string | null {
   if (q?.origin === 'template') return 'template';
   if (q?.ingestionState === 'ARCHIVED_DUPLICATE') return 'archived_duplicate';
   if (q?.ingestionState === 'QUARANTINED') return 'quarantined';
   if (q?.origin !== 'authentic_import' || q?.corpusBucket !== 'OFFICIAL_PYQ') return 'unverified_provenance';
-  if (q?.verificationStatus !== 'OFFICIAL_CONFIRMED' || q?.sourceType !== 'TIER_A_OFFICIAL') return 'answers_not_officially_verified';
+  if (!isProvisionalKey(q) && (q?.verificationStatus !== 'OFFICIAL_CONFIRMED' || q?.sourceType !== 'TIER_A_OFFICIAL')) return 'answers_not_officially_verified';
   if (!Array.isArray(q?.options) || ![4, 5].includes(q.options.length) || !q?.questionText) return 'not_multiple_choice';
   return null;
 }

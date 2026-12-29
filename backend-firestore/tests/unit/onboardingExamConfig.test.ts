@@ -137,6 +137,25 @@ describe('exam by exam', () => {
     expect(names('Bihar TRE', { level: 'class-11-12', subjectSenior: 'physics' })).toEqual(['Physics', 'General Studies', 'Language']);
     expect(names('Bihar TRE', { level: 'class-1-5' })).toEqual(['General Studies', 'Language']);
   });
+  it('Bihar STET follows BSEB’s notice: a subject of its own, then Art of Teaching and Other Skills', () => {
+    const c = getExamConfig('Bihar STET')!;
+    const cs = resolveSubjects(c, { paper: 'paper-2', subject2: 'computer-science' });
+    expect(cs.map((s) => s.name)).toEqual(['Computer Science', 'Art of Teaching', 'Other Skills']);
+    expect(cs[0].topics).toEqual(expect.arrayContaining(['Digital Logic', 'Theory of Computation', 'Artificial Intelligence']));
+    expect(cs.every((s) => s.assessable)).toBe(true);
+    const offered = (key: string) => c.structure.fields.find((f) => f.key === key)!.options.map((o) => o.label);
+    expect(offered('subject1')).toHaveLength(16);
+    expect(offered('subject2')).toHaveLength(29);
+    expect(offered('subject2')).toEqual(expect.arrayContaining(['Commerce', 'Prakrit']));
+    // Subjects BSEB doesn't set: a profile saved with one is asked again.
+    const old = cleanSelections(c, { paper: 'paper-2', subject2: 'accountancy' });
+    expect(old).toEqual({ paper: 'paper-2' });
+    expect(missingFields(c, old).length).toBe(1);
+    // The questions in these languages can't be checked, though the syllabus is held.
+    const urdu = resolveSubjects(c, { paper: 'paper-1', subject1: 'urdu' })[0];
+    expect(urdu.assessable).toBe(false);
+    expect(urdu.topics.length).toBeGreaterThan(5);
+  });
   it('Bihar TRE is one paper, and profiles saved with its old Prelims still work', () => {
     const c = getExamConfig('Bihar TRE')!;
     expect(c.structure.stages.map((s) => s.id)).toEqual(['written']);

@@ -113,6 +113,8 @@ const EXAM_META_DESCRIPTIONS: Record<string, string> = {
     "BPSC CCE recruits into Bihar's administrative services — SDM, DSP, BDO and Revenue Officer. Pattern, syllabus, marking scheme and an AI tutor.",
   'bihar-tre':
     'Bihar TRE recruits school teachers for Classes 1-12 across Bihar Government schools. Pattern, syllabus, marking scheme and an AI tutor.',
+  'bihar-stet':
+    'Bihar STET is the BSEB eligibility test for teaching Classes 9 to 12 in Bihar. Pattern, qualifying marks, syllabus by subject and an AI tutor.',
   'ctet-stet':
     'CTET and STET are the qualifying tests for teaching in Central and State Government schools. Pattern, syllabus, marking scheme and an AI tutor.',
   cuet:

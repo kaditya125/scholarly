@@ -7,7 +7,7 @@
 export type ExamCategory = 'school' | 'engineering-medical' | 'civil-services' | 'ssc-railways' | 'banking' | 'teaching' | 'university' | 'other';
 
 /** Which past-paper policy the baseline may use for this exam. See services/assessment/baselineBank. */
-export type BankPolicy = 'none' | 'ssc-transcribed' | 'jee-main-official' | 'neet' | 'official-key' | 'upsc-mirror';
+export type BankPolicy = 'none' | 'ssc-transcribed' | 'jee-main-official' | 'neet' | 'official-key' | 'upsc-mirror' | 'stet-provisional';
 
 /**
  * How far the structure and syllabus have been checked.

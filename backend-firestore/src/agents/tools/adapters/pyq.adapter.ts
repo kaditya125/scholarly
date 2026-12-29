@@ -3,7 +3,7 @@ import { MAX_PAPER_QUESTIONS, MAX_QUIZ_QUESTIONS } from '../../artifacts/artifac
 import { ToolDefinition, ToolRegistry } from '../ToolRegistry';
 import { ToolError } from '../toolErrors';
 import { parseSubject, titleCase, tokenize } from './curriculumMatch';
-import { answerIndex, plainText, screenPastQuestions, sourceKey } from './pastPapers';
+import { answerIndex, answerNote, keyName, pastPaperStatus, plainText, screenPastQuestions, sourceKey } from './pastPapers';
 import { QuizQuestionDraft, quizQuestionSchema } from './quiz.adapter';
 
 /**
@@ -32,6 +32,30 @@ const FETCH_LIMIT = 1_000;
  * own time limit is recorded in Sadhya's exam data (checked 27 Sep 2026), so none is claimed.
  */
 export const PAPER_PACE_MINUTES = 2;
+/** Bihar's two teaching exams give 150 questions in 150 minutes (BPSC advertisement 15/2026, BSEB notice PR 183/2026). */
+const OFFICIAL_PACE: Record<string, number> = { BIHAR_STET: 1, BPSC_TRE: 1 };
+
+/** Subjects the teaching papers are set in, longest first so "computer science" isn't read as "science". */
+const TEACHING_SUBJECTS = [
+  'mathematics and science', 'physical education', 'political science', 'computer science', 'business studies', 'entrepreneurship', 'art of teaching', 'general studies', 'social science', 'home science', 'other skills', 'accountancy', 'mathematics',
+  'agriculture', 'philosophy', 'psychology', 'chemistry', 'economics', 'geography', 'sociology', 'bhojpuri', 'commerce', 'maithili', 'sanskrit', 'fine arts', 'bengali', 'english', 'history', 'persian', 'physics', 'prakrit', 'science', 'zoology', 'arabic',
+  'botany', 'magahi', 'bangla', 'hindi', 'maths', 'dance', 'music', 'pali', 'urdu',
+];
+const SUBJECT_AS_STORED: Record<string, string> = { maths: 'mathematics', bangla: 'bengali' };
+/** Names of the exams and class levels, which are never the topic asked for. */
+const TEACHING_WORDS = /\b(bihar|bseb|bpsc|stet|tre|teacher|teaching exam|class(?:es)?\s*\d+(?:\s*(?:to|and|-)\s*\d+)?|paper\s*(?:1|2|i{1,2}))\b/gi;
+export function teachingRequest(goal: string): { goal: string; subject?: string } {
+  const text = goal.toLowerCase().replace(/\bcomputer(?!\s*science)\b/g, 'computer science').replace(/\bsst\b|\bsocial studies\b/g, 'social science').replace(/\bbusiness\s*study\b/g, 'business studies');
+  const hit = TEACHING_SUBJECTS.find((s) => new RegExp(`\\b${s}\\b`).test(text));
+  return { goal: (hit ? text.replace(hit, ' ') : text).replace(TEACHING_WORDS, ' '), ...(hit ? { subject: titleCase(SUBJECT_AS_STORED[hit] ?? hit) } : {}) };
+}
+const isTeachingExam = (examId: string) => examId in OFFICIAL_PACE;
+/** What was asked for, read the way the exam names its subjects. */
+const requestFor = (examId: string, goal: string) => {
+  if (!isTeachingExam(examId)) return pyqRequestFromGoal(goal);
+  const t = teachingRequest(goal);
+  return { ...pyqRequestFromGoal(t.goal), subject: t.subject };
+};
 
 // Words around a PYQ request that are not its topic: "show me the last 5 years' JEE Main PYQs".
 const FILLER = new Set(
@@ -127,12 +151,12 @@ export function registerPyqTools(registry: ToolRegistry): ToolRegistry {
       const examId: string | null = await examIndex().detectExamId(input.query).catch(() => null);
       if (!examId) throw new ToolError('validation', 'Which exam’s past papers? For example: “JEE Main 2023 Physics PYQs”.');
       const examName: string = (await examMaster().getExam(examId).catch(() => null))?.name ?? examId.replace(/_/g, ' ');
-      const { year, subject, topicWords } = pyqRequestFromGoal(input.query);
+      const { year, subject, topicWords } = requestFor(examId, input.query);
       const scope = { examId, ...(year ? { year } : {}), ...(subject ? { subject } : {}) };
       const screen = (list: any[]) => screenPastQuestions(list, { onTopic: (q) => onTopic(q, topicWords) });
       // Only officially confirmed questions can pass, so read those first — a large exam's real
       // questions are then not lost past the first page of templates.
-      const confirmed: any[] = await pyqRepo().listQuestions({ ...scope, verificationStatus: 'OFFICIAL_CONFIRMED', limit: FETCH_LIMIT }).catch(() => []);
+      const confirmed: any[] = await pyqRepo().listQuestions({ ...scope, verificationStatus: pastPaperStatus(examId), limit: FETCH_LIMIT }).catch(() => []);
       let rows = confirmed;
       let truncated = confirmed.length >= FETCH_LIMIT;
       let { usable, excluded } = await screen(rows);
@@ -159,7 +183,7 @@ export function registerPyqTools(registry: ToolRegistry): ToolRegistry {
         topic: clip(titleCase(String(q.chapter || q.topic || q.subject || 'General').replace(/-/g, ' ')), 200),
         options: q.options.map((o: any) => clip(plainText(o), 500)),
         correctAnswerIndex: answerIndex(q),
-        explanation: clip(plainText(q.solution || q.explanation) || `Official answer: ${String.fromCharCode(65 + answerIndex(q))}.`, 1_200),
+        explanation: clip(plainText(q.solution || q.explanation) || answerNote(q), 1_200),
         questionOrigin: 'AUTHENTIC_PYQ',
         identityStatus: q.syllabusNodeId ? 'CANONICAL' : 'UNANCHORED',
         examId: q.examId,
@@ -189,8 +213,9 @@ export function registerPyqTools(registry: ToolRegistry): ToolRegistry {
           title: clip(`${examShort}${year ? ` ${year}` : ''}${subject ? ` ${subject}` : ''}${topicWords.length ? ` · ${titleCase(topicWords.join(' '))}` : ''} — past-year questions`, 120),
           topics: [...topics.entries()].map(([topic, n]) => ({ topic, count: n })),
           origin: questions.length
-            ? [{ label: `Real ${examShort} papers (${years.length === 1 ? years[0] : `${years[0]}–${years[years.length - 1]}`}); answers as recorded from the official key`, count: questions.length }]
+            ? [{ label: `Real ${examShort} papers (${years.length === 1 ? years[0] : `${years[0]}–${years[years.length - 1]}`}); answers as recorded from ${keyName(examId)}`, count: questions.length }]
             : [],
+          sourceNote: `Questions from real past papers. The answers are the ones recorded with each question from ${examId === 'BIHAR_STET' ? keyName(examId) : 'the official answer key'}; Sadhya has not re-checked them against the key file.`,
           sittings,
           answerSources: [...new Set(picked.map((q) => String(q.correctAnswerSource ?? '')).filter(Boolean))].slice(0, 4),
         },
@@ -240,11 +265,12 @@ export function registerPyqTools(registry: ToolRegistry): ToolRegistry {
       if (!examId) throw new ToolError('validation', 'Which exam’s paper? For example: “JEE Main mock test”.');
       const examName: string = (await examMaster().getExam(examId).catch(() => null))?.name ?? examId.replace(/_/g, ' ');
       const examShort = shortExamName(examId);
-      const { year, subject } = pyqRequestFromGoal(input.query);
-      const paperWanted = /\b(paper\s*2a?|b\.?\s*arch)\b/i.test(input.query) ? /2a|arch/i : /\b(paper\s*2b|b\.?\s*plan)/i.test(input.query) ? /2b|plan/i : null;
+      const { year, subject } = requestFor(examId, input.query);
+      const teaching = isTeachingExam(examId);
+      const paperWanted = /\b(paper\s*2a?|b\.?\s*arch)\b/i.test(input.query) ? /2a|arch/i : /\b(paper\s*2b|b\.?\s*plan)/i.test(input.query) ? /2b|plan/i : examId === 'BIHAR_STET' && /\bpaper\s*(1|2|i{1,2})\b/i.test(input.query) ? (/\bpaper\s*(2|ii)\b/i.test(input.query) ? /^Paper II:/ : /^Paper I:/) : null;
 
       // 1. Which real papers are there: officially confirmed questions, screened, grouped by source.
-      const sample: any[] = await pyqRepo().listQuestions({ examId, ...(year ? { year } : {}), verificationStatus: 'OFFICIAL_CONFIRMED', limit: FETCH_LIMIT }).catch(() => []);
+      const sample: any[] = await pyqRepo().listQuestions({ examId, ...(year ? { year } : {}), ...(teaching && subject ? { subject } : {}), verificationStatus: pastPaperStatus(examId), limit: FETCH_LIMIT }).catch(() => []);
       const screened = await screenPastQuestions(sample);
       const bySource = new Map<string, any[]>();
       for (const q of screened.usable) {
@@ -275,8 +301,8 @@ export function registerPyqTools(registry: ToolRegistry): ToolRegistry {
       const chosen = ranked[0].first;
 
       // 3. The whole sitting, as the paper has it.
-      const sitting: any[] = (await pyqRepo().listQuestions({ examId, year: chosen.year, shift: chosen.shift, limit: 400 }).catch(() => [])).filter(
-        (q: any) => sourceKey(q) === sourceKey(chosen) && (!subject || String(q.subject ?? '').toLowerCase() === subject.toLowerCase()),
+      const sitting: any[] = (await pyqRepo().listQuestions(chosen.shift ? { examId, year: chosen.year, shift: chosen.shift, limit: 400 } : { sourceId: chosen.sourceId, limit: 400 }).catch(() => [])).filter(
+        (q: any) => sourceKey(q) === sourceKey(chosen) && (teaching || !subject || String(q.subject ?? '').toLowerCase() === subject.toLowerCase()),
       );
       const inPaper = await screenPastQuestions(sitting);
       const ordered = inPaper.usable.sort((a, b) => Number(a.questionNumber ?? 0) - Number(b.questionNumber ?? 0)).slice(0, MAX_PAPER_QUESTIONS);
@@ -286,7 +312,7 @@ export function registerPyqTools(registry: ToolRegistry): ToolRegistry {
         topic: clip(titleCase(String(q.chapter || q.topic || q.subject || 'General').replace(/-/g, ' ')), 200),
         options: q.options.map((o: any) => clip(plainText(o), 500)),
         correctAnswerIndex: answerIndex(q),
-        explanation: clip(plainText(q.solution || q.explanation) || `Official answer: ${String.fromCharCode(65 + answerIndex(q))}.`, 1_200),
+        explanation: clip(plainText(q.solution || q.explanation) || answerNote(q), 1_200),
         questionOrigin: 'AUTHENTIC_PYQ',
         identityStatus: q.syllabusNodeId ? 'CANONICAL' : 'UNANCHORED',
         examId: q.examId,
@@ -306,15 +332,19 @@ export function registerPyqTools(registry: ToolRegistry): ToolRegistry {
       }
       const sections = [...bySubject.entries()].map(([topic, count]) => ({ topic, count }));
       const label = [chosen.year, chosen.shift].filter(Boolean).join(' · ');
+      const pace = OFFICIAL_PACE[examId] ?? PAPER_PACE_MINUTES;
       return {
         data: {
           ...base,
           sitting: { ...(chosen.year ? { year: chosen.year } : {}), ...(chosen.shift ? { shift: String(chosen.shift) } : {}), ...(chosen.paper ? { paper: String(chosen.paper) } : {}), label },
           ...(questions.length ? { questions } : {}),
           sections,
-          origin: questions.length ? [{ label: `A real ${examShort} paper (${label}); answers as recorded from the official key`, count: questions.length }] : [],
-          title: clip(`${examShort} ${label}${subject ? ` ${titleCase(subject)}` : ''} — real paper (multiple-choice part)`, 120),
-          ...(questions.length ? { durationMinutes: Math.min(300, questions.length * PAPER_PACE_MINUTES) } : {}),
+          origin: questions.length ? [{ label: `A real ${examShort} paper (${label}); answers as recorded from ${keyName(examId)}`, count: questions.length }] : [],
+          sourceNote: `The multiple-choice part of a real past paper, in paper order. Answers as recorded from ${keyName(examId)}; ${teaching ? 'timed at the exam’s own pace, one minute a question' : 'timing and marking are Sadhya’s, not the exam’s'}.`,
+          paceMinutes: pace,
+          officialPace: teaching,
+          title: clip(`${examShort} ${label}${subject && !teaching ? ` ${titleCase(subject)}` : ''} — real paper (multiple-choice part)`, 120),
+          ...(questions.length ? { durationMinutes: Math.min(300, questions.length * pace) } : {}),
           leftOut: inPaper.excluded,
           paperQuestions: sitting.length,
           answerSources: [...new Set(ordered.map((q) => String(q.correctAnswerSource ?? '')).filter(Boolean))].slice(0, 4),

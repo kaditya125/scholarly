@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ToolDefinition, ToolRegistry } from '../ToolRegistry';
 import { ToolError } from '../toolErrors';
 import { CONTEXT_SLICES, loadStudentContext } from '../../memory/studentContext';
-import { refusalSummary, screenPastQuestions, sourceKey } from './pastPapers';
+import { keyName, pastPaperStatus, refusalSummary, screenPastQuestions, sourceKey } from './pastPapers';
 import { DEFAULT_DAILY_MINUTES, addDays, dailyMinutesFromGoal, todayIn } from './plan.adapter';
 import { ExamStructure, UnitState, buildExamPrepPlan, horizonFromGoal, structureFromSyllabus } from './prepPlan';
 
@@ -252,7 +252,7 @@ export function registerPrepTools(registry: ToolRegistry): ToolRegistry {
     provenance: 'VERIFIED_CORPUS',
     async execute(input) {
       const name = input.examName || input.examId.replace(/_/g, ' ');
-      const confirmed: any[] = await pyqRepo().listQuestions({ examId: input.examId, verificationStatus: 'OFFICIAL_CONFIRMED', limit: 1000 }).catch(() => []);
+      const confirmed: any[] = await pyqRepo().listQuestions({ examId: input.examId, verificationStatus: pastPaperStatus(input.examId), limit: 1000 }).catch(() => []);
       let screened = await screenPastQuestions(confirmed);
       if (!screened.usable.length) {
         const sample: any[] = await pyqRepo().listQuestions({ examId: input.examId, limit: 400 }).catch(() => []);
@@ -263,7 +263,7 @@ export function registerPrepTools(registry: ToolRegistry): ToolRegistry {
       const available = sources.size > 0;
       const refused = refusalSummary(screened.excluded);
       const note = available
-        ? `Real ${name} papers are available: ${sources.size} ${sources.size === 1 ? 'sitting' : 'sittings'} from ${years.length === 1 ? years[0] : `${years[0]}–${years[years.length - 1]}`} in what I checked. Ask me “Make a ${name} mock test” for one paper, or “Give me ${name} PYQs” for questions by year and topic. The answers are the ones recorded from the official key.`
+        ? `Real ${name} papers are available: ${sources.size} ${sources.size === 1 ? 'sitting' : 'sittings'} from ${years.length === 1 ? years[0] : `${years[0]}–${years[years.length - 1]}`} in what I checked. Ask me “Make a ${name} mock test” for one paper, or “Give me ${name} PYQs” for questions by year and topic. The answers are the ones recorded from ${keyName(input.examId)}.`
         : `Sadhya has no ${name} past papers I can offer as real papers yet${refused ? ` (not used: ${refused})` : ''}, so timed practice uses practice questions, not real papers.`;
       return { data: { available, papers: sources.size, years, note: clip(note, 700), excluded: screened.excluded }, provenance: 'VERIFIED_CORPUS' };
     },

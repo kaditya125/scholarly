@@ -9,6 +9,7 @@
  */
 import type { ExamConfiguration, ExamSubject, StructureField, StructureOption, When } from './types';
 import * as T from './topics';
+import { STET_ART_OF_TEACHING, STET_OTHER_SKILLS, STET_PAPER_1, STET_PAPER_2 } from './stetTopics';
 
 const CHECKED = '2026-12-28';
 const LEVELS = ['Easy', 'Medium', 'Hard'];
@@ -514,10 +515,10 @@ const CTET: ExamConfiguration = {
 };
 
 /** Subjects a teaching exam offers. A null topic list means no checked syllabus is held. */
-type TeachingSubject = [label: string, description: string, topics: string[] | null];
+type TeachingSubject = [label: string, description: string, topics: string[] | null, notAssessed?: string];
 const teachingSubjects = (field: string, level: When, list: TeachingSubject[], prefix: string): ExamSubject[] =>
-  list.map(([label, description, topics]) => subj(`${prefix}-${slug(label)}`, label, description, topics ?? [], {
-    when: { ...level, [field]: [slug(label)] }, ...(topics ? {} : { notAssessed: NO_SYLLABUS }),
+  list.map(([label, description, topics, notAssessed = topics ? undefined : NO_SYLLABUS]) => subj(`${prefix}-${slug(label)}`, label, description, topics ?? [], {
+    when: { ...level, [field]: [slug(label)] }, ...(notAssessed ? { notAssessed } : {}),
   }));
 
 const SECONDARY_TEACHING: TeachingSubject[] = [
@@ -543,26 +544,44 @@ const MIDDLE_TEACHING: TeachingSubject[] = [
 ];
 const labelsOf = (list: TeachingSubject[]) => list.map(([l]) => l);
 
+/** Labels keep the ids that saved profiles already use, so "Bengali" and not BSEB's "Bangla". */
+const stetSubjects = (list: Array<[label: string, topics: string[], notAssessed?: string]>): TeachingSubject[] => list.map(([l, topics, no]) => [l, 'Your subject, 100 of the 150 questions', topics, no]);
+const STET_1 = stetSubjects([
+  ['Mathematics', STET_PAPER_1.maths], ['Science', STET_PAPER_1.science], ['Social Science', STET_PAPER_1.social], ['English', STET_PAPER_1.english], ['Hindi', STET_PAPER_1.hindi], ['Sanskrit', STET_PAPER_1.sanskrit], ['Urdu', STET_PAPER_1.urdu, OTHER_LANGUAGE],
+  ['Bengali', STET_PAPER_1.bangla, OTHER_LANGUAGE], ['Maithili', STET_PAPER_1.maithili, OTHER_LANGUAGE], ['Bhojpuri', STET_PAPER_1.bhojpuri, OTHER_LANGUAGE], ['Arabic', STET_PAPER_1.arabic, OTHER_LANGUAGE], ['Persian', STET_PAPER_1.persian, OTHER_LANGUAGE],
+  ['Physical Education', STET_PAPER_1.pe], ['Music', STET_PAPER_1.music], ['Fine Arts', STET_PAPER_1.arts], ['Dance', STET_PAPER_1.dance],
+]);
+const STET_2 = stetSubjects([
+  ['Computer Science', STET_PAPER_2.computer], ['Physics', STET_PAPER_2.physics], ['Chemistry', STET_PAPER_2.chemistry], ['Mathematics', STET_PAPER_2.maths], ['Botany', STET_PAPER_2.botany], ['Zoology', STET_PAPER_2.zoology], ['History', STET_PAPER_2.history], ['Political Science', STET_PAPER_2.polity],
+  ['Geography', STET_PAPER_2.geography], ['Economics', STET_PAPER_2.economics], ['Sociology', STET_PAPER_2.sociology], ['Psychology', STET_PAPER_2.psychology], ['Philosophy', STET_PAPER_2.philosophy], ['Home Science', STET_PAPER_2.homescience], ['Commerce', STET_PAPER_2.commerce],
+  ['Agriculture', STET_PAPER_2.agriculture], ['English', STET_PAPER_2.english], ['Hindi', STET_PAPER_2.hindi], ['Sanskrit', STET_PAPER_2.sanskrit], ['Urdu', STET_PAPER_2.urdu, OTHER_LANGUAGE], ['Bengali', STET_PAPER_2.bangla, OTHER_LANGUAGE], ['Maithili', STET_PAPER_2.maithili, OTHER_LANGUAGE],
+  ['Bhojpuri', STET_PAPER_2.bhojpuri, OTHER_LANGUAGE], ['Magahi', STET_PAPER_2.magahi, OTHER_LANGUAGE], ['Pali', STET_PAPER_2.pali, OTHER_LANGUAGE], ['Prakrit', STET_PAPER_2.prakrit, OTHER_LANGUAGE], ['Arabic', STET_PAPER_2.arabic, OTHER_LANGUAGE], ['Persian', STET_PAPER_2.persian, OTHER_LANGUAGE],
+  ['Music', STET_PAPER_2.music],
+]);
+
 const BIHAR_STET: ExamConfiguration = {
   examId: 'BIHAR_STET', goal: 'Bihar STET', examName: 'Bihar Secondary Teacher Eligibility Test', shortName: 'Bihar STET', aliases: ['STET'],
   category: 'teaching', conductingAuthority: 'Bihar School Examination Board (BSEB)', educationLevel: 'Graduate or postgraduate with B.Ed.',
-  syllabus: { version: '2025-26-pattern', status: 'secondary', source: 'https://bsebstet.org', checkedOn: CHECKED, note: 'The pattern comes from published summaries. Subject topics are NCERT areas for the classes you’ll teach, so check BSEB’s syllabus for your subject.' },
+  syllabus: { version: 'stet-2026-pr-183', status: 'secondary', source: 'BSEB notice PR 183/2026 (pattern) and STET 2023 subject syllabi (topics)', checkedOn: '2026-12-29', note: 'The pattern comes from BSEB’s notice for STET 2026. Topics come from BSEB’s 2023 syllabus for each subject, which we read from a coaching site’s copies.' },
   structure: {
     fields: [
       { key: 'paper', label: 'Which paper are you taking?', options: [{ id: 'paper-1', label: 'Paper 1', description: 'To teach Classes 9 and 10' }, { id: 'paper-2', label: 'Paper 2', description: 'To teach Classes 11 and 12' }] },
-      { key: 'subject1', label: 'Your subject', when: { paper: ['paper-1'] }, options: options(labelsOf(SECONDARY_TEACHING)) },
-      { key: 'subject2', label: 'Your subject', when: { paper: ['paper-2'] }, options: options(labelsOf(SENIOR_TEACHING).filter((l) => l !== 'Prakrit')) },
+      { key: 'subject1', label: 'Your subject', when: { paper: ['paper-1'] }, options: options(labelsOf(STET_1)) },
+      { key: 'subject2', label: 'Your subject', when: { paper: ['paper-2'] }, options: options(labelsOf(STET_2)) },
     ],
-    stages: [{ id: 'stet', name: 'Computer-based test', note: '150 questions, 150 marks.', components: [{ name: 'Your subject', role: 'scored', detail: '100 questions' }, { name: 'Art of Teaching', role: 'scored', detail: '30 questions' }, { name: 'Other Skills', role: 'scored', detail: '20 questions' }] }],
+    stages: [{
+      id: 'stet', name: 'Computer-based test', note: '150 questions, 150 marks, 2 hours 30 minutes. No marks are lost for a wrong answer. To qualify: General 50%, BC 45.5%, EBC 42.5%, and 40% for SC, ST, women and disabled candidates.',
+      components: [{ name: 'Your subject', role: 'scored', detail: '100 questions' }, { name: 'Art of Teaching', role: 'scored', detail: '30 questions' }, { name: 'Other Skills', role: 'scored', detail: '20 questions' }],
+    }],
   },
   subjects: [
-    ...teachingSubjects('subject1', { paper: ['paper-1'] }, SECONDARY_TEACHING, 'secondary'),
-    ...teachingSubjects('subject2', { paper: ['paper-2'] }, SENIOR_TEACHING.filter(([l]) => l !== 'Prakrit'), 'senior'),
-    subj('teaching', 'Art of Teaching', 'Teaching methods, planning and classroom practice', ['Teaching and Learning', 'Teaching Objectives and Lesson Planning', 'Teaching Methods', 'Classroom Management', 'Teaching Aids', 'Assessment and Evaluation']),
-    subj('skills', 'Other Skills', 'General knowledge, environment, maths and logic', ['General Knowledge', 'Environmental Science', 'Mathematical Aptitude', 'Logical Reasoning']),
+    ...teachingSubjects('subject1', { paper: ['paper-1'] }, STET_1, 'secondary'),
+    ...teachingSubjects('subject2', { paper: ['paper-2'] }, STET_2, 'senior'),
+    subj('teaching', 'Art of Teaching', 'Teaching methods, planning and assessment', STET_ART_OF_TEACHING),
+    subj('skills', 'Other Skills', 'General knowledge, environment, maths and logic', STET_OTHER_SKILLS),
   ],
   onboarding: COMPETITIVE, target: { kinds: ['qualify', 'score'], maxMarks: 150, cycleLabel: 'Exam year' },
-  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'none' },
+  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'stet-provisional', style: 'Bihar STET style: short, direct questions with four options, at graduate level for Paper 1 and honours level for Paper 2.' },
 };
 
 const TRE_GS = ['Elementary Mathematics', 'General Awareness', 'General Science', 'Indian National Movement', 'Geography'];

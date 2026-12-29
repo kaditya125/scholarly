@@ -18,7 +18,7 @@ import {
   similarity,
   solveFromEvidence,
 } from './grounded';
-import { answerIndex, plainText, screenPastQuestions } from './pastPapers';
+import { answerIndex, answerNote, isProvisionalKey, plainText, screenPastQuestions } from './pastPapers';
 import { syllabusMatchScore } from './progress.adapter';
 import { QuizQuestionDraft, quizQuestionSchema } from './quiz.adapter';
 
@@ -307,7 +307,7 @@ export function registerQuestionSetTools(registry: ToolRegistry): ToolRegistry {
         topic: clip(String(q.topic || input.chapterName), 200),
         options: q.options.map((o: any) => clip(plainText(o), 500)),
         correctAnswerIndex: answerIndex(q),
-        explanation: clip(plainText(q.explanation || q.solution) || `${q.examName ?? examId} ${q.year}: official answer ${q.correctAnswer}.`, 1_200),
+        explanation: clip(plainText(q.explanation || q.solution) || (isProvisionalKey(q) ? answerNote(q) : '') || `${q.examName ?? examId} ${q.year}: official answer ${q.correctAnswer}.`, 1_200),
         questionOrigin: 'AUTHENTIC_PYQ' as const,
         identityStatus: q.syllabusNodeId ? ('CANONICAL' as const) : ('UNANCHORED' as const),
         examId: q.examId,

@@ -12,6 +12,7 @@ export const EXAM_CHIPS: ExamChip[] = [
   { slug: 'ssc-chsl', name: 'SSC CHSL' },
   { slug: 'bpsc', name: 'BPSC' },
   { slug: 'bihar-tre', name: 'Bihar TRE' },
+  { slug: 'bihar-stet', name: 'Bihar STET' },
   { slug: 'ctet-stet', name: 'CTET & STET' },
   { slug: 'cuet', name: 'CUET' },
   { slug: 'ibps-po', name: 'IBPS PO' },

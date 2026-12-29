@@ -90,6 +90,8 @@ const SUBJECT_BOOKS: [RegExp, string[]][] = [
   [/polit|civics|polity/i, ['Political Science', 'Social Science']],
   [/^econom/i, ['Economics', 'Social Science']],
   [/general (knowledge|awareness|studies)|^gk$/i, ['Science', 'Social Science']],
+  // Bihar STET's twenty questions on general knowledge, environment, arithmetic and reasoning
+  [/^other skills$/i, ['Mathematics', 'Science', 'Social Science']],
   [/^(language i{1,2}: )?english/i, ['English']],
   [/^(language i{1,2}: )?hindi/i, ['Hindi']],
   [/^sanskrit/i, ['Sanskrit']],
