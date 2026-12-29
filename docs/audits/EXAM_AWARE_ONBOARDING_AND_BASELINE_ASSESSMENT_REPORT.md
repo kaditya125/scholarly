@@ -85,9 +85,9 @@ The configuration is `backend-firestore/src/services/exam/onboardingConfig/` (`t
 | School (Class 6–12) (`SCHOOL`) | Which class are you in?; Which board?; Which stream? (conditional) | Mathematics, Science, Social Science, Mathematics, Science, Social Science, Physics, Chemistry, Mathematics, Biology, Accountancy, Business Studies and 10 more | broad, broad-areas-2026 | score | none, AI-written |
 | JEE Main (`JEE_MAIN`) | Which paper are you taking? | Physics, Chemistry, Mathematics, Aptitude Test (not assessed), Drawing Test (not assessed), Planning | official, 2026 | percentile, score, rank | jee-main-official, 124 papers |
 | JEE Advanced (`JEE_ADVANCED`) | none | Physics, Chemistry, Mathematics | secondary, 2026-areas | rank, score | none, AI-written |
-| NEET UG (`NEET_UG`) | none | Biology, Physics, Chemistry | official, 2026 | score, rank | neet-secondary, 3 papers |
+| NEET UG (`NEET_UG`) | none | Biology, Physics, Chemistry | official, 2026 | score, rank | neet, 4 papers |
 | UPSC CSE (`UPSC_CSE`) | What are you preparing for first?; Your optional subject (conditional) | History and National Movement, Geography, Polity and Governance, Economy and Social Development, Environment and Ecology, General Science, Current Events (not assessed), CSAT (qualifying), Ethics, Integrity and Aptitude (not assessed), Essay (not assessed), Optional Subject (not assessed), Language Papers (qualifying) (not assessed) | official, 2026 | qualify, rank | upsc-mirror, 15 papers |
-| BPSC CCE (`BPSC_CCE`) | What are you preparing for first? | History of India and Bihar, Geography of India and Bihar, Polity and Economy, General Science, General Mental Ability, Current Affairs (not assessed), Essay (not assessed), General Hindi (qualifying) (not assessed) | secondary, 72nd-cce | qualify, rank | bpsc-official, 6 papers |
+| BPSC CCE (`BPSC_CCE`) | What are you preparing for first? | History of India and Bihar, Geography of India and Bihar, Polity and Economy, General Science, General Mental Ability, Current Affairs (not assessed), Essay (not assessed), General Hindi (qualifying) (not assessed) | secondary, 72nd-cce | qualify, rank | official-key, 6 papers |
 | State PSC (`STATE_PSC`) | Which state’s commission? | History, Geography, Polity and Governance, Economy, General Science, Environment and Ecology, Reasoning and Aptitude, State-specific General Knowledge (not assessed), Current Affairs (not assessed) | broad, common-gs-areas | qualify, rank | none, AI-written |
 | SSC CGL (`SSC_CGL`) | Which tier are you preparing for?; Which posts are you aiming for? (conditional) | General Intelligence and Reasoning, General Awareness, Quantitative Aptitude, English Comprehension, Computer Knowledge (qualifying), Statistics, Finance and Economics | official, 2026 | qualify, score, rank | ssc-transcribed, 68 papers |
 | SSC CHSL (`SSC_CHSL`) | Which tier are you preparing for? | General Intelligence and Reasoning, General Awareness, Quantitative Aptitude, English Comprehension, Computer Knowledge (qualifying) | official, 2026 | qualify, score, rank | ssc-transcribed, 207 papers |
@@ -95,9 +95,9 @@ The configuration is `backend-firestore/src/services/exam/onboardingConfig/` (`t
 | IBPS PO (`IBPS_PO`) | What are you preparing for first? | English Language, Quantitative Aptitude, Reasoning Ability, Data Analysis and Interpretation, General, Economy and Banking Awareness, Descriptive Paper (not assessed) | official, 2026 | qualify, score | none, AI-written |
 | SBI PO (`SBI_PO`) | What are you preparing for first? | English Language, Quantitative Aptitude, Reasoning Ability, Computer Aptitude, Data Analysis and Interpretation, General, Economy and Banking Awareness, Descriptive Paper (not assessed) | secondary, 2026-pattern | qualify, score | none, AI-written |
 | RBI Grade B (`RBI_GRADE_B`) | What are you preparing for first? | General Awareness, Quantitative Aptitude, Reasoning, English Language, Economic and Social Issues, Finance and Management, English (Writing Skills) (not assessed) | secondary, 2026-pattern | qualify, score | none, AI-written |
-| CTET (`CTET`) | Which paper are you taking?; Your Paper II subject group (conditional); Language I; Language II | Child Development and Pedagogy, Mathematics (Paper I), Environmental Studies, Mathematics (Paper II), Science, Social Studies / Social Science, Language I: English, Language I: Hindi, Language I (not assessed), Language II: English, Language II: Hindi, Language II (not assessed) | official, 2026-september | qualify, score | none, AI-written |
+| CTET (`CTET`) | Which paper are you taking?; Your Paper II subject group (conditional); Language I; Language II | Child Development and Pedagogy, Mathematics (Paper I), Environmental Studies, Mathematics (Paper II), Science, Social Studies / Social Science, Language I: English, Language I: Hindi, Language I (not assessed), Language II: English, Language II: Hindi, Language II (not assessed) | official, 2026-september | qualify, score | official-key, 4 papers |
 | Bihar STET (`BIHAR_STET`) | Which paper are you taking?; Your subject (conditional); Your subject (conditional) | Mathematics, Science, Social Science, English, Hindi, Sanskrit, Urdu (not assessed), Bengali (not assessed), Maithili (not assessed), Arabic (not assessed), Persian (not assessed), Physical Education (not assessed) and 35 more | secondary, 2025-26-pattern | qualify, score | none, AI-written |
-| Bihar TRE (`BPSC_TRE`) | Which classes do you want to teach?; Your subject (conditional); Your subject (conditional); Your subject (conditional); What are you preparing for first? | Mathematics and Science, Social Science, English, Hindi, Sanskrit, Urdu (not assessed), Mathematics, Science, Social Science, English, Hindi, Sanskrit and 44 more | official, tre-4.0-advt-14-2026 | qualify, score | none, AI-written |
+| Bihar TRE (`BPSC_TRE`) | Which classes do you want to teach?; Your subject (conditional); Your subject (conditional); Your subject (conditional); What are you preparing for first? | Mathematics and Science, Social Science, English, Hindi, Sanskrit, Urdu (not assessed), Mathematics, Science, Social Science, English, Hindi, Sanskrit and 44 more | official, tre-4.0-advt-14-2026 | qualify, score | official-key, 3 papers per subject at most |
 | UGC NET (`UGC_NET`) | Your Paper 2 subject | Paper 1: Teaching and Research Aptitude, Paper 2: Your subject (not assessed) | secondary, paper-1-ten-units | qualify, percentile | none, AI-written |
 | CUET UG (`CUET`) | none | English, Hindi, Assamese (not assessed), Bengali (not assessed), Gujarati (not assessed), Kannada (not assessed), Malayalam (not assessed), Marathi (not assessed), Odia (not assessed), Punjabi (not assessed), Tamil (not assessed), Telugu (not assessed) and 25 more | official, 2026 | score, percentile | none, AI-written |
 | GATE (`GATE`) | Which paper are you taking? | General Aptitude, Engineering Mathematics, Computer Science and Information Technology core, Mechanical Engineering core, Electrical Engineering core, Electronics and Communication Engineering core, Civil Engineering core, Your paper’s core subjects (not assessed) | official, 2027 | rank, score, qualify | none, AI-written |
@@ -199,14 +199,16 @@ Read-only census of the live database, 28 December 2026: `pyq_questions` 98,235,
 | SSC CGL | 14,009 | 68 papers | Past paper, transcribed |
 | SSC CHSL | 21,098 | 207 papers | Past paper, transcribed |
 | JEE Main | 13,640 | 124 papers | Past paper |
-| NEET UG | 3,140 | 3 papers | Past paper, key from a coaching site |
+| NEET UG | 3,276 | 4 papers | Past paper, official key (2020). Past paper, key from a coaching site (2025, 2026) |
 | UPSC CSE | 2,048 | 15 papers | Past paper, unofficial key |
 | BPSC CCE | 1,155 | 6 papers | Past paper, official key |
 | UGC NET | 34,738 | none: numeric answers and scan damage | AI-written |
-| Bihar STET, Bihar TRE | 6,300 and 1,860 | none: every answer is "A" | AI-written |
+| Bihar TRE | 7,063 | 5,203 questions from 76 official booklets. The other 1,860 all answer "A" and are not used | Past paper, official key |
+| CTET | 417 | 4 papers. Language sections are AI-written | Past paper, official key |
+| Bihar STET | 6,300 | none: every answer is "A" | AI-written |
 | GATE CS | 100 | none: suspicious | AI-written |
 | JEE Advanced, IBPS PO, RRB NTPC | 42, 9, 10 | none: too few | AI-written |
-| CTET, CUET, SBI PO, RBI Grade B, State PSC, school boards | 0 | none | AI-written |
+| CUET, SBI PO, RBI Grade B, State PSC, school boards | 0 | none | AI-written |
 
 - The papers came from samples of up to 5,000 records per exam, so a good paper outside the sample is not used yet.
 - A paper is refused as a whole if one letter holds 60% or more of its answers. Single questions are refused if they need a figure, table, passage or underlining, are damaged, are in Hindi, or were withdrawn.
@@ -370,3 +372,18 @@ SSC CGL, NEET, CTET and IBPS PO were run on the near-final code. JEE Main, UPSC 
 - [ ] With a real test account, finish onboarding, reload during the check, submit, then look at the tutor, planner, dashboard and passport.
 - [ ] Check one older account that already has a baseline: its old result should open with the "older result" message.
 - [ ] Roll back by redeploying the previous build. No stored data needs to be changed back.
+
+## Added on 29 December 2026: official CTET, Bihar TRE and NEET 2020 papers
+
+5,756 questions were added to the bank: 417 for CTET, 5,203 for Bihar TRE and 136 for NEET 2020. Every answer comes from the examining body's final key for that booklet's series. All 5,756 were read back from the bank and matched what was prepared.
+
+| Check | Result |
+|---|---|
+| Same question printed in two TRE booklets | the two keys agree on all 2,165 |
+| A model solving a sample without the key | 558 of 624 agree. CTET 32 of 32 |
+| NEET 2025 against NTA's final key | 177 of 180 the same. Q140 and Q153 were wrong, and NTA accepts two answers for Q40 |
+| NEET 2026 re-exam against NTA's final key | 177 of 180 the same. Q38, Q157 and Q159 differ |
+
+The NEET corrections have not been written yet. They mark those papers as officially confirmed, which the code live today would refuse, so they go in right after this version is deployed: `ingest-teaching-neet.ts --neet-keys --execute`.
+
+Not covered: CTET language sections, TRE Hindi, Sanskrit and other language subjects, and CTET papers after January 2021, which were not found on the official site. Two TRE papers with under 20 usable questions are in the bank but not used by the baseline. The method is in `backend-firestore/scripts/pyq/official/README.md`.

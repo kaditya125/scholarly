@@ -5,6 +5,8 @@ import { chooseQuestion, currentLevel, nextStep, questionsPerSubject, startingLe
 import { analyseBaseline, bandOf, estimateOf, evidenceFor, topicStatus } from '../../src/services/assessment/baseline/analysis';
 import { mergeWeakTopics } from '../../src/services/assessment/baseline/weakTopics';
 import { keyIndex, keyLooksReal, toCandidate } from '../../src/services/assessment/baseline/baselineBank';
+import { baselineSources } from '../../src/services/assessment/baseline/baselineSources';
+import { EXAM_CONFIGURATIONS } from '../../src/services/exam/onboardingConfig';
 
 const a = (difficulty: Level, correct: boolean, topic = 'T1', extra: Partial<AnsweredItem> = {}): AnsweredItem => ({ subjectId: 's', topic, difficulty, correct, ...extra });
 
@@ -108,9 +110,28 @@ describe('past papers', () => {
   });
   it('refuses a withdrawn BPSC question and accepts option E', () => {
     const b = { corpusBucket: 'OFFICIAL_PYQ', verificationStatus: 'OFFICIAL_CONFIRMED', questionText: 'Which river enters Bihar near Chausa?', options: ['a1', 'b1', 'c1', 'd1', 'e1'], correctAnswer: 'E' };
-    expect(toCandidate(b, 'x', 'bpsc-official')?.correctIndex).toBe(4);
-    expect(toCandidate({ ...b, verificationStatus: 'WITHDRAWN_BY_COMMISSION' }, 'x', 'bpsc-official')).toBeNull();
+    expect(toCandidate(b, 'x', 'official-key')?.correctIndex).toBe(4);
+    expect(toCandidate({ ...b, verificationStatus: 'WITHDRAWN_BY_COMMISSION' }, 'x', 'official-key')).toBeNull();
     expect(keyIndex({ options: ['a', 'b', 'c', 'd'], correctAnswer: 'E' })).toBe(-1);
+  });
+  it('says where a NEET answer came from', () => {
+    expect(toCandidate(q, 'x', 'neet')?.sourceLabel).toBe('Past paper, official key, 2023');
+    expect(toCandidate({ ...q, verificationStatus: 'SECONDARY_CONFIRMED' }, 'x', 'neet')?.sourceLabel).toBe('Past paper, key from a coaching site, 2023');
+    // NTA accepted two answers: there is no single right option to mark.
+    expect(toCandidate({ ...q, correctAnswer: 'B,C' }, 'x', 'neet')).toBeNull();
+  });
+  it('gives a Bihar TRE subject its own booklets, and other exams one shared set', () => {
+    const physics = baselineSources('BPSC_TRE', 'senior-physics');
+    expect(physics.sources).toHaveLength(3);
+    expect(physics.sources.every((s) => s.includes('c11_12_physics'))).toBe(true);
+    expect(baselineSources('BPSC_TRE', 'gs-mains').key).not.toBe(physics.key);
+    expect(baselineSources('BPSC_TRE', 'senior-music').sources).toEqual([]);
+    expect(baselineSources('CTET', 'science')).toEqual(baselineSources('CTET', 'cdp'));
+  });
+  it('lists Bihar TRE papers only under subjects the catalog has', () => {
+    const ids = EXAM_CONFIGURATIONS.find((c) => c.examId === 'BPSC_TRE')!.subjects.map((x) => x.id);
+    const mapped = ids.filter((id) => baselineSources('BPSC_TRE', id).sources.length);
+    expect(mapped).toHaveLength(25);
   });
   it('spots a machine-written paper by its key', () => {
     const paper = (key: (i: number) => string) => Array.from({ length: 30 }, (_, i) => ({ options: ['a', 'b', 'c', 'd'], correctAnswer: key(i) }));
