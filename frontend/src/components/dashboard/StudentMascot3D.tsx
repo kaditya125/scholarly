@@ -255,7 +255,8 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       // While two of them change places there is nobody to send across
       cross: (way, opts) => (!switchRef.current && innerRef.current?.cross(way, opts)) || false,
       enter,
-      lookAt: (point) => innerRef.current?.lookAt(point),
+      walkFrom: (px, opts) => (!switchRef.current && innerRef.current?.walkFrom(px, opts)) || false,
+      lookAt: (point, opts) => innerRef.current?.lookAt(point, opts),
       playHoverAck: () => innerRef.current?.playHoverAck(),
       express: (emotion) => innerRef.current?.express(emotion),
       playReaction: (clips, opts) => innerRef.current?.playReaction(clips, opts),

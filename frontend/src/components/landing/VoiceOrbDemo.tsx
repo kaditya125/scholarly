@@ -3,6 +3,7 @@ import { Pause, Play } from 'lucide-react';
 import VoiceWaveform from '../chat/VoiceWaveform';
 import type { VoiceState } from '../../hooks/useVoiceSession';
 import { VOICE_CLIP, VOICE_ENTRIES } from './voiceConversation';
+import { tellDuo } from '../../lib/landingGuide/events';
 
 /**
  * A recorded voice session, replayed with the product's own waveform and state wording.
@@ -78,7 +79,10 @@ export const VoiceOrbDemo: React.FC<{ className?: string }> = ({ className }) =>
       setFailed(false);
     } catch (err: any) {
       // AbortError is a pause or seek landing before playback began, not a failure.
-      if (err?.name !== 'AbortError') setFailed(true);
+      if (err?.name !== 'AbortError') {
+        setFailed(true);
+        tellDuo({ type: 'voice-failed' });
+      }
     }
   }, []);
 
@@ -114,6 +118,7 @@ export const VoiceOrbDemo: React.FC<{ className?: string }> = ({ className }) =>
 
         <button
           type="button"
+          data-duo="voice-play"
           onClick={toggle}
           className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-white/15
                      text-[13px] font-semibold text-slate-700 dark:text-slate-200
@@ -135,9 +140,19 @@ export const VoiceOrbDemo: React.FC<{ className?: string }> = ({ className }) =>
         ref={audioRef}
         src={VOICE_CLIP.src}
         preload="none"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
+        onPlay={() => {
+          setPlaying(true);
+          tellDuo({ type: 'voice-started' });
+        }}
+        onPause={(e) => {
+          setPlaying(false);
+          // Browsers also pause a clip that has just finished
+          if (!e.currentTarget.ended) tellDuo({ type: 'voice-stopped' });
+        }}
+        onEnded={() => {
+          setPlaying(false);
+          tellDuo({ type: 'voice-ended' });
+        }}
       />
     </div>
   );

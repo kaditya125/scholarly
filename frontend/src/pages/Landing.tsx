@@ -8,13 +8,16 @@ import {
   Bot, MessageCircleQuestion, Sparkles, HelpCircle, ArrowUpRight
 } from 'lucide-react';
 import HeroDemo from '../components/landing/HeroDemo';
+import DuoSpot from '../components/landing/guide/DuoSpot';
+import LandingGuide from '../components/landing/guide/LandingGuide';
+import { tellDuo } from '../lib/landingGuide/events';
 import SiteHeader from '../components/landing/SiteHeader';
 import SkyAmbience from '../components/landing/sky';
 import SiteFooter from '../components/landing/SiteFooter';
 import AvatarStack from '../components/landing/AvatarStack';
 import { HandwrittenTagline } from '../components/brand/HandwrittenTagline';
 import { ExamLogo } from '../components/brand/ExamLogo';
-import { EXAM_CHIPS } from '../lib/examChips';
+import { EXAM_CHIPS, SYLLABUS_LIVE } from '../lib/examChips';
 import { useSeo } from '../lib/useSeo';
 import { useAuth } from '../lib/AuthContext';
 import { useTheme } from '../lib/ThemeContext';
@@ -77,31 +80,37 @@ const PassportLandingShowcase = lazy(() => import('../components/landing/Passpor
 const CAPABILITIES = [
   {
     icon: Camera,
+    duo: 'cap-photo',
     title: 'Photograph the question',
     body: 'Point your camera at a problem in a textbook or a past paper. Sadhya reads it, works out which chapter it belongs to, pulls that chapter, and solves it with you step by step.',
   },
   {
     icon: NotebookPen,
+    duo: 'cap-notes',
     title: 'Your own study material',
     body: 'Upload your PDFs, lecture notes, and reference chapters into focused notebooks to ask grounded questions and revise with citations.',
   },
   {
     icon: Presentation,
+    duo: 'cap-teacher',
     title: 'Teacher workspace (in progress)',
     body: 'An early workspace for educators to draft classes and organize curriculum. Live classes, paid enrolment, and auto-graded homework are not live yet.',
   },
   {
     icon: Headphones,
+    duo: 'cap-listen',
     title: 'Listen instead of reading',
     body: 'Turn a topic or a notebook into a two-voice audio explainer. Choose the format — storytelling, documentary, interview, debate or solo narration — and the length.',
   },
   {
     icon: SlidersHorizontal,
+    duo: 'cap-modes',
     title: 'Change what it does',
     body: 'One tutor, different jobs: explain a concept, condense a chapter into revision notes, get quizzed one question at a time, draft a full-length answer, or sit a mock interview.',
   },
   {
     icon: ClipboardCheck,
+    duo: 'cap-tests',
     title: 'Adaptive tests & tracking',
     body: 'Test your knowledge with adaptive baseline assessments and comprehensive chapter quizzes. Track your progress with detailed analytics and insights.',
   },
@@ -237,14 +246,17 @@ function CapabilityCard({
   icon: Icon,
   title,
   body,
+  duo,
 }: {
   icon: typeof Camera;
+  duo: string;
   title: string;
   body: string;
 }) {
   const reduced = useReducedMotion();
   return (
     <motion.div
+      data-duo={duo}
       className="group relative h-full rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141416] p-6 sm:p-7 transition-colors hover:border-[#c8e558]/60 dark:hover:border-[#c8e558]/40 shadow-xs hover:shadow-lg"
       whileHover={reduced ? undefined : { y: -6, scale: 1.015 }}
       whileTap={reduced ? undefined : { scale: 0.99 }}
@@ -265,7 +277,7 @@ function CapabilityCard({
   );
 }
 
-function PrimaryCta({ to, children }: { to: string; children: ReactNode }) {
+function PrimaryCta({ to, duo, children }: { to: string; duo?: string; children: ReactNode }) {
   const reduced = useReducedMotion();
   return (
     <motion.div
@@ -276,6 +288,7 @@ function PrimaryCta({ to, children }: { to: string; children: ReactNode }) {
     >
       <Link
         to={to}
+        data-duo={duo}
         className="group inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-[#c8e558] hover:bg-[#bcd94c] active:bg-[#b0cd40] text-slate-900 text-[14.5px] font-semibold transition-colors shadow-sm hover:shadow-md"
       >
         {children}
@@ -289,27 +302,6 @@ function PrimaryCta({ to, children }: { to: string; children: ReactNode }) {
 }
 
 // ─── Page ────────────────────────────────────────────────────────────────────
-
-/*
- * Exams whose OFFICIAL syllabus is loaded and searchable right now.
- *
- * Deliberately not the full list of exams the platform supports: this claim is about the
- * commission's own syllabus being indexed and retrievable, which is a stronger and narrower
- * statement. Several more are parsed but not yet indexed, and listing those would promise a
- * student an answer the tutor cannot currently give.
- */
-const SYLLABUS_LIVE = [
-  { name: 'SSC CGL', source: 'ssc.gov.in' },
-  { name: 'SSC MTS', source: 'ssc.gov.in' },
-  { name: 'SSC GD Constable', source: 'ssc.gov.in' },
-  { name: 'NEET UG', source: 'nta.ac.in' },
-  { name: 'JEE Main', source: 'nta.ac.in' },
-  { name: 'UPSC ESE', source: 'upsc.gov.in' },
-  { name: 'UPSC CAPF', source: 'upsc.gov.in' },
-  { name: 'BPSC LDC', source: 'bpsc.bihar.gov.in' },
-  { name: 'BPSC DPRO', source: 'bpsc.bihar.gov.in' },
-  { name: 'BPSC CDPO', source: 'bpsc.bihar.gov.in' },
-];
 
 export default function LandingPage() {
   useSeo({
@@ -341,6 +333,7 @@ export default function LandingPage() {
 
   const handleOpenHelpWithQuestion = (q: string) => {
     window.dispatchEvent(new CustomEvent('sadhya-open-helpdesk', { detail: { question: q } }));
+    tellDuo({ type: 'help-asked' });
   };
 
   useEffect(() => {
@@ -410,9 +403,10 @@ export default function LandingPage() {
       <SkyAmbience />
 
       <main className="relative z-10">
+        <LandingGuide />
         {/* ══ Hero ═══════════════════════════════════════════════════════════ */}
-        <section className="max-w-[1160px] mx-auto px-5 sm:px-8 pt-14 sm:pt-20 lg:pt-6 pb-16 sm:pb-24">
-          <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-12 lg:gap-16 xl:gap-20 items-center">
+        <section className="max-w-[1160px] mx-auto px-5 sm:px-8 pt-14 sm:pt-20 lg:pt-10 pb-16 sm:pb-24">
+          <div className="relative grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-12 lg:gap-16 xl:gap-20 items-center">
             <div>
               <motion.div
                 whileHover={{ scale: 1.03, y: -2 }}
@@ -447,14 +441,14 @@ export default function LandingPage() {
                 delay={0.1}
               />
 
-              <p className="mt-6 sm:mt-7 text-[16.5px] sm:text-[18px] leading-relaxed text-slate-500 dark:text-gray-400 max-w-[30rem]">
+              <p className="mt-6 sm:mt-7 text-[16.5px] sm:text-[18px] leading-relaxed text-slate-500 dark:text-gray-400 max-w-[30rem] lg:max-w-[18rem] xl:max-w-[21.5rem]">
                 An AI tutor built around your exam, your subjects and your level. It answers from
                 the curriculum, shows you the sources it used, and lets you check every step it
                 took to get there.
               </p>
 
               <div className="mt-9 flex flex-col sm:flex-row gap-3">
-                <PrimaryCta to={destination}>{user ? 'Go to Dashboard' : 'Start learning'}</PrimaryCta>
+                <PrimaryCta to={destination} duo="hero-start">{user ? 'Go to Dashboard' : 'Start learning'}</PrimaryCta>
                 <motion.div
                   whileHover={{ scale: 1.03, y: -2 }}
                   whileTap={{ scale: 0.97 }}
@@ -463,6 +457,7 @@ export default function LandingPage() {
                 >
                   <Link
                     to="/how-it-works"
+                    data-duo="hero-how"
                     className="inline-flex items-center justify-center h-12 px-6 rounded-xl border border-slate-200 dark:border-white/12 text-[14.5px] font-semibold text-slate-700 dark:text-gray-200 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors shadow-2xs hover:shadow-xs"
                   >
                     See how it works
@@ -477,6 +472,7 @@ export default function LandingPage() {
               <div className="mt-3 flex items-center">
                 <Link
                   to="/help"
+                  data-duo="hero-help"
                   className="inline-flex items-center gap-1.5 text-[12.5px] sm:text-[13px] font-medium text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors group"
                 >
                   <Bot className="w-3.5 h-3.5 text-[#8ba32b] dark:text-[#c8e558] group-hover:scale-110 transition-transform" />
@@ -492,9 +488,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="mt-8 lg:mt-0">
-              <HeroDemo />
-            </div>
+            <HeroDemo />
           </div>
         </section>
 
@@ -517,6 +511,7 @@ export default function LandingPage() {
                       >
                         <Link
                           to={`/exams/${e.slug}`}
+                          data-duo={`exam:${e.slug}`}
                           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200/90 dark:border-white/10 bg-white dark:bg-white/[0.04] text-[13px] font-medium text-slate-800 dark:text-gray-200 hover:border-[#c8e558]/60 dark:hover:border-[#c8e558]/40 hover:text-slate-950 dark:hover:text-white transition-colors shadow-2xs hover:shadow-xs group"
                         >
                           <ExamLogo slug={e.slug} className="w-5 h-5 shrink-0 object-contain transition-transform group-hover:scale-115" size={20} />
@@ -539,7 +534,8 @@ export default function LandingPage() {
         {/* ══ How it works ═══════════════════════════════════════════════════ */}
         <section id="how" className="scroll-mt-16 max-w-[1160px] mx-auto px-5 sm:px-8 py-20 sm:py-28">
           <Reveal>
-            <div className="max-w-[36rem]">
+            <div className="lg:flex lg:items-end lg:gap-10">
+            <div className="max-w-[36rem] shrink-0">
               <Eyebrow>Behind every answer</Eyebrow>
               <SectionHeading>You can watch it <Underline>think</Underline>.</SectionHeading>
               <Lede>
@@ -548,10 +544,14 @@ export default function LandingPage() {
                 on — so you can check the reasoning, not just the result.
               </Lede>
             </div>
+            <DuoSpot id="how" className="max-lg:mt-[120px] lg:flex-1" />
+            </div>
           </Reveal>
 
           <Suspense fallback={<div className="min-h-[280px]" />}>
-            <ProcessChain />
+            <div data-duo="steps">
+              <ProcessChain />
+            </div>
           </Suspense>
         </section>
 
@@ -573,7 +573,7 @@ export default function LandingPage() {
                 your paper is worse than no answer.
               </p>
 
-              <div className="mt-9 flex flex-wrap gap-2">
+              <div data-duo="voice-syllabus" className="mt-9 flex flex-wrap gap-2">
                 {SYLLABUS_LIVE.map((e) => (
                   <motion.span
                     key={e.name}
@@ -594,6 +594,7 @@ export default function LandingPage() {
             </Reveal>
 
             <Reveal delay={0.08}>
+              <DuoSpot id="voice" className="hidden lg:block mt-10 mb-8" />
               <Suspense fallback={<div className="min-h-[300px]" />}>
                 <VoiceOrbDemo />
               </Suspense>
@@ -608,13 +609,16 @@ export default function LandingPage() {
         >
           <div className="max-w-[1160px] mx-auto px-5 sm:px-8 py-20 sm:py-28">
             <Reveal>
-              <div className="max-w-[36rem]">
+              <div className="lg:flex lg:items-end lg:gap-10">
+              <div className="max-w-[36rem] shrink-0">
                 <Eyebrow>Ways in</Eyebrow>
                 <SectionHeading>Learning doesn&rsquo;t stay inside a textbook.</SectionHeading>
                 <Lede>
                   A question you photograph. A PDF you upload. Adaptive practice papers, notebooks, and two-voice
                   audio explainers — all in one study workspace built around your exam.
                 </Lede>
+              </div>
+              <DuoSpot id="capabilities" className="max-lg:mt-[120px] lg:flex-1" />
               </div>
             </Reveal>
 
@@ -645,7 +649,7 @@ export default function LandingPage() {
               </p>
 
               <div className="mt-9 space-y-6">
-                <motion.div
+                <motion.div data-duo="profile-level"
                   whileHover={{ x: 4 }}
                   transition={{ type: 'spring', stiffness: 350, damping: 25 }}
                   className="flex gap-4"
@@ -664,7 +668,7 @@ export default function LandingPage() {
                   </div>
                 </motion.div>
 
-                <motion.div
+                <motion.div data-duo="profile-language"
                   whileHover={{ x: 4 }}
                   transition={{ type: 'spring', stiffness: 350, damping: 25 }}
                   className="flex gap-4"
@@ -686,7 +690,9 @@ export default function LandingPage() {
             </Reveal>
 
             <Reveal delay={0.1}>
+              <DuoSpot id="profile" className="hidden lg:block mt-16" />
               <motion.div
+                data-duo="profile-card"
                 whileHover={{ y: -4 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 25 }}
                 className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141416] overflow-hidden shadow-sm hover:shadow-md transition-shadow"
@@ -737,6 +743,7 @@ export default function LandingPage() {
                   <motion.button
                     whileHover={{ scale: 1.03, y: -2 }}
                     whileTap={{ scale: 0.97 }}
+                    data-duo="help-ask"
                     onClick={() => handleOpenHelpWithQuestion("Tell me about Sadhya AI tutor features.")}
                     className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[13.5px] font-semibold hover:opacity-90 transition-all shadow-xs cursor-pointer"
                   >
@@ -747,6 +754,7 @@ export default function LandingPage() {
                   <motion.button
                     whileHover={{ scale: 1.03, y: -2 }}
                     whileTap={{ scale: 0.97 }}
+                    data-duo="help-human"
                     onClick={() => handleOpenHelpWithQuestion("I would like to talk with a live support specialist about Sadhya platform features.")}
                     className="inline-flex items-center gap-2 h-11 px-5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/5 text-slate-900 dark:text-white text-[13.5px] font-semibold hover:bg-slate-100 dark:hover:bg-white/10 transition-all shadow-xs cursor-pointer"
                   >
@@ -757,7 +765,9 @@ export default function LandingPage() {
               </Reveal>
 
               <Reveal delay={0.1}>
+                <DuoSpot id="help" className="hidden lg:block mt-10" />
                 <motion.div
+                  data-duo="help-queries"
                   whileHover={{ y: -3 }}
                   transition={{ type: 'spring', stiffness: 300, damping: 25 }}
                   className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141416] p-5 sm:p-6 shadow-sm flex flex-col gap-3.5"
@@ -788,7 +798,8 @@ export default function LandingPage() {
                       },
                       {
                         q: "How do teachers host live video classes and manage payouts?",
-                        tag: "For Teachers"
+                        tag: "For Teachers",
+                        duo: 'help-payouts'
                       },
                       {
                         q: "Do you sell student data or share private notes?",
@@ -797,6 +808,7 @@ export default function LandingPage() {
                     ].map((item, idx) => (
                       <motion.button
                         key={idx}
+                        data-duo={'duo' in item ? item.duo : undefined}
                         whileHover={{ x: 5, scale: 1.008 }}
                         whileTap={{ scale: 0.99 }}
                         transition={{ type: 'spring', stiffness: 400, damping: 25 }}
@@ -849,6 +861,7 @@ export default function LandingPage() {
                 </p>
                 <Link
                   to="/for-teachers"
+                  data-duo="teachers-more"
                   className="group inline-flex items-center gap-1.5 mt-6 text-[14.5px] font-semibold text-slate-900 dark:text-white"
                 >
                   Learn more
@@ -857,6 +870,7 @@ export default function LandingPage() {
               </Reveal>
 
               <Reveal delay={0.08}>
+                <DuoSpot id="teachers" className="hidden lg:block w-[340px] mb-9" />
                 {/* Carries the chosen role into the existing signup wizard as navigation state.
                     It only preselects the card; the server still owns productRole. */}
                 <motion.div
@@ -866,6 +880,7 @@ export default function LandingPage() {
                 >
                   <Link
                     to={user ? (role === 'teacher' ? '/teach' : '/dashboard') : '/signup?role=teacher'}
+                    data-duo="teachers-join"
                     state={user ? undefined : { role: 'teacher' }}
                     className="inline-flex items-center gap-2 h-12 px-6 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-transparent text-[14.5px] font-semibold text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shadow-2xs hover:shadow-xs"
                   >
@@ -881,7 +896,7 @@ export default function LandingPage() {
         {/* ══ Plans ══════════════════════════════════════════════════════════ */}
         <div className="border-t border-slate-100 dark:border-white/[0.07]">
           <Suspense fallback={<div className="min-h-[400px]" />}>
-            <PricingSection showComparison={false} />
+            <PricingSection showComparison={false} headingFooter={<DuoSpot id="pricing" align="left" className="hidden lg:block" />} />
           </Suspense>
         </div>
 
@@ -939,12 +954,15 @@ export default function LandingPage() {
               </div>
 
               {/* CTA button */}
-              <div className="mt-8 relative">
+              <div className="mt-8 relative w-full flex justify-center">
+                <DuoSpot id="start" align="apart" className="hidden lg:block absolute inset-x-0 bottom-0" />
+                <div className="relative">
                 <Arrow
                   variant="from-left"
                   className="hidden md:block absolute right-full top-1/2 -translate-y-[70%] mr-1 w-[76px] h-[58px]"
                 />
-                <PrimaryCta to={destination}>{user ? 'Resume Learning — Go to Dashboard' : 'Start learning — it’s free'}</PrimaryCta>
+                <PrimaryCta to={destination} duo="start-now">{user ? 'Resume Learning — Go to Dashboard' : 'Start learning — it’s free'}</PrimaryCta>
+                </div>
               </div>
 
               {/* Divider */}
