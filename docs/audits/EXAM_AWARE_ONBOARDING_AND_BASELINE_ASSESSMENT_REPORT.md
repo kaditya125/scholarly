@@ -203,7 +203,7 @@ Read-only census of the live database, 28 December 2026: `pyq_questions` 98,235,
 | UPSC CSE | 2,048 | 15 papers | Past paper, unofficial key |
 | BPSC CCE | 1,155 | 6 papers | Past paper, official key |
 | UGC NET | 34,738 | none: numeric answers and scan damage | AI-written |
-| Bihar TRE | 7,063 | 5,203 questions from 76 official booklets. The other 1,860 all answer "A" and are not used | Past paper, official key |
+| Bihar TRE | 11,585 | 9,725 questions from BPSC's official booklets. The other 1,860 all answer "A" and are not used | Past paper, official key |
 | CTET | 417 | 4 papers. Language sections are AI-written | Past paper, official key |
 | Bihar STET | 6,300 | none: every answer is "A" | AI-written |
 | GATE CS | 100 | none: suspicious | AI-written |
@@ -386,4 +386,19 @@ SSC CGL, NEET, CTET and IBPS PO were run on the near-final code. JEE Main, UPSC 
 
 The NEET corrections have not been written yet. They mark those papers as officially confirmed, which the code live today would refuse, so they go in right after this version is deployed: `ingest-teaching-neet.ts --neet-keys --execute`.
 
-Not covered: CTET language sections, TRE Hindi, Sanskrit and other language subjects, and CTET papers after January 2021, which were not found on the official site. Two TRE papers with under 20 usable questions are in the bank but not used by the baseline. The method is in `backend-firestore/scripts/pyq/official/README.md`.
+Not covered then: CTET language sections, TRE Hindi, Sanskrit and other language subjects (added below), and CTET papers after January 2021, which were not found on the official site. Two TRE papers with under 20 usable questions are in the bank but not used by the baseline. The method is in `backend-firestore/scripts/pyq/official/README.md`.
+
+## Added on 29 December 2026: the rest of the Bihar TRE papers
+
+BPSC's site holds 152 TRE booklets (TRE 1.0 and 2.0 from 2023, TRE 3.0 from 2024). 76 were used the first time. This round added 4,522 questions: Hindi, Sanskrit, Maithili, Bhojpuri, Magahi, Pali, Prakrit, the Language part, both TRE 1.0 primary papers, passages, and Home Science, Philosophy, Entrepreneurship, Music, Dance, Fine Arts and Physical Education. The bank now holds 9,725 official TRE questions.
+
+| Check | Result |
+|---|---|
+| Same question printed in two booklets | the two keys agree on all 6,987 |
+| Answers from the first round, read again | 0 changed |
+| Read back from the bank | all new questions match what was prepared |
+| A model solving 568 new questions without the key | 473 agree. The weakest paper (TRE 2.0 Maithili) agrees on 13 of 30, where guessing gives 6 |
+
+A question is dropped, never repaired, when it needs a figure, a table or a passage that can't be tied to it, or when BPSC cancelled it. Not covered: Urdu, Bangla, Arabic and Persian, which are not readable as text here, the TRE 3.0 Classes 11-12 Sanskrit paper, where BPSC's link opens the Hindi booklet, and the headmaster paper, which is another post.
+
+Two things kept TRE papers out of practice drills and the tutor, and both are fixed: they accepted only four options, and they could not check a paper that has no shift. Different Hindi questions also looked like repeats of each other. The baseline check still uses English questions only, so Hindi and Sanskrit there are written by the AI.

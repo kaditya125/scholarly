@@ -82,9 +82,12 @@ export function needsFigure(q: any): boolean {
   return /\b(figure|fig\.|diagram|graph)\b/i.test(text);
 }
 
-/** Two records of the same question compare equal: markup, case and punctuation ignored. */
+/**
+ * Two records of the same question compare equal: markup, case and punctuation ignored. Hindi counts
+ * as text, and the end is kept because questions on one passage all start alike.
+ */
 export function textKey(text: unknown): string {
-  return plainText(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 200);
+  return plainText(text).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().slice(-200);
 }
 
 // ── Answer-key plausibility ─────────────────────────────────────────────────────────────────────
@@ -157,12 +160,13 @@ export async function judgeSources(candidates: any[], context: any[], maxLookups
     }
     const v = answerKeyVerdict(bySource.get(k) ?? []);
     if (v !== 'unchecked') remember(k, v);
-    else if (q?.examId && q?.year && q?.shift && lookups.length < maxLookups) lookups.push([k, q]);
+    else if (((q?.examId && q?.year && q?.shift) || q?.sourceId) && lookups.length < maxLookups) lookups.push([k, q]);
     else out.set(k, 'unchecked');
   }
   await mapLimit(lookups, 4, async ([k, q]) => {
     const sitting: any[] = await pyqRepo()
-      .listQuestions({ examId: q.examId, year: q.year, shift: q.shift, limit: 300 })
+      // Teaching papers have no shift: each booklet is its own source.
+      .listQuestions(q.shift ? { examId: q.examId, year: q.year, shift: q.shift, limit: 300 } : { sourceId: q.sourceId, limit: 300 })
       .catch(() => []);
     remember(k, answerKeyVerdict(sitting.filter((r) => sourceKey(r) === k)));
   });
