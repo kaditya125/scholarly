@@ -118,6 +118,7 @@ const AdminRoutes = lazy(() => import("./pages/admin/AdminRoutes"));
 const AutomationDashboard = lazy(() => import("./pages/admin/AutomationDashboard"));
 const AutomationStudio = lazy(() => import("./pages/admin/AutomationStudio"));
 const ExecutionDetail = lazy(() => import("./pages/admin/ExecutionDetail"));
+const CompanionEverywhere = lazy(() => import("./components/companion/CompanionEverywhere").then((m) => ({ default: m.CompanionEverywhere })));
 const FloatingHelpdeskWidget = lazy(() =>
   import("./components/help/FloatingHelpdeskWidget").then((m) => ({ default: m.FloatingHelpdeskWidget }))
 );
@@ -353,6 +354,13 @@ function GlobalHelpdeskWidget() {
   );
 }
 
+/** The study companion's clock, breaks and small notes; visitors never download it. */
+function SignedInCompanion() {
+  const { user } = useAuth();
+  if (!user || user.isAnonymous) return null;
+  return <Suspense fallback={null}><CompanionEverywhere /></Suspense>;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -362,6 +370,7 @@ export default function App() {
           <AnalyticsTracker />
           <AppRoutes />
           <GlobalHelpdeskWidget />
+          <SignedInCompanion />
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>

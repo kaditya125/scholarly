@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { bookLibraryController } from '../controllers/bookLibrary.controller';
 import { requireAuth } from '../middlewares/auth';
+import { personalLibraryController } from '../controllers/personalLibrary.controller';
 
 const router = Router();
 
@@ -20,6 +21,11 @@ const router = Router();
  * pages behind ProtectedRoute.
  */
 router.use(requireAuth);
+
+// One student's library: only what fits their own exam or class, decided on the server.
+router.get('/library', personalLibraryController.getLibrary);
+router.get('/library/papers', personalLibraryController.getPapers);
+router.get('/library/chapters', personalLibraryController.getChapters);
 
 // Shared curriculum book catalog — deliberately NOT ownership-scoped like /notebooks.
 router.get('/books', bookLibraryController.listBooks);

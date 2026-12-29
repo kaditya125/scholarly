@@ -254,6 +254,7 @@ export const StudentMascot3D = React.forwardRef<StudentMascotHandle, StudentMasc
       enter,
       lookAt: (point) => innerRef.current?.lookAt(point),
       playHoverAck: () => innerRef.current?.playHoverAck(),
+      express: (emotion) => innerRef.current?.express(emotion),
       playReaction: (clips, opts) => innerRef.current?.playReaction(clips, opts),
     }));
 

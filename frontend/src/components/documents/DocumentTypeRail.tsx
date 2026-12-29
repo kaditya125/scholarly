@@ -30,7 +30,7 @@ export function DocumentTypeRail({ types, active, onChange }: Props) {
     <div
       role="tablist"
       aria-label="Document type"
-      className="flex flex-wrap justify-between gap-x-3 border-b border-slate-200 dark:border-white/10 sm:justify-start sm:gap-x-8"
+      className="-mb-px flex flex-wrap justify-between gap-x-3 sm:justify-start sm:gap-x-8"
     >
       {types.map(({ id, label, count }) => {
         const isActive = id === active;

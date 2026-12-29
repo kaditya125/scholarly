@@ -69,7 +69,7 @@ export function SubjectBooksView({ subject, books, onBack, onOpenBook }: Subject
               </span>
             </div>
             <p className="text-[11.5px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-1">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">{books.length}</span> books
+              <span className="font-semibold text-slate-700 dark:text-slate-300">{books.length}</span> {books.length === 1 ? 'book' : 'books'}
               <span>·</span>
               <span>{totalChapters} interactive chapters</span>
             </p>

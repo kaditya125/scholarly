@@ -1,8 +1,23 @@
 import { Request, Response } from 'express';
 import { proactiveCompanion } from '../core/companion/ProactiveCompanion';
 import { db } from '../config/firebase';
+import { companionBriefService } from '../services/companion/companionBrief.service';
+import { logger } from '../utils/logger';
 
 export class CompanionController {
+  /** GET /companion/brief */
+  getBrief = async (req: Request, res: Response) => {
+    const userId = req.user?.uid;
+    if (!userId) return res.status(401).json({ error: 'unauthenticated' });
+    try {
+      const brief = await companionBriefService.getBrief(userId);
+      res.set('Cache-Control', 'private, no-store'); // changes with every answered test
+      return res.json(brief);
+    } catch (error: any) {
+      logger.error('[Companion] brief failed', { userId, error: error?.message });
+      return res.status(500).json({ error: 'companion_brief_unavailable' });
+    }
+  };
   
   /**
    * Endpoint triggered by a CRON job to evaluate proactive interventions for active users.

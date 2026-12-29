@@ -1,10 +1,12 @@
 import type { MascotActionName } from '../components/dashboard/StudentMascotStage';
-import type { CompanionMoment } from './companionMoments';
+import { companionBrain } from './companion/brain';
+import type { Emotion } from './companion/emotions';
+import { ANGRY_MS, poke, POKE_FEELING, POKE_LINES, type PokeMood, type PokeStage } from './companion/poke';
 
 /** What the companion says and does. Pure logic only, so every rule here is unit-tested. */
 
 export type SpeechTone = 'friendly' | 'happy' | 'surprised' | 'angry' | 'alert';
-export type SpeechAction = 'open-notifications';
+export type SpeechAction = 'open-notifications' | 'advice' | 'break';
 export interface CompanionSpeech {
   text: string;
   tone: SpeechTone;
@@ -106,50 +108,47 @@ export function pointTowards(me: Box, it: Box): MascotActionName {
   return 'Point_Right';
 }
 
-/* ── Touch: playful at first, annoyed when it never stops ───────────────────── */
+/* ── Touch: surprised, then confused, then more and more put out (lib/companion/poke) ── */
 
 export type TouchZone = 'head' | 'body' | 'feet';
-export interface TouchMood {
-  recent: number[];
-  angryUntil: number;
-}
-export const calmMood: TouchMood = { recent: [], angryUntil: 0 };
-
-const TOUCH_WINDOW_MS = 9000;
-const ANGRY_MS = 7000;
+export type TouchMood = PokeMood;
+export { calmMood } from './companion/poke';
 
 export interface Reply {
   clips: MascotActionName[];
+  feeling: Emotion;
   speech: CompanionSpeech;
   surprise?: SurpriseId;
 }
 
+/** The first touch depends on where it lands; what follows depends on how often. */
+const FIRST_TOUCH: Record<TouchZone, Pick<Reply, 'clips' | 'surprise'> & { text: string }> = {
+  head: { clips: ['Surprised', 'Smile'], text: 'Oh! A pat on the head? Thank you.', surprise: 'pat' },
+  body: { clips: ['Surprised', 'Laugh'], text: 'Oh! Haha, that tickles!', surprise: 'tickle' },
+  feet: { clips: ['Fall_And_Rise'], text: 'Hey, my feet! Whoa… whoooa!', surprise: 'trip' },
+};
+const NEXT_TOUCH: Record<Exclude<PokeStage, 'surprised' | 'woken'>, Pick<Reply, 'clips'> & { tone: SpeechTone }> = {
+  confused: { clips: ['Confused_Shrug'], tone: 'surprised' },
+  irritated: { clips: ['Shake_No'], tone: 'surprised' },
+  angry: { clips: ['Angry'], tone: 'angry' },
+};
+
 export function touchReply(mood: TouchMood, zone: TouchZone, now: number): { mood: TouchMood; reply: Reply | null } {
-  // Still sulking: poking more is ignored until it has calmed down
-  if (now < mood.angryUntil) return { mood, reply: null };
-  const recent = [...mood.recent.filter((t) => now - t < TOUCH_WINDOW_MS), now];
-  if (recent.length >= 6) {
-    return {
-      mood: { recent: [], angryUntil: now + ANGRY_MS },
-      reply: { clips: ['Angry'], speech: { text: 'Hey! I said stop. Now I’m really angry!', tone: 'angry' }, surprise: 'angry' },
-    };
+  const { mood: next, stage } = poke(mood, now);
+  if (!stage) return { mood: next, reply: null };
+  const feeling = POKE_FEELING[stage];
+  if (stage === 'surprised' || stage === 'woken') {
+    const { clips, text, surprise } = FIRST_TOUCH[zone];
+    return { mood: next, reply: { clips, feeling, speech: { text, tone: 'surprised' }, surprise } };
   }
-  const next = { recent, angryUntil: 0 };
-  if (recent.length === 4) {
-    return { mood: next, reply: { clips: ['Shake_No'], speech: { text: 'Okay, okay, enough! Shall we study a little?', tone: 'surprised' } } };
-  }
-  const replies: Record<TouchZone, Reply> = {
-    head: { clips: ['Smile'], speech: { text: 'Aww, a pat on the head! Thank you.', tone: 'happy' }, surprise: 'pat' },
-    body: { clips: ['Laugh'], speech: { text: 'Haha, stop, that tickles!', tone: 'happy' }, surprise: 'tickle' },
-    feet: { clips: ['Fall_And_Rise'], speech: { text: 'Hey, my feet! Whoa… whoooa!', tone: 'surprised' }, surprise: 'trip' },
-  };
-  return { mood: next, reply: replies[zone] };
+  const { clips, tone } = NEXT_TOUCH[stage];
+  const text = companionBrain.say(`poke:${stage}`, POKE_LINES[stage]);
+  return { mood: next, reply: { clips, feeling, speech: { text, tone }, ...(stage === 'angry' ? { surprise: 'angry' as const } : {}) } };
 }
 
-export const calmDownReply: Reply = {
-  clips: ['Nod_Yes'],
-  speech: { text: 'Fine, I forgive you. Friends again?', tone: 'friendly' },
-};
+export const calmDownReply = (): Reply => ({
+  clips: ['Nod_Yes'], feeling: 'happy', speech: { text: companionBrain.say('poke:calm', POKE_LINES.calm), tone: 'friendly' },
+});
 export const angryMs = ANGRY_MS;
 
 /* ── Surprises: little things to discover ───────────────────────────────────── */
@@ -192,15 +191,6 @@ export function nextSurpriseHint(found: SurpriseId[]): string {
 }
 
 /* ── Things that happen ─────────────────────────────────────────────────────── */
-
-export function momentSpeech(moment: CompanionMoment): CompanionSpeech {
-  if (moment.kind === 'baseline') return { text: 'Assessment done! Now I know exactly how to help you.', tone: 'happy' };
-  const score = `${Math.round(moment.accuracy)}%`;
-  if (moment.accuracy >= 90) return { text: `${score}?! That’s brilliant! I’m so proud of you.`, tone: 'surprised' };
-  if (moment.accuracy >= 70) return { text: `${score}! Well done, that was a strong test.`, tone: 'happy' };
-  if (moment.accuracy >= 40) return { text: `${score}. Good effort! Let’s fix the ones you missed.`, tone: 'friendly' };
-  return { text: `${score}. Tough one, but we’ll get it next time, together.`, tone: 'friendly' };
-}
 
 const shorten = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 

@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { QuizMode } from '../../lib/api/quiz';
+import { emitCompanion } from '../../lib/companion/events';
 
 interface LaunchOpts {
   mode?: QuizMode;
@@ -35,6 +36,7 @@ export function useLaunchTest() {
 
   return (opts: LaunchOpts = {}) => {
     const mode: QuizMode = opts.mode || 'exam';
+    emitCompanion({ type: 'practice_started', topic: opts.topic });
 
     navigate('/test', {
       state: {
