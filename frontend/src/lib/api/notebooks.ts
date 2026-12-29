@@ -34,6 +34,20 @@ export const notebooksApi = {
     return response.data;
   },
 
+  /** Saves a source's original file to the device. */
+  async downloadSource(notebookId: string, sourceId: string, filename: string): Promise<void> {
+    const response = await api.get(`/notebooks/${notebookId}/sources/${sourceId}/file`, { responseType: 'blob' });
+    const url = URL.createObjectURL(response.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Some browsers start reading the blob only after the click returns.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+
   async deleteSource(notebookId: string, sourceId: string): Promise<void> {
     await api.delete(`/notebooks/${notebookId}/sources/${sourceId}`);
   },
