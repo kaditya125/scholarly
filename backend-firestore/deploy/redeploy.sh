@@ -31,13 +31,19 @@ main() {
   changed() { git -C "$APP" diff --name-only "$OLD" "$NEW" -- "$1" | grep -q .; }
   echo "deploying $(git log --oneline -1)"
 
+  # Heavy steps run through this so they cannot starve the live backend: one CPU only, leaving the
+  # VM's other CPU free, and lowest priority on it. `nice` alone is not enough, because Linux may
+  # apply it only within a login session or service, and PM2 runs in a different one.
+  # Never put it in front of pm2: the app it starts would inherit the limits.
+  local gently=(taskset -c 0 nice -n 19)
+
   # ── Frontend ────────────────────────────────────────────────────────────────────────────────
   cd "$APP/frontend"
-  if changed frontend/package-lock.json; then npm ci --no-audit --no-fund; fi
+  if changed frontend/package-lock.json; then "${gently[@]}" npm ci --no-audit --no-fund; fi
   if [ "${FRONTEND:-}" = 1 ] || changed frontend/; then
     rm -rf dist-next
-    node --max-old-space-size=6144 ./node_modules/vite/bin/vite.js build --outDir dist-next --emptyOutDir
-    SEO_DIST=dist-next node ./node_modules/tsx/dist/cli.mjs scripts/seo-prerender.ts
+    "${gently[@]}" node --max-old-space-size=6144 ./node_modules/vite/bin/vite.js build --outDir dist-next --emptyOutDir
+    SEO_DIST=dist-next "${gently[@]}" node ./node_modules/tsx/dist/cli.mjs scripts/seo-prerender.ts
     test -f dist-next/index.html
     # Guard against recreating an index-less dist/community/ directory (breaks /community with nginx 403).
     rm -rf dist-next/community
@@ -48,7 +54,7 @@ main() {
 
   # ── Backend ─────────────────────────────────────────────────────────────────────────────────
   cd "$APP/backend-firestore"
-  if changed backend-firestore/package-lock.json; then npm ci --no-audit --no-fund; fi
+  if changed backend-firestore/package-lock.json; then "${gently[@]}" npm ci --no-audit --no-fund; fi
 
   ready() { curl -fs -m 3 "http://127.0.0.1:$1/health/ready" >/dev/null; }
   wait_ready() { for _ in $(seq 1 60); do ready "$1" && return 0; sleep 2; done; return 1; }
