@@ -81,7 +81,7 @@ const KNOWLEDGE_BODY = `
 ## 4. Plans, Pricing, Allowances & Refund Policy
 ### A. Sadhya 1.0 Launch Celebration Offer (Limited Time)
 - **Special Early-Adopter Pricing**: Flat 60% launch discount on Sadhya Pro.
-- **Grandfathered Lifetime Rate**: Early adopters who subscribe during the launch event lock in their promotional rate (₹199/month or ₹1,788/year = ₹149/month) for as long as their subscription remains active.
+- **Price After the Pass Ends**: The launch price covers the pass being bought (1 month or 12 months). A later pass is sold at the price shown on the pricing page that day. Never promise a locked-in, lifetime or future rate.
 - **7-Day 100% Refund Policy**: 100% full refund within 7 calendar days directly to the original payment source. Self-service 1-click refund available under Settings → Plan & Billing.
 - **100% Study Data Preservation**: A refund, or a pass ending, never deletes notebooks, notes, community posts, or chat history; the account simply reverts to the Free tier.
 
