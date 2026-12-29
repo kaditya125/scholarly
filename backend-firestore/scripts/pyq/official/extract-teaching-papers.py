@@ -204,7 +204,7 @@ def extract(path, letters, left_only, widest=999):
         boxes = graphics_of(page)
         for col in (0,) if left_only else (0, 1):
             part = [s for s in sp if (s['x'] >= w / 2 - 2) == bool(col)]
-            ls = [l for l in lines_of(part) if not (l['y'] > h * .86 and FOOT.search(l['text']) or HEAD.match(l['text']))]
+            ls = [l for l in lines_of(part) if not (re.search(r'ROUGH\s+WORK', l['text']) or l['y'] > h * .86 and FOOT.search(l['text']) or HEAD.match(l['text']))]
             for l in ls:
                 if not LEGACY.search(l['text']):
                     VOCAB.update(re.findall(r'[a-z]+(?:-[a-z]+)*(?![a-z-])', l['text'].lower()))

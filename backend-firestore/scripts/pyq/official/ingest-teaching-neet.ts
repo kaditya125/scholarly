@@ -97,6 +97,8 @@ export function buildRecords(now = Date.now()): CanonicalPYQQuestion[] {
   const out: CanonicalPYQQuestion[] = [];
   for (const i of items) {
     if (!i.subject || !/^[A-E]$/.test(i.answer) || i.answer.charCodeAt(0) - 65 >= i.options.length) throw new Error(`Bad item ${i.sourceId} ${i.number}`);
+    // Print from the booklet itself, such as the rough-work label that once ended up in 34 CTET options.
+    if (/ROUGH\s+WORK|P\.\s?T\.\s?O\b|SPACE FOR|Test Booklet/.test([i.text, ...i.options].join('\n'))) throw new Error(`Booklet print inside ${i.sourceId} ${i.number}`);
     const q = record(i, now);
     // The same General Studies part is printed in every subject's booklet.
     const same = `${q.sourceId}|${q.contentHash}`;
