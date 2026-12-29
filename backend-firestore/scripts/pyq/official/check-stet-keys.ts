@@ -2,7 +2,7 @@
  * Has a model solve every STET question without seeing the board's answer. BSEB's keys are the
  * provisional ones, and some are wrong: the first Computer Science question of 7 November 2026 marks
  * external fragmentation as internal. Where the model disagrees, a second, slower attempt is made.
- * If both attempts give the same other answer the question is marked disputed and isn't shown.
+ * If neither attempt gives the board's answer, ingest-stet-papers.ts leaves the question out.
  * The board's answer is never changed.
  *
  *   npx tsx scripts/pyq/official/check-stet-keys.ts            # carries on where it stopped

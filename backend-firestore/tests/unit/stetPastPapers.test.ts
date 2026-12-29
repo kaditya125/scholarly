@@ -29,10 +29,10 @@ describe('Bihar STET past papers', () => {
     expect(['03:00 PM - 05:30 PM', '9:00 AM - 11:30 AM', '14:00', '09:00', '12:30 PM'].map((t) => startTime(t).code)).toEqual(['1500', '0900', '1400', '0900', '1230']);
     expect(paperOf(raw(1))).toEqual({ sourceId: 'src_stet_2026_p2_computer_science_1109_0900_provisional', paper: 'Paper II: Computer Science', shift: 'Computer Science, 9 Nov, 9:00 AM' });
   });
-  it('leaves out a question only when both blind attempts give the same other answer, and never changes the key', () => {
+  it('leaves out a question when neither blind attempt gives the board’s answer, and never changes the key', () => {
     const [a, b, c] = [raw(1), raw(2), raw(3)];
-    const { records, left } = build([a, b, c], { [sameQuestion(a)]: { first: 'A', second: 'A' }, [sameQuestion(b)]: { first: 'A', second: 'D' }, [sameQuestion(c)]: { first: 'D' } });
-    expect(left).toEqual({ 'key disputed': 1 });
+    const { records, left } = build([a, b, c], { [sameQuestion(a)]: { first: 'A', second: 'A' }, [sameQuestion(b)]: { first: 'A', second: b.answer }, [sameQuestion(c)]: { first: 'D' } });
+    expect(left).toEqual({ 'answer not reproduced': 1 });
     expect(records.map((q) => q.correctAnswer)).toEqual([b.answer, c.answer]);
   });
   it('drops an option printed twice over, and keeps the syllabus topic as a label', () => {

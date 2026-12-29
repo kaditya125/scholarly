@@ -87,3 +87,17 @@ Things that went wrong once, and what stops them now:
 - In the 2023 fonts the letter ण् is stored as a non-breaking space. Cleaning up spaces first turned खण्ड into "ख ड".
 - BPSC's link for the TRE 3.0 Classes 11-12 **Sanskrit** booklet opens the Hindi one. Its key disagreed on 46 questions, so the file is left out.
 - One set of directions can cover several passages. Each passage ends where the next heading or passage begins, and questions are dropped where that can't be seen.
+
+## Bihar STET, 2023 to 2026 (not official copies)
+
+BSEB doesn't publish STET papers. These are candidates' response sheets that a coaching site put online with
+the names removed, carrying the board's **provisional** key. They are stored as `SECONDARY_CONFIRMED`, tier B, and
+shown as "BSEB's provisional key", never as official. Steps, each safe to run again:
+
+1. `extract-stet-papers.py <folder of PDFs> <out.json>` reads the text. Damaged questions are dropped, never repaired.
+2. `check-stet-keys.ts` has a model answer every question blind, twice where it disagrees.
+3. `tag-teaching-topics.ts` picks a syllabus topic for each question.
+4. `ingest-stet-papers.ts` is a dry run; `--execute` creates new records and changes none.
+
+Questions where neither blind attempt gave the board's answer are held back. Some sheets carry a badly wrong key:
+about 40% of the answers looked wrong in Science (8 and 9 September 2023) and Physics (16 November 2025). The board's answer is never altered.

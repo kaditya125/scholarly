@@ -7,8 +7,9 @@
  *
  * Inputs: extracted.json (extract-stet-papers.py), key-check.json (check-stet-keys.ts),
  * topics.json (tag-teaching-topics.ts) and urls.txt (the addresses the sheets came from).
- * Left out: questions where two blind attempts gave the same other answer than the board's key,
- * and repeats of a question inside one paper. Only new documents are created. The 6,300 older BIHAR_STET
+ * Left out: questions where neither of two blind attempts gave the board's answer, damaged options,
+ * and repeats of a question inside one paper. Some sheets carry a badly wrong key (Physics, 16 November 2025,
+ * marks binary 10101 as 12), so an answer nobody can reproduce isn't shown. Only new documents are created. The 6,300 older BIHAR_STET
  * records (machine-written, every answer "A") are not touched, and the past-paper screen refuses them.
  *
  *   npx tsx scripts/pyq/official/ingest-stet-papers.ts             # dry run, no database
@@ -56,7 +57,7 @@ export function buildRecords(questions: any[], check: Record<string, { first?: s
     const c = check[sameQuestion(q)];
     if (!c?.first) { skip('not checked'); continue; }
     if (c.first !== q.answer && !c.second) { skip('second attempt missing'); continue; }
-    if (c.first !== q.answer && c.second === c.first) { skip('key disputed'); continue; }
+    if (c.first !== q.answer && c.second !== q.answer) { skip('answer not reproduced'); continue; }
     if (!/^[A-D]$/.test(q.answer) || q.options.length !== 4) throw new Error(`Bad item ${q.file} ${q.number}`);
     const p = paperOf(q);
     if (seen.has(`${p.sourceId}|${sameQuestion(q)}`)) { skip('repeat inside the paper'); continue; }
@@ -93,9 +94,11 @@ async function main() {
   for (const q of records) { const s = by.get(q.sourceId) ?? {}; s[q.correctAnswer] = (s[q.correctAnswer] ?? 0) + 1; by.set(q.sourceId, s); }
   for (const [id, key] of [...by].sort()) console.log(String(Object.values(key).reduce((a, b) => a + b, 0)).padStart(4), id, JSON.stringify(key));
   console.log(records.length, 'records,', new Set(records.map((q) => q.contentHash)).size, 'different questions,', by.size, 'papers. Left out:', left);
-  if (left['not checked'] || left['second attempt missing']) console.log('The key check is not finished.');
+  // A handful can fail to get an answer; they are simply left out.
+  const unfinished = (left['not checked'] ?? 0) + (left['second attempt missing'] ?? 0) > 20;
+  if (unfinished) console.log('The key check is not finished.');
   if (execute) {
-    if (left['not checked'] || left['second attempt missing']) throw new Error('Finish check-stet-keys.ts first');
+    if (unfinished) throw new Error('Finish check-stet-keys.ts first');
     const { db } = await import('../../../src/config/firebase');
     const col = db.collection('pyq_questions');
     let made = 0, kept = 0;

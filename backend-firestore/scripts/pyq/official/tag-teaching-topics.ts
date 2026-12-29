@@ -23,6 +23,8 @@ export function stetPlace(q: any): { id: string; topics: string[] } {
   return { id: `STET ${id}`, topics: topicsIn('Bihar STET', id) };
 }
 /** Where BPSC's subject has no topic list, BSEB's list for the same subject is used, for counting only. */
+/** Past papers go well past the catalog's short lists here, so BSEB's topics are added to them. */
+const WIDER: Record<string, string[]> = { sanskrit: ['sanskrit'], hindi: ['hindi'], english: ['english'], psychology: ['psychology'], zoology: ['zoology'], geography: ['geography'], chemistry: ['chemistry'], 'home-science': ['homescience'], 'business-studies': ['commerce'], 'computer-science': ['computer'] };
 const LIKE_STET: Record<string, string> = { urdu: 'urdu', bengali: 'bangla', maithili: 'maithili', bhojpuri: 'bhojpuri', magahi: 'magahi', pali: 'pali', prakrit: 'prakrit', arabic: 'arabic', persian: 'persian', music: 'music', 'physical-education': 'pe', 'fine-arts': 'arts', dance: 'dance' };
 export function trePlace(q: any): { id: string; topics: string[] } | null {
   if (q.subject === 'language part') return null;
@@ -32,7 +34,8 @@ export function trePlace(q: any): { id: string; topics: string[] } | null {
   const name = social ? 'social-science' : q.subject === 'language' ? (q.lang ? 'hindi' : 'english') : q.subject === 'computer' ? 'computer-science' : q.subject === 'maths-science' ? 'mathematics-and-science' : slug(q.subject);
   const own = topicsIn('Bihar TRE', `${level}-${name}`);
   const topics = own.length ? own : name === 'computer-science' ? topicsIn('Bihar TRE', 'senior-computer-science') : ((level === 'senior' ? STET_PAPER_2 : STET_PAPER_1) as any)[LIKE_STET[name]] ?? topicsIn('Bihar TRE', `senior-${name}`);
-  return { id: `TRE ${q.cls} ${name}`, topics };
+  const more = q.cls === '11-12' && name === 'computer-science' ? [] : (WIDER[name] ?? []).flatMap((k) => (STET_PAPER_2 as any)[k]);
+  return { id: `TRE ${q.cls} ${name}`, topics: [...new Set([...topics, ...more])] };
 }
 
 async function main() {
