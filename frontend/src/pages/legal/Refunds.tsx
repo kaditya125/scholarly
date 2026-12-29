@@ -155,22 +155,8 @@ export default function Refunds() {
           ),
         },
         {
-          id: 'institution',
-          title: '6. Institutional & Coaching Batch plans',
-          body: (
-            <P>
-              Bulk educator licenses, coaching centre batches, and school deployments are governed by their respective institutional contracts
-              or purchase orders. For billing adjustments or seat reallocations, please contact{' '}
-              <a href={`mailto:${SITE.email.sales}`} className="underline underline-offset-2">
-                {SITE.email.sales}
-              </a>
-              .
-            </P>
-          ),
-        },
-        {
           id: 'prices',
-          title: '7. Pricing, currency & taxes',
+          title: '6. Pricing, currency & taxes',
           body: (
             <P>
               Sadhya Pro is offered at <strong className="font-semibold">₹{PRO_MONTHLY_INR} per month</strong> (Launch Special rate)

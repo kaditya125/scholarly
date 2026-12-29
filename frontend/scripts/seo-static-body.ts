@@ -145,7 +145,7 @@ function homeMain(): string {
     ul(exams),
     h2('Pricing'),
     p(
-      `A free tier at ₹0 with monthly usage limits. ${esc(SITE.name)} Pro at a launch price of ₹${PRO_MONTHLY_INR}/month, or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year (₹${PRO_YEARLY_PER_MONTH_INR}/month); the regular price is ₹${PRO_REGULAR_MONTHLY_INR}/month. Schools and coaching centres: custom per-seat pricing. ${a('/pricing', 'See pricing')}`,
+      `A free tier at ₹0 with monthly usage limits. ${esc(SITE.name)} Pro at a launch price of ₹${PRO_MONTHLY_INR}/month, or ₹${PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')}/year (₹${PRO_YEARLY_PER_MONTH_INR}/month); the regular price is ₹${PRO_REGULAR_MONTHLY_INR}/month. ${a('/pricing', 'See pricing')}`,
     ),
     h2('Who builds Sadhya'),
     p(
