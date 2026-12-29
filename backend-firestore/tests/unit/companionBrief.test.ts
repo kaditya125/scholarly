@@ -24,7 +24,7 @@ jest.mock('../../src/services/bookLibrary.service', () => ({
   ] },
 }));
 
-import { companionBriefService, topicFacts } from '../../src/services/companion/companionBrief.service';
+import { baselineTopics, companionBriefService, topicFacts } from '../../src/services/companion/companionBrief.service';
 import { PersonalLibraryService } from '../../src/services/library/personalLibrary.service';
 
 const topic = (over: object = {}) => ({ topic: 'Percentage', attempts: 2, correct: 4, total: 12, accuracy: 33, examId: 'SSC_CGL', ...over });
@@ -77,4 +77,19 @@ it('asks the registry only for the student’s own exam, and pages the answer', 
   const view = await library.overview('u1');
   expect(view.books.map((b) => b.notebookId)).toEqual(['ncert-c8-mathematics']);
   expect(view.scope).not.toHaveProperty('bookRules');
+});
+
+describe('the starting check', () => {
+  const testedTopics = [{ subject: 'Quantitative Aptitude', topic: 'Averages', answers: 3, correct: 1, status: 'weak' }, { subject: 'English', topic: 'Idioms', answers: 0, correct: 0, status: 'untested' }];
+  it('brings the topics it asked about', () => {
+    expect(baselineTopics({ examId: 'SSC_CGL', baselineSummary: { examId: 'SSC_CGL', testedTopics } } as any))
+      .toEqual([{ subject: 'Quantitative Aptitude', topic: 'Averages', attempted: 3, correct: 1, accuracyPct: 33 }]);
+  });
+  it('says nothing about an exam the student has left', () => {
+    expect(baselineTopics({ examId: 'NEET_UG', baselineSummary: { examId: 'SSC_CGL', testedTopics } } as any)).toEqual([]);
+  });
+  it('still reads results saved in the older shape', () => {
+    const old = { subject: 'Physics', topic: 'Optics', attempted: 3, correct: 0, accuracyPct: 0 };
+    expect(baselineTopics({ examId: 'NEET_UG', baselineSummary: { weakTopicDetails: [old] } } as any)).toEqual([old]);
+  });
 });

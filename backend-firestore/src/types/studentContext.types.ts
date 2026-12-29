@@ -69,6 +69,8 @@ export interface StudentProfile {
     estimate?: number | null;
     evidence?: 'low' | 'moderate' | 'high';
     /** Older results only. */
+    weakTopicDetails?: { subject: string; topic: string; attempted: number; correct: number; accuracyPct: number }[];
+    /** Older results only. */
     preparationLevel?: string | null;
     subjectBreakdown?: { subject: string; total: number; attempted: number; correct: number; accuracyPct: number | null; estimate?: number | null; band?: string | null; evidence?: string }[];
     testedTopics?: { subject: string; topic: string; answers: number; correct: number; status: string }[];

@@ -79,7 +79,7 @@ const EXAM_BOOKS: [RegExp, BookRule[]][] = [
 
 /** Which catalogue subjects a subject from the student's profile stands for. */
 const SUBJECT_BOOKS: [RegExp, string[]][] = [
-  [/quant|math|arith/i, ['Mathematics']],
+  [/quant|math|arith|^data (analysis|interpretation)/i, ['Mathematics']],
   [/^physics/i, ['Physics', 'Science']],
   [/^chemistry/i, ['Chemistry', 'Science']],
   [/^biology|botany|zoology/i, ['Biology', 'Science']],
@@ -90,8 +90,8 @@ const SUBJECT_BOOKS: [RegExp, string[]][] = [
   [/polit|civics|polity/i, ['Political Science', 'Social Science']],
   [/^econom/i, ['Economics', 'Social Science']],
   [/general (knowledge|awareness|studies)|^gk$/i, ['Science', 'Social Science']],
-  [/^english/i, ['English']],
-  [/^hindi/i, ['Hindi']],
+  [/^(language i{1,2}: )?english/i, ['English']],
+  [/^(language i{1,2}: )?hindi/i, ['Hindi']],
   [/^sanskrit/i, ['Sanskrit']],
   [/environment|^evs/i, ['EVS']],
 ];
