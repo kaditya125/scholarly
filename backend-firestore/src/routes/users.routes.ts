@@ -1,5 +1,7 @@
 import { studentGoalController } from '../controllers/studentGoal.controller';
-import { Router } from 'express';
+import { NextFunction, Request, Response, Router } from 'express';
+import multer from 'multer';
+import { uploadAvatar } from '../controllers/avatar.controller';
 import { UserStatsController } from '../controllers/userStats.controller';
 import { UserProfileController } from '../controllers/userProfile.controller';
 import { userIdentityController } from '../controllers/userIdentity.controller';
@@ -10,6 +12,10 @@ import { requireAuth, enforceSelf } from '../middlewares/auth';
 const router = Router();
 const controller = new UserStatsController();
 const profileController = new UserProfileController();
+const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const avatarFile = (req: Request, res: Response, next: NextFunction) =>
+  avatarUpload.single('file')(req, res, (err: any) =>
+    err ? res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: 'Choose one image under 5 MB.' }) : next());
 
 router.use(requireAuth);
 
@@ -39,5 +45,6 @@ router.get('/:userId/goal', enforceSelf('userId'), studentGoalController.get);
 router.put('/:userId/goal', enforceSelf('userId'), studentGoalController.put);
 router.get('/:userId/profile', enforceSelf('userId'), profileController.getProfile);
 router.put('/:userId/profile', enforceSelf('userId'), profileController.updateProfile);
+router.post('/:userId/avatar', enforceSelf('userId'), avatarFile, uploadAvatar);
 
 export default router;
