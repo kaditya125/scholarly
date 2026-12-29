@@ -86,7 +86,7 @@ export const EXAM_DOUBTS: Record<ExamAvatarKey, string[]> = {
     "What is Bloom's taxonomy used for?",
     'What is constructivism in teaching?',
     'How do I set a good question paper?',
-    'What is action research for teachers?',
+    'What is microteaching and why use it?',
     'How do I handle mixed-ability classrooms?',
   ],
   UGC_NET: [

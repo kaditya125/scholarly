@@ -168,6 +168,10 @@ const BASELINE_SOURCES: Record<string, readonly string[]> = {
 
 const tre = (classes: string, subject: string, ...exams: number[]) => exams.map((n) => `src_bpsc_tre${n}_c${classes}_${subject}_official`);
 
+const stet = (...papers: string[]) => papers.map((p) => `src_stet_${p}_provisional`);
+/** Art of Teaching and Other Skills are in every STET paper; these are the recent ones in English. */
+const STET_COMMON = stet('2025_p1_science_1014_0900', '2025_p2_computer_science_1103_0900', '2025_p2_sociology_1112_1400', '2026_p1_english_1119_1400', '2026_p2_computer_science_1109_0900', '2026_p2_geography_1028_1400', '2026_p2_history_1101_0900');
+
 /**
  * Bihar TRE has its own booklet for every class level and subject, so picking three at random would
  * almost never hold the student's subject. Each subject names its own papers instead.
@@ -187,6 +191,26 @@ const SUBJECT_SOURCES: Record<string, Record<string, readonly string[]>> = {
     ...Object.fromEntries(['physics', 'chemistry', 'botany', 'zoology', 'history', 'political-science', 'geography', 'economics', 'sociology', 'psychology', 'philosophy', 'home-science',
       'computer-science', 'accountancy', 'business-studies', 'english'].map((s) => [`senior-${s}`, tre('11_12', s.replace(/-/g, '_'), 1, 2, 3)])),
     'senior-mathematics': tre('11_12', 'mathematics', 2, 3),
+  },
+  // Papers in English only, because the check that follows is in English. Subjects without one get written questions.
+  BIHAR_STET: {
+    'secondary-mathematics': stet('2025_p1_mathematics_1031_0900', '2026_p1_mathematics_1121_1400'),
+    'secondary-science': stet('2025_p1_science_1014_0900', '2025_p1_science_1014_1400', '2025_p1_science_1015_1400', '2026_p1_science_1118_1400'),
+    'secondary-social-science': stet('2025_p1_social_science_1015_0900', '2025_p1_social_science_1016_1400', '2025_p1_social_science_1101_0900', '2026_p1_social_science_1112_0900', '2026_p1_social_science_1112_1400', '2026_p1_social_science_1117_0900'),
+    'secondary-english': stet('2023_p1_english_0905_1500', '2025_p1_english_1018_1400', '2026_p1_english_1119_1400'),
+    'senior-computer-science': stet('2023_p2_computer_science_0912_1000', '2025_p2_computer_science_1103_0900', '2025_p2_computer_science_1103_1400', '2025_p2_computer_science_1104_1400', '2025_p2_computer_science_1107_0900', '2026_p2_computer_science_1107_0900', '2026_p2_computer_science_1109_0900'),
+    'senior-physics': stet('2025_p2_physics_1116_0900', '2026_p2_physics_1109_1400'),
+    'senior-mathematics': stet('2025_p2_mathematics_1102_0900', '2025_p2_mathematics_1102_1400'),
+    'senior-botany': stet('2025_p2_botany_1116_1400'),
+    'senior-history': stet('2026_p2_history_1101_0900'),
+    'senior-political-science': stet('2026_p2_political_science_1103_1400'),
+    'senior-geography': stet('2023_p2_geography_0915_1500', '2026_p2_geography_1028_1400'),
+    'senior-economics': stet('2024_p2_economics_0619_1500', '2025_p2_economics_1109_1400'),
+    'senior-sociology': stet('2025_p2_sociology_1112_1400'),
+    'senior-commerce': stet('2025_p2_commerce_1108_0900'),
+    'senior-english': stet('2026_p2_english_1106_0900'),
+    teaching: STET_COMMON,
+    skills: STET_COMMON,
   },
 };
 

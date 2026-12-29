@@ -253,7 +253,7 @@ describe('pyq_practice workflow', () => {
     expect(plan.steps.map((s) => s.tool)).toEqual(['find_verified_past_year_questions', 'create_quiz_artifact']);
     expect(plan.steps[0].input).toMatchObject({ count: 25 });
     expect(plan.steps[1].input).toMatchObject({ source: 'pyq-paper' });
-    expect((plan.steps[1].input as any).sourceNote).toMatch(/Sadhya has not re-checked them against the key file/);
+    expect((plan.steps[1].input as any).sourceNote).toEqual({ $ref: 'find', path: 'sourceNote' });
   });
 
   it('is registered with the other artifact workflows', () => {

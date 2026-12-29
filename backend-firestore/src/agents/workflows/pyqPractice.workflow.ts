@@ -31,7 +31,7 @@ export const pyqPracticeWorkflow: WorkflowTemplate = {
       estimatedComplexity: 'low',
       requiresUserApproval: false,
       successCriteria: [
-        { id: 'real', description: 'Every question comes from a real past paper, with the answer recorded from the official key' },
+        { id: 'real', description: 'Every question comes from a real past paper, with the answer recorded from the board’s key' },
         { id: 'saved', description: 'The questions are saved as a quiz the student can take' },
       ],
       steps: [
@@ -56,7 +56,7 @@ export const pyqPracticeWorkflow: WorkflowTemplate = {
             topics: found('topics'),
             origin: found('origin'),
             source: 'pyq-paper',
-            sourceNote: 'Questions from real past papers. The answers are the ones recorded with each question from the official answer key; Sadhya has not re-checked them against the key file.',
+            sourceNote: found('sourceNote'),
           },
           dependsOn: ['find'],
         },

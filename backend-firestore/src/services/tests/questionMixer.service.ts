@@ -27,7 +27,7 @@ import { blueprintResolverService } from './testBlueprint.service';
 import { pyqAnalyticsService } from '../pyq/pyqAnalytics.service';
 import { referenceBooksService } from '../rag/referenceBooks.service';
 import { drillTopicsService, topicTokens, tokensOverlap, displayTopic } from './drillTopics.service';
-import { answerIndex, screenPastQuestions } from '../../agents/tools/adapters/pastPapers';
+import { answerIndex, answerNote, isProvisionalKey, pastPaperStatus, screenPastQuestions } from '../../agents/tools/adapters/pastPapers';
 import { RetrievalResult } from '../rag/retrieval.service';
 import { GeminiProvider } from '../ai/gemini.provider';
 import { logger } from '../../utils/logger';
@@ -347,8 +347,10 @@ export class QuestionMixerService {
     const fetchN = Math.min(Math.max(limit * 4, 40), 120);
     const rows: CanonicalPYQQuestion[] = [];
     for (let i = 0; i < values.length; i += 30) {
-      const snap = await db.collection('pyq_questions')
-        .where('examId', '==', examId)
+      // Where an exam's real papers carry another status, the rest of its bank would only crowd them out.
+      const status = pastPaperStatus(examId);
+      const inExam = db.collection('pyq_questions').where('examId', '==', examId);
+      const snap = await (status === 'OFFICIAL_CONFIRMED' ? inExam : inExam.where('verificationStatus', '==', status))
         .where(field, 'in', values.slice(i, i + 30))
         .limit(fetchN)
         .get()
@@ -371,7 +373,7 @@ export class QuestionMixerService {
         options: q.options as string[],
         // The official answer as the screen read it; it refused every question without one.
         correctAnswerIndex: answerIndex(q),
-        explanation: q.explanation || q.solution || '',
+        explanation: q.explanation || q.solution || (isProvisionalKey(q) ? answerNote(q) : ''),
         // "Percentage — RS Aggarwal / Lucent Maths" → "Percentage": the importer's note isn't the topic.
         topic: displayTopic(q.topic || q.chapter) || scope.topic,
         subject: q.subject,

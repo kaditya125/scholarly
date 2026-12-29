@@ -7,7 +7,7 @@
  */
 import { db } from '../../../config/firebase';
 import { logger } from '../../../utils/logger';
-import { needsFigure, plainText, provenanceRefusal, textKey } from '../../../agents/tools/adapters/pastPapers';
+import { isProvisionalKey, needsFigure, plainText, provenanceRefusal, textKey } from '../../../agents/tools/adapters/pastPapers';
 import type { BankPolicy, ExamConfiguration, ExamSubject } from '../../exam/onboardingConfig';
 import { baselineSources } from './baselineSources';
 
@@ -33,6 +33,7 @@ const POLICIES: Record<Exclude<BankPolicy, 'none'>, { accepts: (q: any) => boole
   },
   // Questions the exam body withdrew are left out: BPSC CCE marks them WITHDRAWN_BY_COMMISSION, and the others were never added.
   'official-key': { accepts: (q) => base(q) && q.verificationStatus === 'OFFICIAL_CONFIRMED', label: 'Past paper, official key' },
+  'stet-provisional': { accepts: (q) => base(q) && isProvisionalKey(q), label: 'Past paper, BSEB’s provisional key' },
   'upsc-mirror': {
     accepts: (q) => q?.origin !== 'template' && q?.ingestionState !== 'QUARANTINED' && ['UNVERIFIED', 'OFFICIAL_CONFIRMED'].includes(q?.verificationStatus),
     label: 'Past paper, unofficial key',

@@ -89,7 +89,7 @@ export type FlashcardsSpec = z.infer<typeof flashcardsSpecSchema>;
 /** The most a student can ask for in one quiz. */
 export const MAX_QUIZ_QUESTIONS = 50;
 /** A whole real paper's multiple-choice part (a mock test) — kept as the paper has it, not cut to the quiz cap. */
-export const MAX_PAPER_QUESTIONS = 90;
+export const MAX_PAPER_QUESTIONS = 150;
 
 /**
  * A quiz (Phase 6). The questions and their answer key live in the student's quiz attempt

@@ -47,7 +47,7 @@ export const GOAL_GROUPS: { label: string; options: string[] }[] = [
   { label: 'Medical & Engineering', options: ['NEET', 'JEE Main', 'JEE Advanced'] },
   { label: 'Civil Services & State PSC', options: ['UPSC CSE', 'BPSC', 'State PSC'] },
   { label: 'SSC, Banking & Railways', options: ['SSC CGL', 'SSC CHSL', 'IBPS PO', 'SBI PO', 'RBI Grade B', 'RRB NTPC'] },
-  { label: 'Teaching & University', options: ['CUET', 'Bihar TRE', 'CTET / STET', 'UGC NET'] },
+  { label: 'Teaching & University', options: ['CUET', 'Bihar TRE', 'Bihar STET', 'CTET / STET', 'UGC NET'] },
   { label: 'Other (Planned)', options: ['GATE', 'Olympiads', 'Foundation', 'College', 'Other'] },
 ];
 
