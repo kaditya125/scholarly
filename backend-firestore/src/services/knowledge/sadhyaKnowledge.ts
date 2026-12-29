@@ -83,7 +83,7 @@ const KNOWLEDGE_BODY = `
 - **Special Early-Adopter Pricing**: Flat 60% launch discount on Sadhya Pro.
 - **Grandfathered Lifetime Rate**: Early adopters who subscribe during the launch event lock in their promotional rate (₹199/month or ₹1,788/year = ₹149/month) for as long as their subscription remains active.
 - **7-Day 100% Refund Policy**: 100% full refund within 7 calendar days directly to the original payment source. Self-service 1-click refund available under Settings → Plan & Billing.
-- **100% Study Data Preservation**: Cancelling or refunding never deletes notebooks, notes, community posts, or chat history; the account simply reverts to the Free tier.
+- **100% Study Data Preservation**: A refund, or a pass ending, never deletes notebooks, notes, community posts, or chat history; the account simply reverts to the Free tier.
 
 ### B. Free Plan (Student Starter — ₹0 / forever)
 - **Cost**: 100% Free forever, no payment card required.
@@ -111,7 +111,7 @@ const KNOWLEDGE_BODY = `
   - **Adaptive Mock Tests**: Up to 1,000 AI adaptive mock tests / month with diagnostic weakness heatmaps.
   - **Priority Support**: Direct human specialist support.
 
-### D. 7-Day 100% Refund Policy & Cancellation Terms
+### D. 7-Day 100% Refund Policy & What Happens When a Pass Ends
 - **Eligibility**: Any first-time Pro purchase within 7 calendar days of the transaction timestamp.
 - **How to claim**:
   - **Self-Service**: Go to Settings → Plan & Billing and click "Request 100% Refund" for instant processing.
@@ -119,7 +119,7 @@ const KNOWLEDGE_BODY = `
 - **Refund Timelines**:
   - UPI (Google Pay, PhonePe, Paytm, BHIM): Credited in 1–3 business days.
   - Debit/Credit Cards & Netbanking: Credited in 5–7 working days.
-- **Cancellation**: Cancel anytime from Settings → Plan & Billing. Access continues until the end of the paid billing period.
+- **No Auto-Renewal**: Pro is a one-time pass, so nothing renews and there is nothing to cancel. Access continues until the paid period ends, then the account returns to the Free plan.
 
 ### E. No Other Plans
 - Free and Pro are the only two plans currently offered. There is no institution, school, group or per-seat plan at the moment.

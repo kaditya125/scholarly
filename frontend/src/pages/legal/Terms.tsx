@@ -161,14 +161,14 @@ export default function Terms() {
         },
         {
           id: 'billing',
-          title: '7. Subscriptions, billing and renewal',
+          title: '7. Plans and billing',
           body: (
             <>
               <H3>Plans and prices</H3>
               <P>
                 Sadhya has a free tier and a paid <strong className="font-semibold">Pro</strong>{' '}
-                subscription at ₹{PRO_MONTHLY_INR} per month, or ₹
-                {PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')} when billed once annually. Current
+                pass at ₹{PRO_MONTHLY_INR} for 1 month, or ₹
+                {PRO_YEARLY_TOTAL_INR.toLocaleString('en-IN')} for 12 months. Current
                 prices are always shown on the{' '}
                 <Link to="/pricing" className="underline underline-offset-2">pricing page</Link>, and
                 the amount charged is computed on our servers at the moment you check out.
@@ -182,19 +182,18 @@ export default function Terms() {
                 the outcome of the payment and a reference identifier.
               </P>
 
-              <H3>Renewal</H3>
+              <H3>How long Pro lasts</H3>
               <P>
-                A subscription runs for the period you paid for. Where a plan is set to renew
-                automatically, we will tell you before it does, and you may turn renewal off at any
-                time from Settings. Turning renewal off keeps your access until the end of the
-                period you have already paid for.
+                A Pro pass is a one-time payment and runs for the period you paid for. It does not
+                renew automatically. When it ends, your account returns to the free tier unless you
+                buy another pass.
               </P>
 
               <H3>Taxes and changes</H3>
               <P>
                 Prices are in Indian Rupees and include applicable taxes unless stated otherwise. We
                 may change prices; a change will never alter the price of a period you have already
-                paid for, and we will give you notice before it applies to a renewal.
+                paid for. A new price applies only to passes bought after the change.
               </P>
             </>
           ),
