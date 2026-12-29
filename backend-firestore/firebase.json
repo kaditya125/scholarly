@@ -2,7 +2,7 @@
   "firestore": [
     {
       "database": "default",
-      "rules": "firestore.rules",
+      "rules": "firestore.server.rules",
       "indexes": "firestore.indexes.json"
     },
     {
