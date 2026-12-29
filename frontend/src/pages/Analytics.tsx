@@ -34,7 +34,6 @@ import {
 import { useUserStats } from "../hooks/api/useUserStats";
 import { useAuth } from '../lib/AuthContext';
 import { useProfile } from "../hooks/api/useProfile";
-import { useAdaptiveAssessment } from "../hooks/api/useAdaptiveAssessment";
 import { DashboardSkeleton } from "../components/ui/SkeletonLoader";
 
 export default function Analytics() {
@@ -42,7 +41,6 @@ export default function Analytics() {
   const { stats, isLoading } = useUserStats();
   const { profile } = useProfile();
   const { user } = useAuth();
-  const { digitalTwin } = useAdaptiveAssessment();
 
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -61,9 +59,6 @@ export default function Analytics() {
     ? stats.averageAccuracy
     : null;
   const rawReadiness =
-    (typeof digitalTwin?.overallReadinessScore === "number" && digitalTwin.overallReadinessScore > 0
-      ? digitalTwin.overallReadinessScore
-      : null) ??
     (numericExamReadiness !== null && numericExamReadiness > 0 ? numericExamReadiness : null) ??
     (numericBaseline !== null && numericBaseline > 0 ? numericBaseline : null) ??
     numericAvgAcc;
@@ -82,11 +77,6 @@ export default function Analytics() {
     return "D";
   };
   const currentGrade = getGrade(readiness);
-
-  const rawGain = Number.isFinite(digitalTwin?.predictions?.expectedBoardScore)
-    ? Math.round(Number(digitalTwin?.predictions?.expectedBoardScore) * 0.45)
-    : null;
-  const projectedBoost = rawGain !== null && rawGain > 0 ? `+${rawGain} Marks` : "—";
 
   // Authentic activity heatmap (empty when user has no logged activity yet)
   const heatmapData = stats?.activityHeatmap && stats.activityHeatmap.length > 0
@@ -121,19 +111,17 @@ export default function Analytics() {
 
   // Real priority topics strictly from weakTopicDetails or measured weakTopics
   const weakDetails: any[] = Array.isArray((stats as any)?.weakTopicDetails)
-    ? (stats as any).weakTopicDetails
-    : Array.isArray((profile as any)?.baselineSummary?.weakTopicDetails)
-      ? (profile as any).baselineSummary.weakTopicDetails
-      : [];
+    ? (stats as any).weakTopicDetails.filter((w: any) => w?.topicName)
+    : [];
 
   const priorityTopics = weakDetails.length > 0
     ? weakDetails.slice(0, 8).map((w) => ({
-        severity: Number(w.accuracyPct) < 50 ? "Critical" : "High",
-        name: String(w.topic || "Topic"),
-        subject: String(w.subject || targetExam),
-        time: `${w.attempted ?? 0} Qs attempted`,
-        score: `${Math.round(Number(w.accuracyPct) || 0)}%`,
-        riskScore: w.attempted ? `${Math.max(1, Math.min(10, (100 - Number(w.accuracyPct || 0)) / 10)).toFixed(1)}` : "—",
+        severity: Number(w.accuracy) < 50 ? "Critical" : "High",
+        name: String(w.topicName),
+        subject: String(w.subjectId || w.examId || targetExam).replace(/_/g, " "),
+        time: `${w.total ?? 0} Qs attempted`,
+        score: `${Math.round(Number(w.accuracy) || 0)}%`,
+        riskScore: w.total ? `${Math.max(1, Math.min(10, (100 - Number(w.accuracy || 0)) / 10)).toFixed(1)}` : "—",
       }))
     : rawWeak.slice(0, 8).map((name) => ({
         severity: "Focus",
@@ -245,14 +233,14 @@ export default function Analytics() {
             </Link>
           </div>
 
-          {/* Card 2: Projected Score Gain (col-span-4) */}
+          {/* Card 2: Days studied. It replaced a "projected score boost" computed from a guessed exam score. */}
           <div className="md:col-span-4 rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08] p-4 sm:p-5 shadow-2xs flex flex-col justify-between">
             <div>
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Projected Score Boost
+                Days active in the last four weeks
               </span>
               <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-1">
-                {projectedBoost}
+                {heatmapData.filter((d) => (d.count || 0) > 0).length}
               </div>
             </div>
 

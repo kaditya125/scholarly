@@ -55,8 +55,8 @@ const STEPS: ChecklistStep[] = [
   },
   {
     id: 'assessment',
-    label: 'Baseline Assessment',
-    description: 'Discover your current academic level for a calibrated study plan',
+    label: 'Starting check',
+    description: 'About 20 questions on your own subjects, to find where to begin',
     time: '20 MIN',
     icon: Brain,
     path: '/baseline-assessment',

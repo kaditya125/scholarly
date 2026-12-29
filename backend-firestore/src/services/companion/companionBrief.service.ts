@@ -24,6 +24,16 @@ const soon = <T>(work: Promise<T>): Promise<T | null> => {
 
 type Profile = Awaited<ReturnType<typeof userProfileService.getProfile>>;
 
+/** The starting check's topics, unless it was taken for an exam the student has since left. */
+export function baselineTopics(profile: Profile) {
+  const b = profile?.baselineSummary;
+  if (!b || (b.examId && b.examId !== profile?.examId)) return [];
+  if (!b.testedTopics) return b.weakTopicDetails ?? [];
+  return b.testedTopics.filter((t) => t.answers > 0).map((t) => ({
+    subject: t.subject, topic: t.topic, attempted: t.answers, correct: t.correct, accuracyPct: Math.round((t.correct / t.answers) * 100),
+  }));
+}
+
 export async function examDateFor(userId: string, profile: Profile, scope?: LibraryScope): Promise<ExamDate> {
   if (!profile) return NO_EXAM_DATE;
   const { examId, targetYear } = scope ?? (await personalLibraryService.scopeOf(userId, profile));
@@ -88,7 +98,7 @@ export class CompanionBriefService {
       personalLibraryService.books(scope).catch(() => { degraded.push('books'); return []; }),
     ]);
 
-    const topics = topicFacts(progress, profile?.baselineSummary?.weakTopicDetails ?? [], scope.examId);
+    const topics = topicFacts(progress, baselineTopics(profile), scope.examId);
     // Well-evidenced first, then the lowest score: one bad answer in three is not the biggest problem
     const weak = topics.filter((t) => t.accuracy < WEAK_ACCURACY)
       .sort((a, b) => Number(b.confidence >= 0.4) - Number(a.confidence >= 0.4) || a.accuracy - b.accuracy);

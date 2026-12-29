@@ -1527,6 +1527,12 @@ export class PassportService {
         ? Math.round(baselineDoc.readinessScore)
         : null;
 
+    // Measured by the starting check for the current exam, and always shown with its evidence.
+    const observedBaseline = learningState?.observations?.baseline ?? null;
+    const baselineLevel = observedBaseline?.assessedLevel
+      ? { level: String(observedBaseline.assessedLevel), evidence: String(observedBaseline.evidence) }
+      : null;
+
     // Only report syllabus completion percentage if LearningStateService has real coverage
     const rawCompletion =
       syllabusCoverageStatus === 'AVAILABLE' &&
@@ -1659,6 +1665,7 @@ export class PassportService {
         learnedTopics,
         syllabusCoverageStatus,
         baselineReadinessScore,
+        baselineLevel,
       },
       knowledge: {
         totalTokens,

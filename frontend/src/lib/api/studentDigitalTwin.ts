@@ -1,21 +1,84 @@
 import { api } from './client';
 import { emitCompanion } from '../companion/events';
 
-export interface AdaptiveQuestion {
+export type BaselineDifficulty = 'Easy' | 'Medium' | 'Hard';
+export type AnswerConfidence = 'very_confident' | 'confident' | 'not_sure' | 'guess';
+export type Evidence = 'low' | 'moderate' | 'high';
+export type Band = 'foundation' | 'developing' | 'strong';
+
+/** A question as the student sees it. The answer stays on the server until the check is finished. */
+export interface BaselineQuestion {
   id: string;
-  batchIndex: number;
-  questionNumber: number;
+  subjectId: string;
   subject: string;
   topic: string;
-  subtopic: string;
-  difficulty: 'Easy' | 'Medium' | 'Hard' | 'Challenge';
-  type: 'MCQ' | 'Assertion-Reason' | 'Match' | 'Numerical' | 'Short Answer' | 'Case-Based';
+  difficulty: BaselineDifficulty;
   question: string;
-  options?: string[];
-  correctAnswer: string | number;
-  explanation: string;
-  estimatedTimeSeconds: number;
-  knowledgeGraphTag: string;
+  options: string[];
+  sourceLabel: string;
+}
+
+export interface BaselineSubject { id: string; name: string; count: number }
+export interface NotCovered { name: string; reason: string }
+
+export type BaselinePlan =
+  | { status: 'needs_details' | 'unavailable'; examName: string | null; reason: string }
+  | { status: 'completed'; examName: string }
+  | {
+      status: 'ready' | 'in_progress'; examName: string; examDetail: string; selfReportedLevel: string | null; subjects: BaselineSubject[]; notCovered: NotCovered[];
+      totalQuestions: number; answered: number; usesPastPapers: boolean; syllabusNote: string | null;
+    };
+
+export interface BaselineTurn {
+  status: 'in_progress' | 'finished' | 'completed' | 'preparing';
+  question: BaselineQuestion | null;
+  answered: number;
+  total: number;
+  examName?: string;
+  subjects?: BaselineSubject[];
+}
+
+export interface BaselineAnswer {
+  questionId: string;
+  userAnswer?: string;
+  dontKnow?: boolean;
+  confidence?: AnswerConfidence;
+  timeTakenSeconds: number;
+}
+
+export interface BaselineAnalysis {
+  selfReportedLevel: string | null;
+  assessedLevel: Band | null;
+  estimate: number | null;
+  evidence: Evidence;
+  asked: number;
+  attempted: number;
+  correct: number;
+  incorrect: number;
+  dontKnow: number;
+  guesses: number;
+  accuracyPct: number | null;
+  subjects: Array<{
+    subjectId: string; subject: string; asked: number; attempted: number; correct: number; incorrect: number; dontKnow: number;
+    accuracyPct: number | null; estimate: number | null; band: Band | null; evidence: Evidence;
+  }>;
+  topics: Array<{ subjectId: string; subject: string; topic: string; answers: number; correct: number; status: 'strong' | 'developing' | 'weak' | 'one_answer' | 'untested'; lastCorrect?: boolean }>;
+  difficulty: Array<{ level: BaselineDifficulty; attempted: number; correct: number }>;
+  priorities: Array<{ subject: string; topic: string; kind: 'weak' | 'check'; reason: string }>;
+}
+
+export interface BaselineReport {
+  status: 'completed';
+  /** A result from before December 2026, which stored totals only. */
+  legacy?: boolean;
+  attemptId?: string;
+  examId?: string;
+  examName?: string;
+  examDetail?: string;
+  completedAt?: number;
+  analysis: BaselineAnalysis | null;
+  notCovered?: NotCovered[];
+  review?: Array<BaselineQuestion & { correctAnswer: string; explanation: string; yourAnswer: string | null; dontKnow?: boolean; confidence?: AnswerConfidence | null; correct: boolean }>;
 }
 
 export interface StudentDigitalTwinData {
@@ -122,71 +185,69 @@ export interface StudentDigitalTwinData {
  * the production access log. Paths corrected 2026-08-28.
  */
 
+/** The server's own words for what went wrong, with its code so the screen can act on it. */
+export class BaselineError extends Error {
+  constructor(message: string, public readonly code?: string) {
+    super(message);
+    this.name = 'BaselineError';
+  }
+}
+
+async function call<T>(request: Promise<{ data: T }>): Promise<T> {
+  try {
+    return (await request).data;
+  } catch (e: any) {
+    throw new BaselineError(e?.response?.data?.error || 'We couldn’t reach Sadhya. Check your connection and try again.', e?.response?.data?.code);
+  }
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The server says "preparing" when a question needs longer than one request should wait. Then we ask again. */
+export async function untilReady(first: Promise<BaselineTurn>, again: () => Promise<BaselineTurn>): Promise<BaselineTurn> {
+  let turn = await first;
+  for (let asked = 0; turn.status === 'preparing'; asked++) {
+    if (asked >= 8) throw new BaselineError('Your questions are taking longer than usual. Your answers are saved. Please try again in a moment.', 'PREPARING');
+    turn = await again();
+  }
+  return turn;
+}
+
+const start = (userId: string) => call<BaselineTurn>(api.get(`/baseline-assessment/start/${userId}`));
+
 export const baselineAssessmentApi = {
-  async startOrResume(userId: string): Promise<{
-    sessionState: any;
-    currentBatch: AdaptiveQuestion[];
-    isComplete: boolean;
-    alreadySubmitted?: boolean;
-  }> {
-    const { data } = await api.get(`/baseline-assessment/start/${userId}`);
-    if (data?.alreadySubmitted || data?.sessionState?.isSubmitted || data?.sessionState?.submissionState === 'COMPLETED') {
-      return data;
+  plan: (userId: string) => call<BaselinePlan>(api.get(`/baseline-assessment/plan/${userId}`)),
+
+  /** Starts the check, or returns the question the student left. */
+  startOrResume: (userId: string) => untilReady(start(userId), () => start(userId)),
+
+  answer: (userId: string, answer: BaselineAnswer) => untilReady(call<BaselineTurn>(api.post(`/baseline-assessment/answer/${userId}`, answer)), () => start(userId)),
+
+  /** Marks the check. Another tab may already be marking it, so that case waits and asks again. */
+  async submit(userId: string): Promise<BaselineReport> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const report = await call<BaselineReport>(api.post(`/baseline-assessment/submit/${userId}`));
+        emitCompanion({ type: 'assessment_completed', baseline: true });
+        return report;
+      } catch (e) {
+        if (!(e instanceof BaselineError) || e.code !== 'PROCESSING' || attempt >= 6) throw e;
+        await pause(1500);
+      }
     }
-    if (!data?.currentBatch?.length) {
-      throw new Error('Could not start your assessment. Please try again in a moment.');
-    }
-    return data;
   },
 
-  async getNextBatch(
-    userId: string,
-    batchIndex: number,
-    responses: any[]
-  ): Promise<{ questions: AdaptiveQuestion[]; isComplete: boolean }> {
-    const { data } = await api.post(`/baseline-assessment/next-batch/${userId}`, { batchIndex, responses });
-    /*
-     * An empty batch is NOT an error when the run is over — that is how the backend says
-     * "finished". It is only a failure if it claims to be incomplete while sending nothing,
-     * because the student would then sit on a screen waiting for a question that never comes.
-     */
-    if (!data?.questions?.length && !data?.isComplete) {
-      throw new Error('Could not load the next questions. Please try again in a moment.');
-    }
-    return { questions: data.questions ?? [], isComplete: !!data.isComplete };
-  },
-
-  async submitAssessment(
-    userId: string,
-    payload: {
-      responses: any[];
-      behavioralSignals?: any;
-      confidenceSummary?: any;
-    }
-  ): Promise<{ digitalTwin: StudentDigitalTwinData }> {
-    // No fabricated fallback here, deliberately. This previously caught a failed submission and
-    // returned an invented profile — readiness 78, Physics 75 / Chemistry 82 / Maths 72, "Top 5%",
-    // risk "Low", a first-week roadmap about Kinematics — and the student saw that as the result
-    // of the assessment they had just sat, for subjects they may not even take. A failed
-    // submission must surface as a failure so the caller can retry or show an error; inventing a
-    // plausible profile is the one outcome that is worse than an error message.
-    const { data } = await api.post(`/baseline-assessment/submit/${userId}`, payload);
-    if (!data?.digitalTwin) {
-      throw new Error('Assessment submitted but no profile was returned. Please retry.');
-    }
-    emitCompanion({ type: 'assessment_completed', baseline: true });
-    return data;
-  },
-
-  async resetAssessment(userId: string): Promise<{ success: boolean }> {
+  /** The finished result, or null when there isn't one. */
+  async report(userId: string): Promise<BaselineReport | null> {
     try {
-      const { data } = await api.post(`/baseline-assessment/reset/${userId}`);
-      return data;
+      return await call<BaselineReport>(api.get(`/baseline-assessment/report/${userId}`));
     } catch (e) {
-      console.warn('baselineAssessmentApi.resetAssessment error', e);
-      return { success: false };
+      if (e instanceof BaselineError && ['NO_RESULT', 'NO_SESSION'].includes(e.code)) return null;
+      throw e;
     }
   },
+
+  reset: (userId: string) => call<{ success: boolean }>(api.post(`/baseline-assessment/reset/${userId}`)),
 
   async getDigitalTwin(userId: string): Promise<StudentDigitalTwinData | null> {
     try {

@@ -2,6 +2,8 @@
  * examPersonalization.ts - Single source of truth for per-exam UI personalisation.
  * Consumed by: ExamSelector, CategoryGrid, AdaptiveTestGenerator, AIRecommendedTests.
  */
+import { settle, subjectsFor, type ExamConfig, type ExamSelections } from './examConfig';
+
 export type ExamGroup = 'ssc'|'upsc'|'banking'|'railway'|'medical'|'engineering'|'state-psc'|'teaching'|'school'|'other';
 export interface CategoryConfig {
   label: string; count: string; countNum: number; topic: string;
@@ -1735,22 +1737,32 @@ export const GOAL_TO_EXAM: Record<string, string> = {
   SSC: 'SSC CGL', 'SSC IMD': 'SSC IMD', 'SSC Scientific Assistant': 'SSC IMD',
   'SSC JE': 'SSC JE', 'SSC JE CS': 'SSC IMD', 'SSC JEE CS': 'SSC IMD', 'SSC JE (CS)': 'SSC IMD',
   'SSC JE IT': 'SSC IMD', 'GATE CS': 'SSC IMD', 'ISRO CS': 'SSC IMD', UPSC: 'UPSC',
-  NEET: 'NEET', 'JEE Main': 'JEE Main', 'JEE Advanced': 'JEE Main', GATE: 'JEE Main',
-  Banking: 'Banking PO', Railway: 'Railway NTPC', BPSC: 'BPSC', 'State PSC': 'State PSC',
+  NEET: 'NEET', 'JEE Main': 'JEE Main', 'UPSC CSE': 'UPSC',
+  Banking: 'Banking PO', 'IBPS PO': 'Banking PO', Railway: 'Railway NTPC', 'RRB NTPC': 'Railway NTPC', 'Bihar TRE': 'TRE Bihar', BPSC: 'BPSC', 'State PSC': 'State PSC',
   College: 'UPSC',
 };
+/** The Test Center's name for a goal. A goal it has no cards for keeps its own name, and never becomes another exam. */
 export function resolveExamFromGoal(goal?: string): string {
   if (!goal) return 'SSC CGL';
   if (EXAM_CATALOG[goal]) return goal;
   if (GOAL_TO_EXAM[goal]) return GOAL_TO_EXAM[goal];
-  const upper = goal.toUpperCase();
-  for (const key of Object.keys(EXAM_CATALOG)) {
-    if (upper.includes(key.toUpperCase()) || key.toUpperCase().includes(upper)) return key;
-  }
-  return 'SSC CGL';
+  const upper = ` ${goal.toUpperCase()} `;
+  for (const key of Object.keys(EXAM_CATALOG)) if (upper.includes(` ${key.toUpperCase()} `)) return key;
+  return goal;
+}
+
+/** Cards built from the central exam configuration. Until it loads, there are no subjects rather than another exam's. */
+export function personalizationFrom(exam: string, config: ExamConfig | undefined, selections?: ExamSelections): ExamPersonalization {
+  const subjects = config ? subjectsFor(config, settle(config, selections)).filter((s) => !s.notAssessed) : [];
+  return {
+    displayName: exam, examId: config?.examId ?? '', group: 'other', siblings: [exam], tagline: exam,
+    subjectOptions: subjects.map((s) => ({ value: s.name, label: s.name })),
+    categories: subjects.map((s) => ({ label: s.name, count: 'Practice', countNum: 10, topic: s.name, icon: 'subject' })),
+    fallbackRecommendations: [],
+  };
 }
 export function getExamConfig(exam: string): ExamPersonalization {
   return EXAM_CATALOG[exam] ?? EXAM_CATALOG['SSC CGL'];
 }
-export function getExamSiblings(exam: string): string[] { return getExamConfig(exam).siblings; }
+export function getExamSiblings(exam: string): string[] { return !exam || EXAM_CATALOG[exam] ? getExamConfig(exam).siblings : [exam]; }
 export function getSiblingExams(exam: string): string[] { return getExamSiblings(exam); }

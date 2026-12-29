@@ -29,7 +29,15 @@ export interface StudentContextSlices {
     targetExam?: string;
     targetYear?: string;
     dailyStudyHours?: number;
+    /** Stage or paper, e.g. "Tier II · Most posts". */
+    examDetail?: string;
+    target?: string;
+    subjects?: string[];
+    learningPreferences?: string[];
+    /** Their own view of their level. */
     preparationLevel?: string;
+    /** The baseline's reading, with how much evidence is behind it. */
+    assessedLevel?: { level: string; evidence: string };
     selfReportedWeakAreas: string[];
   } | null;
   /** The study goal they saved in the planner (exam, date, hours a week). */
@@ -66,6 +74,13 @@ export async function loadStudentContext(userId: string, slices: readonly Contex
               ...(p.targetYear ? { targetYear: String(p.targetYear) } : {}),
               ...(Number(p.dailyStudyHours) > 0 ? { dailyStudyHours: Number(p.dailyStudyHours) } : {}),
               ...(p.preparationLevel ? { preparationLevel: String(p.preparationLevel) } : {}),
+              ...(p.examDetail ? { examDetail: String(p.examDetail) } : {}),
+              ...(p.target ? { target: String(p.target) } : {}),
+              ...(strings(p.subjects).length ? { subjects: strings(p.subjects) } : {}),
+              ...(strings(p.learningStyles).length ? { learningPreferences: strings(p.learningStyles) } : {}),
+              ...(p.baselineSummary?.assessedLevel && p.baselineSummary.examId === p.examId
+                ? { assessedLevel: { level: String(p.baselineSummary.assessedLevel), evidence: String(p.baselineSummary.evidence ?? 'low') } }
+                : {}),
               selfReportedWeakAreas: strings(p.weakAreas),
             }
           : null;
@@ -163,6 +178,9 @@ export async function loadStudentContext(userId: string, slices: readonly Contex
 export function summarizeForModel(c: StudentContextSlices): string[] {
   const lines: string[] = [];
   if (c.profile?.targetExam) lines.push(`Onboarding target exam: ${c.profile.targetExam}${c.profile.targetYear ? ` (${c.profile.targetYear})` : ''}.`);
+  if (c.profile?.examDetail) lines.push(`Stage or paper: ${c.profile.examDetail}.`);
+  if (c.profile?.subjects?.length) lines.push(`Subjects they chose: ${c.profile.subjects.slice(0, 8).join(', ')}.`);
+  if (c.profile?.assessedLevel) lines.push(`Starting check: ${c.profile.assessedLevel.level} level, ${c.profile.assessedLevel.evidence} evidence.`);
   if (c.profile?.dailyStudyHours) lines.push(`Said they can study ${c.profile.dailyStudyHours} hours a day.`);
   if (c.goal?.targetExam || c.goal?.examDate) lines.push(`Saved goal: ${c.goal.targetExam ?? 'no exam'}${c.goal.examDate ? `, exam date ${c.goal.examDate}` : ''}${c.goal.weeklyHours ? `, ${c.goal.weeklyHours} hours a week` : ''}.`);
   if (c.history) lines.push(`Practice in Sadhya: ${c.history.quizzes} quizzes, ${c.history.tests} tests${c.history.averageAccuracy !== null ? `, ${c.history.averageAccuracy}% average` : ''}.`);

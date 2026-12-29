@@ -20,7 +20,6 @@ import {
   BookOpen,
   Target,
   GraduationCap,
-  Clock,
   Phone,
   MapPin,
   Globe,
@@ -39,22 +38,14 @@ import { uploadAvatar, UploadProgress } from '../lib/api/avatar';
 import { ShareProfileModal } from '../components/profile/ShareProfileModal';
 import { AvatarPickerModal } from '../components/profile/AvatarPickerModal';
 import { cn } from '../lib/utils';
-import {
-  GOAL_GROUPS,
-  BOARDS,
-  STREAMS,
-  SUBJECTS,
-  LEVELS,
-  STUDY_TIMES,
-  LANGUAGES,
-  PreparationLevel,
-} from '../lib/onboardingOptions';
+import { LearningProfileSettings } from '../components/settings/LearningProfileSettings';
 
 type ProfileTab = 'profile' | 'account' | 'academic';
 
 export default function Profile() {
   const { user, refreshUser, logout } = useAuth();
-  const { profile, updateProfile: updateAcademicProfile, isUpdating: isUpdatingAcademic } = useProfile();
+  const { profile } = useProfile();
+  const targetExam = profile?.goal || profile?.targetExam || '';
   const { isPro } = usePlan();
   const { themePreference, setThemePreference } = useTheme();
   const navigate = useNavigate();
@@ -112,18 +103,11 @@ export default function Profile() {
   const [bio, setBio] = useState(() => localStorage.getItem('profile-bio') || 'Aspiring Scholar passionate about mastering core concepts, solving complex mock problems, and excelling in competitive exams.');
   const [phone, setPhone] = useState(() => localStorage.getItem('profile-phone') || '');
   const [location, setLocation] = useState(() => localStorage.getItem('profile-location') || 'India');
-  const [targetExam, setTargetExam] = useState(profile?.goal || profile?.targetExam || 'NEET');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   useEffect(() => {
     if (user?.displayName) setFullName(user.displayName);
   }, [user?.displayName]);
-
-  useEffect(() => {
-    if (profile?.goal || profile?.targetExam) {
-      setTargetExam(profile.goal || profile.targetExam || 'NEET');
-    }
-  }, [profile]);
 
   const handleSaveProfile = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -141,11 +125,6 @@ export default function Profile() {
       localStorage.setItem('profile-bio', bio.trim());
       localStorage.setItem('profile-phone', phone.trim());
       localStorage.setItem('profile-location', location.trim());
-
-      // 3. Sync target exam with backend learning profile if changed
-      if (targetExam && targetExam !== profile?.goal) {
-        await updateAcademicProfile({ goal: targetExam, targetExam });
-      }
 
       showToast('ok', 'Profile changes saved successfully!');
     } catch (err: any) {
@@ -182,44 +161,6 @@ export default function Profile() {
       showToast('ok', 'Verification email sent! Please check your inbox.');
     } catch (err: any) {
       showToast('err', err?.message || 'Could not send verification email.');
-    }
-  };
-
-  // ── Academic Profile Form State ─────────────────────────────────
-  const [academicForm, setAcademicForm] = useState({
-    goal: profile?.goal || 'NEET',
-    board: profile?.board || 'CBSE',
-    classLevel: profile?.classLevel || 'Class 12',
-    stream: profile?.stream || 'Science',
-    preparationLevel: (profile?.preparationLevel || 'intermediate') as PreparationLevel,
-    dailyStudyHours: profile?.dailyStudyHours || 2,
-    preferredLanguage: profile?.preferredLanguage || 'English',
-  });
-
-  useEffect(() => {
-    if (profile) {
-      setAcademicForm({
-        goal: profile.goal || 'NEET',
-        board: profile.board || 'CBSE',
-        classLevel: profile.classLevel || 'Class 12',
-        stream: profile.stream || 'Science',
-        preparationLevel: (profile.preparationLevel || 'intermediate') as PreparationLevel,
-        dailyStudyHours: profile.dailyStudyHours || 2,
-        preferredLanguage: profile.preferredLanguage || 'English',
-      });
-    }
-  }, [profile]);
-
-  const handleSaveAcademicProfile = async () => {
-    try {
-      await updateAcademicProfile({
-        ...academicForm,
-        targetExam: academicForm.goal,
-        markComplete: true,
-      });
-      showToast('ok', 'Academic learning profile updated!');
-    } catch (err: any) {
-      showToast('err', err?.message || 'Failed to update academic profile.');
     }
   };
 
@@ -356,7 +297,7 @@ export default function Profile() {
             {/* Academic Target Tag */}
             <div className="mt-2.5 inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold bg-[#8ba32b]/15 text-[#8ba32b] dark:bg-[#c8e558]/15 dark:text-[#c8e558] border border-[#8ba32b]/30 dark:border-[#c8e558]/30">
               <Target className="w-3 h-3" />
-              <span>{targetExam || 'Competitive Exams'}</span>
+              <span>{targetExam || 'No exam chosen yet'}</span>
             </div>
 
             {/* Choose / Generate 3D Avatar Button */}
@@ -503,28 +444,6 @@ export default function Profile() {
                       placeholder="+91 98765 43210"
                       className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#202025] border border-slate-200/90 dark:border-white/10 text-[13.5px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8ba32b]/20 dark:focus:ring-[#c8e558]/20 focus:border-[#8ba32b] dark:focus:border-[#c8e558] shadow-2xs transition-all"
                     />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-[13.5px] font-bold text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
-                      <Target className="w-3.5 h-3.5 text-[#8ba32b] dark:text-[#c8e558]" />
-                      Primary Target Goal
-                    </label>
-                    <select
-                      value={targetExam}
-                      onChange={(e) => setTargetExam(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#202025] border border-slate-200/90 dark:border-white/10 text-[13.5px] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#8ba32b]/20 dark:focus:ring-[#c8e558]/20 focus:border-[#8ba32b] dark:focus:border-[#c8e558] shadow-2xs transition-all"
-                    >
-                      {GOAL_GROUPS.map((group) => (
-                        <optgroup key={group.label} label={group.label}>
-                          {group.options.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
                   </div>
                 </div>
 
@@ -681,118 +600,8 @@ export default function Profile() {
               </div>
             )}
 
-            {/* ── TAB 3: Advance Settings (Academic Profile) ──────── */}
-            {activeTab === 'academic' && (
-              <div className="space-y-6">
-                
-                {/* Header Title */}
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-                    Academic &amp; AI Tutor Profile
-                  </h1>
-                  <p className="text-[12.5px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    This profile personalizes your AI tutor, diagnostic mock papers, and learning roadmap.
-                  </p>
-                  <div className="h-px w-full bg-slate-100 dark:bg-white/[0.08] mt-3" />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Goal */}
-                  <div className="space-y-1.5">
-                    <label className="block text-[13px] font-bold text-slate-900 dark:text-slate-200">
-                      Primary Target Goal
-                    </label>
-                    <select
-                      value={academicForm.goal}
-                      onChange={(e) => setAcademicForm({ ...academicForm, goal: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#202025] border border-slate-200/90 dark:border-white/10 text-[13px] text-slate-900 dark:text-white"
-                    >
-                      {GOAL_GROUPS.map((group) => (
-                        <optgroup key={group.label} label={group.label}>
-                          {group.options.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Board */}
-                  <div className="space-y-1.5">
-                    <label className="block text-[13px] font-bold text-slate-900 dark:text-slate-200">
-                      Educational Board
-                    </label>
-                    <select
-                      value={academicForm.board}
-                      onChange={(e) => setAcademicForm({ ...academicForm, board: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#202025] border border-slate-200/90 dark:border-white/10 text-[13px] text-slate-900 dark:text-white"
-                    >
-                      {BOARDS.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Preparation Level */}
-                  <div className="space-y-1.5">
-                    <label className="block text-[13px] font-bold text-slate-900 dark:text-slate-200">
-                      Preparation Level
-                    </label>
-                    <select
-                      value={academicForm.preparationLevel}
-                      onChange={(e) =>
-                        setAcademicForm({ ...academicForm, preparationLevel: e.target.value as PreparationLevel })
-                      }
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#202025] border border-slate-200/90 dark:border-white/10 text-[13px] text-slate-900 dark:text-white"
-                    >
-                      {LEVELS.map((l) => (
-                        <option key={l.value} value={l.value}>
-                          {l.label} ({l.hint})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Daily Study Commitment */}
-                  <div className="space-y-1.5">
-                    <label className="block text-[13px] font-bold text-slate-900 dark:text-slate-200 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-amber-500" /> Daily Target Hours
-                    </label>
-                    <select
-                      value={academicForm.dailyStudyHours}
-                      onChange={(e) =>
-                        setAcademicForm({ ...academicForm, dailyStudyHours: parseFloat(e.target.value) })
-                      }
-                      className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#202025] border border-slate-200/90 dark:border-white/10 text-[13px] text-slate-900 dark:text-white"
-                    >
-                      {STUDY_TIMES.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label} / day
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Save Academic Profile Button */}
-                <div className="pt-4">
-                  <button
-                    type="button"
-                    onClick={handleSaveAcademicProfile}
-                    disabled={isUpdatingAcademic}
-                    className="px-6 py-2.5 rounded-full text-[13px] font-bold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#c8e558] dark:text-slate-950 dark:hover:bg-[#bcd94c] shadow-xs active:scale-98 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    {isUpdatingAcademic && <Loader2 className="w-4 h-4 animate-spin" />}
-                    <span>Save Academic Settings</span>
-                  </button>
-                </div>
-
-              </div>
-            )}
+            {/* ── TAB 3: the learning profile, the same form as Settings ─── */}
+            {activeTab === 'academic' && <LearningProfileSettings />}
 
           </motion.div>
 

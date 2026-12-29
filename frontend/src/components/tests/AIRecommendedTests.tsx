@@ -3,7 +3,7 @@ import { cn } from '../../lib/utils';
 import { useTheme } from '../../lib/ThemeContext';
 import { useProgressReport } from '../../hooks/api/useQuizAttempts';
 import { useLaunchTest } from '../../hooks/ai/useLaunchTest';
-import { getExamConfig } from '../../lib/examPersonalization';
+import { useExamPersonalization } from '../../hooks/useExamPersonalization';
 
 interface AIRecommendedTestsProps {
   selectedExam: string;
@@ -14,7 +14,7 @@ export function AIRecommendedTests({ selectedExam }: AIRecommendedTestsProps) {
   const isDarkMode = theme === 'dark';
   const launch = useLaunchTest();
   const { report } = useProgressReport();
-  const { examId, fallbackRecommendations } = getExamConfig(selectedExam);
+  const { examId, fallbackRecommendations } = useExamPersonalization(selectedExam);
 
   const weakSections = report?.weakSections || [];
 
@@ -33,6 +33,8 @@ export function AIRecommendedTests({ selectedExam }: AIRecommendedTestsProps) {
         syllabusNodeId: undefined as string | undefined,
         examId,
       }));
+
+  if (!recommendations.length) return null;
 
   return (
     <div className={cn(

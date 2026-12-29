@@ -1,0 +1,123 @@
+/**
+ * Topic lists shared by more than one exam. Sources:
+ *   NTA_* — the NTA JEE Main 2026 and NEET UG 2026 syllabi stored in exam_syllabi_graphs
+ *   SENIOR — NCERT class 11–12 areas, used where the exam itself points to NCERT
+ */
+
+export const NTA_PHYSICS = [
+  'Units and Measurements', 'Kinematics', 'Laws of Motion', 'Work, Energy and Power', 'Rotational Motion', 'Gravitation',
+  'Properties of Solids and Liquids', 'Thermodynamics', 'Kinetic Theory of Gases', 'Oscillations and Waves', 'Electrostatics',
+  'Current Electricity', 'Magnetic Effects of Current and Magnetism', 'Electromagnetic Induction and Alternating Currents',
+  'Electromagnetic Waves', 'Optics', 'Dual Nature of Matter and Radiation', 'Atoms and Nuclei', 'Electronic Devices', 'Experimental Skills',
+];
+
+export const NTA_CHEMISTRY = [
+  'Some Basic Concepts in Chemistry', 'Atomic Structure', 'Chemical Bonding and Molecular Structure', 'Chemical Thermodynamics', 'Solutions',
+  'Equilibrium', 'Redox Reactions and Electrochemistry', 'Chemical Kinetics', 'Classification of Elements and Periodicity', 'p-Block Elements',
+  'd- and f-Block Elements', 'Coordination Compounds', 'Purification and Characterisation of Organic Compounds',
+  'Basic Principles of Organic Chemistry', 'Hydrocarbons', 'Organic Compounds Containing Halogens', 'Organic Compounds Containing Oxygen',
+  'Organic Compounds Containing Nitrogen', 'Biomolecules', 'Principles Related to Practical Chemistry',
+];
+
+export const NTA_MATHS = [
+  'Sets, Relations and Functions', 'Complex Numbers and Quadratic Equations', 'Matrices and Determinants', 'Permutations and Combinations',
+  'Binomial Theorem', 'Sequence and Series', 'Limit, Continuity and Differentiability', 'Integral Calculus', 'Differential Equations',
+  'Coordinate Geometry', 'Three Dimensional Geometry', 'Vector Algebra', 'Statistics and Probability', 'Trigonometry',
+];
+
+export const NTA_BOTANY = [
+  'Diversity in Living World', 'Cell Structure and Function', 'Plant Physiology', 'Genetics and Evolution', 'Ecology and Environment',
+];
+export const NTA_ZOOLOGY = [
+  'Structural Organisation in Animals and Plants', 'Human Physiology', 'Reproduction', 'Biology and Human Welfare', 'Biotechnology and Its Applications',
+];
+export const NTA_BIOLOGY = [...NTA_BOTANY, ...NTA_ZOOLOGY];
+
+/** SSC's own wording (CGL 2026 notice, para 13.11; the CHSL syllabus lists the same areas). */
+export const SSC_MATHS = [
+  'Number Systems', 'Percentages', 'Ratio and Proportion', 'Averages', 'Simple and Compound Interest', 'Profit and Loss', 'Discount',
+  'Partnership Business', 'Mixture and Alligation', 'Time and Distance', 'Time and Work', 'Algebra', 'Geometry', 'Mensuration',
+  'Trigonometry', 'Statistical Charts',
+];
+export const SSC_REASONING = [
+  'Analogy', 'Classification', 'Series', 'Coding and Decoding', 'Venn Diagrams', 'Drawing Inferences', 'Symbolic Operations',
+  'Problem Solving', 'Word Building', 'Space Orientation', 'Critical Thinking',
+];
+export const SSC_ENGLISH = [
+  'Spot the Error', 'Fill in the Blanks', 'Synonyms and Homonyms', 'Antonyms', 'Spellings', 'Idioms and Phrases', 'One Word Substitution',
+  'Improvement of Sentences', 'Active and Passive Voice', 'Direct and Indirect Narration', 'Sentence Rearrangement', 'Cloze Passage', 'Comprehension Passage',
+];
+export const SSC_AWARENESS = ['History', 'Culture', 'Geography', 'Economic Scene', 'General Policy and Polity', 'Scientific Research and Everyday Science'];
+export const SSC_COMPUTER = ['Computer Basics', 'Software', 'Working with Internet and E-mails', 'Networking and Cyber Security'];
+
+export const BANK_REASONING = [
+  'Puzzles and Seating Arrangement', 'Syllogism', 'Inequality', 'Coding and Decoding', 'Blood Relations', 'Direction Sense', 'Input-Output',
+  'Data Sufficiency', 'Critical Reasoning',
+];
+export const BANK_QUANT = [
+  'Simplification and Approximation', 'Number Series', 'Quadratic Equations', 'Percentages', 'Ratio and Proportion', 'Averages',
+  'Profit and Loss', 'Simple and Compound Interest', 'Time and Work', 'Time and Distance', 'Mensuration', 'Probability', 'Data Interpretation',
+];
+export const BANK_DI = ['Tables and Charts', 'Caselet Data Interpretation', 'Data Sufficiency', 'Quantity Comparison', 'Arithmetic Word Problems', 'Probability'];
+export const BANK_ENGLISH = [
+  'Reading Comprehension', 'Cloze Test', 'Error Spotting', 'Sentence Improvement', 'Para Jumbles', 'Fill in the Blanks', 'Vocabulary',
+];
+export const BANK_AWARENESS = [
+  'Banking System and RBI Functions', 'Financial Institutions and Regulators', 'Monetary and Fiscal Policy', 'Financial Markets and Instruments',
+  'Banking Terms and Products', 'Digital Payments and Financial Technology', 'Indian Economy',
+];
+
+export const GS_HISTORY = ['Ancient India', 'Medieval India', 'Modern India', 'Indian National Movement', 'Art and Culture'];
+export const GS_GEOGRAPHY = ['Physical Geography', 'Indian Geography', 'World Geography', 'Economic Geography'];
+export const GS_POLITY = ['Constitution', 'Political System', 'Panchayati Raj', 'Public Policy', 'Rights Issues'];
+export const GS_ECONOMY = ['Sustainable Development', 'Poverty and Inclusion', 'Demographics', 'Social Sector Initiatives', 'Indian Economy Basics', 'Money and Banking'];
+export const GS_SCIENCE = ['Physics in Everyday Life', 'Chemistry in Everyday Life', 'Biology and Health', 'Science and Technology'];
+export const GS_ENVIRONMENT = ['Ecology Basics', 'Biodiversity', 'Climate Change', 'Conservation and Pollution'];
+export const APTITUDE_TOPICS = ['Comprehension', 'Logical Reasoning and Analytical Ability', 'Decision Making and Problem Solving', 'General Mental Ability', 'Basic Numeracy', 'Data Interpretation'];
+
+/** Class 9–10 areas. Boards order and trim these differently, so they are areas, not chapters. */
+export const SECONDARY: Record<string, string[]> = {
+  maths: ['Number Systems', 'Algebra', 'Coordinate Geometry', 'Geometry', 'Trigonometry', 'Mensuration', 'Statistics and Probability'],
+  science: ['Matter and Chemical Reactions', 'Atoms and Molecules', 'Life Processes', 'Cells and Heredity', 'Motion, Force and Work', 'Light and Sound', 'Electricity and Magnetism', 'Our Environment'],
+  social: ['History', 'Geography', 'Political Science', 'Economics'],
+  english: ['Reading Comprehension', 'Grammar', 'Vocabulary', 'Writing Conventions'],
+  hindi: ['अपठित गद्यांश', 'व्याकरण', 'शब्द भंडार', 'मुहावरे और लोकोक्तियाँ'],
+  sanskrit: ['Sandhi', 'Samasa', 'Shabda Rupa', 'Dhatu Rupa', 'Translation'],
+};
+
+/** Class 6–8 areas. */
+export const MIDDLE: Record<string, string[]> = {
+  maths: ['Whole Numbers and Integers', 'Fractions and Decimals', 'Ratio, Proportion and Percentages', 'Introduction to Algebra', 'Geometry and Shapes', 'Perimeter, Area and Volume', 'Data Handling'],
+  science: ['Food and Health', 'Materials and Their Changes', 'Living Things', 'Motion and Force', 'Light', 'Electric Current', 'Natural Resources and Environment'],
+  social: ['History', 'Geography', 'Civics'],
+};
+
+/** Class 11–12 (NCERT) areas. */
+export const SENIOR: Record<string, string[]> = {
+  physics: NTA_PHYSICS.slice(0, 19),
+  chemistry: NTA_CHEMISTRY.slice(0, 19),
+  maths: [...NTA_MATHS, 'Linear Programming'],
+  biology: NTA_BIOLOGY,
+  botany: NTA_BOTANY,
+  zoology: NTA_ZOOLOGY,
+  accountancy: ['Accounting Principles', 'Journal and Ledger', 'Financial Statements', 'Partnership Accounts', 'Company Accounts', 'Ratio Analysis', 'Cash Flow Statement'],
+  business: ['Forms of Business Organisation', 'Nature of Management', 'Principles of Management', 'Planning and Organising', 'Staffing and Directing', 'Financial Management', 'Marketing Management', 'Consumer Protection'],
+  economics: ['Consumer Behaviour and Demand', 'Production and Costs', 'Market Forms', 'National Income', 'Money and Banking', 'Government Budget', 'Balance of Payments', 'Indian Economic Development', 'Statistics for Economics'],
+  history: ['Harappan Civilisation', 'Early States and Economies', 'Buddhism and Cultural Developments', 'Bhakti and Sufi Traditions', 'Vijayanagara and the Mughal Period', 'Colonial Rule', 'Revolt of 1857', 'National Movement', 'Framing of the Constitution'],
+  geography: ['Geomorphology', 'Climate', 'Oceans', 'Human Geography', 'Population and Settlements', 'Resources and Agriculture', 'Industry, Transport and Trade', 'Map Work'],
+  polity: ['Indian Constitution', 'Political Theory', 'Politics in India Since Independence', 'Contemporary World Politics'],
+  sociology: ['Introducing Sociology', 'Social Institutions', 'Social Inequality and Exclusion', 'Social Change in India', 'Social Movements'],
+  psychology: ['Methods in Psychology', 'Intelligence and Attributes', 'Self and Personality', 'Stress and Coping', 'Psychological Disorders and Therapies', 'Attitude and Social Cognition'],
+  computer: ['Python Programming', 'Data Structures', 'Computer Networks', 'Database Management and SQL', 'File Handling'],
+  english: ['Reading Comprehension', 'Vocabulary', 'Grammar', 'Verbal Ability'],
+  homescience: ['Human Development', 'Nutrition and Health', 'Fabric and Apparel', 'Resource Management'],
+  philosophy: ['Indian Philosophy', 'Western Philosophy', 'Logic', 'Ethics'],
+  environment: ['Ecology and Ecosystems', 'Biodiversity', 'Natural Resources', 'Pollution', 'Environmental Policy'],
+};
+
+export const CTET_CDP = [
+  'Development and Learning', 'Principles of Child Development', 'Heredity and Environment', 'Socialisation Processes', 'Piaget, Kohlberg and Vygotsky',
+  'Child-centred and Progressive Education', 'Intelligence', 'Language and Thought', 'Gender as a Social Construct', 'Individual Differences',
+  'Assessment and Evaluation', 'Inclusive Education', 'Learning and Pedagogy', 'Motivation and Learning',
+];
+export const LANGUAGE_PEDAGOGY = ['Comprehension', 'Grammar and Verbal Ability', 'Learning and Acquisition', 'Principles of Language Teaching', 'Language Skills', 'Remedial Teaching'];

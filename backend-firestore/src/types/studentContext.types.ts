@@ -45,24 +45,38 @@ export interface StudentProfile {
   dailyStudyHours?: number;
   /** Preferred language for learning (e.g., "English", "Hindi", "Hinglish") */
   preferredLanguage?: string;
-  /** Current self-assessed or baseline-derived preparation level */
+  /** What the student said about their own level. Never a measurement; see baselineSummary.assessedLevel.
+   *  The capitalised values were written by the baseline before 2027 and may still be stored. */
   preparationLevel?: 'beginner' | 'intermediate' | 'advanced' | 'Foundation' | 'Intermediate' | 'Advanced Mastery';
-  /** Measured baseline completion metadata written by BaselineAssessmentService */
+  /** Written by BaselineAssessmentService from server-marked answers. */
   baselineCompleted?: boolean;
   baselineCompletedAt?: number;
   baselineSummary?: {
     attemptId?: string;
+    /** The exam it was taken for. Missing on results saved before exams were recorded. */
+    examId?: string;
+    examName?: string;
+    examDetail?: string;
+    syllabusVersion?: string;
+    targetYear?: string | null;
     totalQuestions: number;
     attempted: number;
     skipped: number;
-    ungradable?: number;
     correctCount: number;
     accuracyPct: number | null;
-    preparationLevel: string | null;
-    subjectBreakdown?: { subject: string; total: number; attempted: number; correct: number; accuracyPct: number | null }[];
+    selfReportedLevel?: string | null;
+    assessedLevel?: 'foundation' | 'developing' | 'strong' | null;
+    estimate?: number | null;
+    evidence?: 'low' | 'moderate' | 'high';
+    /** Older results only. */
+    weakTopicDetails?: { subject: string; topic: string; attempted: number; correct: number; accuracyPct: number }[];
+    /** Older results only. */
+    preparationLevel?: string | null;
+    subjectBreakdown?: { subject: string; total: number; attempted: number; correct: number; accuracyPct: number | null; estimate?: number | null; band?: string | null; evidence?: string }[];
+    testedTopics?: { subject: string; topic: string; answers: number; correct: number; status: string }[];
     strongTopics?: string[];
     weakTopics?: string[];
-    weakTopicDetails?: { subject: string; topic: string; attempted: number; correct: number; accuracyPct: number }[];
+    priorities?: { subject: string; topic: string; kind: 'weak' | 'check'; reason: string }[];
     completedAt: number;
   };
   /** Subjects the student is focusing on */
@@ -80,7 +94,16 @@ export interface StudentProfile {
   /** ISO timestamp of profile creation */
   createdAt?: string;
 
-  // New Digital Twin fields
+  /** Exam id in services/exam/onboardingConfig. Older profiles have only goal / targetExam. */
+  examId?: string;
+  /** Answers to the exam's own structure questions, e.g. { stage: 'tier-2', postGroup: 'all-posts' }. */
+  examSelections?: Record<string, string>;
+  /** The same answers in words, e.g. "Tier II · Most posts". */
+  examDetail?: string;
+  syllabusVersion?: string;
+  /** What `target` means: qualify, score, rank or percentile. */
+  targetKind?: string;
+
   board?: string;
   classLevel?: string;
   stream?: string;

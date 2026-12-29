@@ -231,6 +231,8 @@ export interface StudentPassportSnapshot {
     learnedTopics: PassportLearnedTopic[];
     syllabusCoverageStatus?: PassportMetricStatus;
     baselineReadinessScore?: number | null;
+    /** From the starting check for the current exam. */
+    baselineLevel?: { level: string; evidence: string } | null;
   };
   knowledge: {
     totalTokens: number;

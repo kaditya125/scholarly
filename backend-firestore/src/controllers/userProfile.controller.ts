@@ -32,7 +32,7 @@ export class UserProfileController {
 
       // Mirror the primary goal onto targetExam so existing onboarding/context checks (which key on
       // targetExam) keep working when the goal is set via the new wizard.
-      if (patch.goal && !patch.targetExam) patch.targetExam = patch.goal;
+      if (patch.goal && !patch.targetExam) patch.targetExam = patch.goal as StudentProfile['targetExam'];
 
       const updated = await userProfileService.updateProfile(userId, patch, markComplete);
       res.json(updated || {});
@@ -47,8 +47,11 @@ export class UserProfileController {
 
 const STRING_FIELDS: (keyof StudentProfile)[] = [
   'goal', 'board', 'classLevel', 'stream', 'target',
-  'targetExam', 'targetYear', 'preferredLanguage',
+  'targetExam', 'targetYear', 'preferredLanguage', 'examId', 'targetKind',
 ];
+/** Optional answers a student may take back, so an empty value is saved rather than ignored. */
+const CLEARABLE = new Set<keyof StudentProfile>(['target', 'targetKind', 'targetYear', 'learningStyles']);
+const MAX_TEXT = 200;
 const STRING_ARRAY_FIELDS: (keyof StudentProfile)[] = ['subjects', 'learningStyles', 'weakAreas'];
 
 function sanitizeProfilePatch(body: any): Partial<StudentProfile> {
@@ -56,15 +59,22 @@ function sanitizeProfilePatch(body: any): Partial<StudentProfile> {
 
   for (const key of STRING_FIELDS) {
     const v = body[key];
-    if (typeof v === 'string' && v.trim().length > 0) (patch as any)[key] = v.trim();
+    if (typeof v === 'string' && (v.trim() || CLEARABLE.has(key))) (patch as any)[key] = v.trim().slice(0, MAX_TEXT);
   }
 
   for (const key of STRING_ARRAY_FIELDS) {
     const v = body[key];
     if (Array.isArray(v)) {
-      const cleaned = v.filter((x) => typeof x === 'string' && x.trim().length > 0).map((x: string) => x.trim());
-      if (cleaned.length > 0) (patch as any)[key] = cleaned;
+      const cleaned = v.filter((x) => typeof x === 'string' && x.trim().length > 0).map((x: string) => x.trim().slice(0, MAX_TEXT));
+      if (cleaned.length > 0 || CLEARABLE.has(key)) (patch as any)[key] = cleaned.slice(0, 40);
     }
+  }
+
+  // Which answers are valid depends on the exam; userProfile.service checks them against its configuration.
+  if (body.examSelections && typeof body.examSelections === 'object' && !Array.isArray(body.examSelections)) {
+    patch.examSelections = Object.fromEntries(
+      Object.entries(body.examSelections).filter(([k, v]) => /^[a-zA-Z0-9]{1,40}$/.test(k) && typeof v === 'string' && v.length <= 80).slice(0, 12),
+    ) as Record<string, string>;
   }
 
   // preparationLevel is a constrained enum.

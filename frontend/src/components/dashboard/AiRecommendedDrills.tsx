@@ -15,7 +15,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { useProfile } from '../../hooks/api/useProfile';
 import { useUserStats } from '../../hooks/api/useUserStats';
-import { useAdaptiveAssessment } from '../../hooks/api/useAdaptiveAssessment';
+import { useDigitalTwin } from '../../hooks/api/useBaseline';
 import { useLaunchTest } from '../../hooks/ai/useLaunchTest';
 import { useTheme } from '../../lib/ThemeContext';
 import { quizApi, DrillTopicsResponse } from '../../lib/api/quiz';
@@ -372,7 +372,7 @@ export function AiRecommendedDrills() {
   const isDarkMode = theme === 'dark';
   const { profile } = useProfile();
   const { stats } = useUserStats();
-  const { digitalTwin } = useAdaptiveAssessment();
+  const digitalTwin = useDigitalTwin();
   const launch = useLaunchTest();
 
   const [selectedSubject, setSelectedSubject] = useState<string>('All');

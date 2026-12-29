@@ -12,6 +12,7 @@ import { updateProfile, sendPasswordResetEmail, sendEmailVerification, deleteUse
 import { auth, buildActionCodeSettings } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
 import { useTheme } from '../lib/ThemeContext';
+import { useProfile } from '../hooks/api/useProfile';
 import { uploadAvatar, UploadProgress } from '../lib/api/avatar';
 import { cn } from '../lib/utils';
 import { api } from '../lib/api/client';
@@ -38,11 +39,20 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'policies', label: 'Terms & Policies' },
 ];
 
-const EXAMS = [
-  { value: 'prt', label: 'TRE PRT (Class 1-5)' },
-  { value: 'tgt', label: 'TRE TGT (Class 9-10)' },
-  { value: 'pgt', label: 'TRE PGT (Class 11-12)' },
-];
+/** The goal saved in the student's profile. It is changed in one place, the Learning Profile tab. */
+function PreparingFor({ onChange }: { onChange: () => void }) {
+  const { profile } = useProfile();
+  return (
+    <div>
+      <h3 className="text-[15px] font-bold text-slate-900 dark:text-white mb-2">Preparing for</h3>
+      <div className="flex items-center gap-2 text-[14px] text-slate-600 dark:text-gray-300">
+        <GraduationCap className="w-4 h-4 text-slate-400 shrink-0" />
+        {profile?.goal || profile?.targetExam || 'Not chosen yet'}
+        <button onClick={onChange} className="text-[13px] font-semibold text-slate-900 dark:text-white underline underline-offset-4">Change</button>
+      </div>
+    </div>
+  );
+}
 
 export default function Settings() {
   const { user, logout, refreshUser, role } = useAuth();
@@ -74,7 +84,6 @@ export default function Settings() {
 
   // ---- General: profile ----
   const [displayName, setDisplayName] = useState(user?.displayName || '');
-  const [exam, setExam] = useState(() => localStorage.getItem('target-exam') || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadState, setUploadState] = useState<UploadProgress | null>(null);
@@ -86,7 +95,6 @@ export default function Settings() {
     setSavingProfile(true);
     try {
       await updateProfile(auth.currentUser, { displayName: displayName.trim() });
-      localStorage.setItem('target-exam', exam);
       refreshUser();
       showToast('ok', 'Profile updated');
     } catch (e: any) {
@@ -130,7 +138,6 @@ export default function Settings() {
       localStorage.setItem('profile-location', location.trim());
       localStorage.setItem('profile-website', website.trim());
       localStorage.setItem('profile-skills', skills.trim());
-      localStorage.setItem('target-exam', exam);
       setEditAbout(false);
       showToast('ok', 'Profile saved');
     } catch (e: any) {
@@ -141,7 +148,6 @@ export default function Settings() {
   };
 
   const skillList = skills.split(',').map((s) => s.trim()).filter(Boolean);
-  const examLabelOf = (v: string) => EXAMS.find((x) => x.value === v)?.label;
 
   // ---- Billing (real subscription + payment history from the payments API) ----
   const [promoDismissed, setPromoDismissed] = useState(() => localStorage.getItem('promo-annual-dismissed') === '1');
@@ -399,7 +405,7 @@ export default function Settings() {
                     Student Learning Analytics & Performance
                   </h2>
                   <p className="text-sm text-slate-500 dark:text-gray-400 mt-1 max-w-xl">
-                    View your comprehensive exam readiness grade, projected score boosts, syllabus mastery breakdown, and priority topics for revision.
+                    See your practice results, topic by topic, and what to revise next.
                   </p>
                 </div>
 
@@ -459,13 +465,7 @@ export default function Settings() {
               {/* Left: Experience + About me */}
               <div className="md:col-span-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a1a1b] p-6 space-y-6">
                 {!isTeacher && (
-                  <div>
-                    <h3 className="text-[15px] font-bold text-slate-900 dark:text-white mb-2">Preparing for</h3>
-                    <div className="flex items-center gap-2 text-[14px] text-slate-600 dark:text-gray-300">
-                      <GraduationCap className="w-4 h-4 text-indigo-500 shrink-0" />
-                      {examLabelOf(exam) || 'Set your target exam in the General tab'}
-                    </div>
-                  </div>
+                  <PreparingFor onChange={() => setTab('learning')} />
                 )}
 
                 <div>
@@ -625,14 +625,6 @@ export default function Settings() {
                 <Field label="Email">
                   <input value={user?.email || ''} disabled className={cn(inputCls, 'opacity-60 cursor-not-allowed')} />
                 </Field>
-                {!isTeacher && (
-                  <Field label="Target exam">
-                    <select value={exam} onChange={(e) => setExam(e.target.value)} className={inputCls}>
-                      <option value="">Select your exam…</option>
-                      {EXAMS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
-                    </select>
-                  </Field>
-                )}
               </div>
               <div className="mt-5">
                 <button onClick={saveProfile} disabled={savingProfile}

@@ -1,12 +1,13 @@
 import {
   StudentLearningState, Metric, EvidenceItem, Observations, Analysis, Weakness, ReadinessDimensions,
-  TopicObservation, GoalGap, CurrentPriority, Readiness, Severity,
+  TopicObservation, BaselineObservation, GoalGap, CurrentPriority, Readiness, Severity,
   LEARNING_STATE_ALGORITHM_VERSION,
 } from '../types/learningState.types';
 import { studentGoalService } from './studentGoal.service';
 import { masteryEngine } from '../core/intelligence/MasteryEngine';
 import { quizAttemptsService } from './tests/quizAttempts.service';
 import { UserStatsService } from './userStats.service';
+import { userProfileService } from './userProfile.service';
 import { logger } from '../utils/logger';
 
 /**
@@ -19,6 +20,7 @@ import { logger } from '../utils/logger';
  *   concept mastery          → MasteryEngine                       (already EMA + confidence)
  *   streak / overall accuracy→ UserStats
  *   goal                     → StudentGoalService
+ *   baseline check           → BaselineAssessmentService, stored on the profile
  *
  * What this service adds is only what genuinely did not exist anywhere: severity, measurement
  * confidence, root-cause classification, priority, readiness dimensions, freshness, and the
@@ -66,6 +68,17 @@ export function confidenceFromSample(sampleSize: number): number {
   return Math.min(0.95, 1 - Math.exp(-sampleSize / 12));
 }
 
+/** The stored baseline, when it was taken for the exam the student is preparing for now. */
+function baselineFrom(profile: any): BaselineObservation | null {
+  const b = profile?.baselineSummary;
+  if (!b?.examId || !b.evidence || (profile.examId && profile.examId !== b.examId)) return null;
+  return {
+    examId: b.examId, completedAt: b.completedAt, selfReportedLevel: b.selfReportedLevel ?? null, assessedLevel: b.assessedLevel ?? null, evidence: b.evidence,
+    subjects: (b.subjectBreakdown ?? []).map((s: any) => ({ subject: s.subject, attempted: s.attempted, correct: s.correct, estimate: s.estimate ?? null })),
+    priorities: b.priorities ?? [],
+  };
+}
+
 export class LearningStateService {
   private statsService = new UserStatsService();
 
@@ -80,7 +93,7 @@ export class LearningStateService {
     const degraded: string[] = [];
     const now = Date.now();
 
-    const [goal, progress, masteryList, stats] = await Promise.all([
+    const [goal, progress, masteryList, stats, profile] = await Promise.all([
       studentGoalService.getGoal(userId).catch(() => { degraded.push('goal'); return null; }),
       quizAttemptsService.getProgressReport(userId).catch((e: any) => {
         logger.warn('[LearningState] progress report unavailable', { userId, error: e?.message });
@@ -95,6 +108,7 @@ export class LearningStateService {
         degraded.push('mastery'); return [];
       }),
       this.statsService.getUserStats(userId).catch(() => { degraded.push('userStats'); return null; }),
+      userProfileService.getProfile(userId).catch(() => { degraded.push('profile'); return null; }),
     ]);
 
     const masteryByTopic = new Map<string, any>();
@@ -102,10 +116,10 @@ export class LearningStateService {
       masteryByTopic.set((m.topic || m.title || m.conceptId || '').toLowerCase(), m);
     }
 
-    const observations = this.buildObservations(progress, masteryByTopic, stats, degraded);
+    const observations = this.buildObservations(progress, masteryByTopic, stats, degraded, baselineFrom(profile));
     const analysis = this.buildAnalysis(observations);
     const goalGap = this.buildGoalGap(goal, observations);
-    const currentPriority = this.buildPriority(analysis);
+    const currentPriority = this.buildPriority(analysis, observations.baseline ?? null);
     const readiness = this.buildReadiness(observations, analysis, goalGap, degraded);
 
     const lastEvidenceAt = observations.topics.reduce<number | null>(
@@ -136,6 +150,7 @@ export class LearningStateService {
     masteryByTopic: Map<string, any>,
     stats: any | null,
     degraded: string[],
+    baseline: BaselineObservation | null = null,
   ): Observations {
     const topics: TopicObservation[] = [];
 
@@ -194,6 +209,7 @@ export class LearningStateService {
       assessmentsCompleted: completed != null
         ? available(completed, null)
         : unavailable('progress report dependency failed'),
+      baseline,
     };
   }
 
@@ -343,8 +359,20 @@ export class LearningStateService {
   }
 
   /** The single most important output: what to work on next, and why — as codes, not a score. */
-  private buildPriority(analysis: Analysis): CurrentPriority {
+  private buildPriority(analysis: Analysis, baseline: BaselineObservation | null): CurrentPriority {
     const top = analysis.weaknesses[0];
+    // Before there is practice to go on, the baseline's first gap is the best place to start.
+    const first = baseline?.priorities[0];
+    if (!top && analysis.strengths.length === 0 && baseline && first) {
+      return {
+        status: 'AVAILABLE',
+        topicId: first.topic.toLowerCase(),
+        topicLabel: first.topic,
+        priority: first.kind === 'weak' ? 'MODERATE' : 'LOW',
+        reasonCodes: [first.kind === 'weak' ? 'BASELINE_WEAK' : 'BASELINE_CHECK'],
+        evidence: [{ kind: 'baseline', summary: `Starting check: ${first.reason}`, lastObservedAt: baseline.completedAt }],
+      };
+    }
     if (!top) {
       return {
         status: analysis.weaknesses.length === 0 && analysis.strengths.length === 0

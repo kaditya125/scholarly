@@ -358,7 +358,7 @@ describe('J.7.1 the legacy bank cannot enter the canonical path', () => {
    */
   it('26. AdaptiveCat still serves onboarding — through the LLM, with no bank', () => {
     const src = codeOnly(read('services/adaptiveCat.service.ts'));
-    expect(src).toContain('generateAdaptiveBatch');
+    expect(src).toContain('prepareQuestions');
     expect(src).toContain('this.llm.generateResponse');
     expect(src).not.toContain('INSTANT_QUESTION_BANK');
   });

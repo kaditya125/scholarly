@@ -276,12 +276,15 @@ test('static invariants across auth and onboarding pages remain intact', () => {
 
   const onboardingSrc = readSrc('pages/Onboarding.tsx');
   assert.equal(/resetAssessment/.test(onboardingSrc), false);
-  assert.match(onboardingSrc, /step\.key\s*!==\s*'target'/);
-  assert.match(onboardingSrc, /profileRef\.current/);
-  assert.match(onboardingSrc, /if\s*\(!isOnboardingComplete\(updated\)\)/);
+  // Saves run in order, so an older answer never overwrites a newer one.
+  assert.match(onboardingSrc, /queue\.current\.catch\(\(\) => \{\}\)\.then\(\(\) => updateProfile\(/);
+  // The page is left only after the server confirms completion.
+  assert.match(onboardingSrc, /if\s*\(!isOnboardingComplete\(updated[^)]*\)\)/);
 
   const baselineSrc = readSrc('pages/BaselineAssessmentEngine.tsx');
-  assert.match(baselineSrc, /autoStart:\s*false/);
+  // Opening the page only reads the plan. Questions are prepared when the student presses Start.
+  assert.match(baselineSrc, /onStart=\{\(\) => void start\(\)\}/);
+  assert.equal(/useEffect\([^\n]*start\(/.test(baselineSrc), false);
 
   const useProfileSrc = readSrc('hooks/api/useProfile.ts');
   assert.match(useProfileSrc, /isOnboardingSkipped/);

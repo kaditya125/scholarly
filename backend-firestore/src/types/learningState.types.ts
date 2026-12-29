@@ -60,7 +60,7 @@ export interface Metric<T> {
 
 /** One citable fact supporting a metric. Kept small: ids and aggregates, never question content. */
 export interface EvidenceItem {
-  kind: 'quiz_attempts' | 'test_attempts' | 'mastery' | 'streak' | 'planner' | 'goal' | 'syllabus';
+  kind: 'quiz_attempts' | 'test_attempts' | 'mastery' | 'streak' | 'planner' | 'goal' | 'syllabus' | 'baseline';
   /** e.g. "40 attempts across 6 quizzes" */
   summary: string;
   /** How many underlying observations back this. Drives confidence. */
@@ -159,6 +159,22 @@ export interface Observations {
   syllabusCoverage: Metric<number>;
   /** Volume of assessment activity, used to gate claims. */
   assessmentsCompleted: Metric<number>;
+  /**
+   * The onboarding baseline for the student's current exam, or null when there isn't one. It is
+   * about 20 questions, so it stays apart from topics and never counts as practice evidence.
+   */
+  baseline?: BaselineObservation | null;
+}
+
+export interface BaselineObservation {
+  examId: string;
+  completedAt: number;
+  /** What the student said about themselves, and what the answers point to. Never merged. */
+  selfReportedLevel: string | null;
+  assessedLevel: string | null;
+  evidence: 'low' | 'moderate' | 'high';
+  subjects: Array<{ subject: string; attempted: number; correct: number; estimate: number | null }>;
+  priorities: Array<{ subject: string; topic: string; kind: 'weak' | 'check'; reason: string }>;
 }
 
 // ─── Analysis (interpretation of facts) ─────────────────────────────────────────────────────
