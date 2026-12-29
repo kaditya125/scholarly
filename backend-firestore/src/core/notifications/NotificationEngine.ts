@@ -45,6 +45,8 @@ export interface NotificationPayload {
   correlationId?: string;
   templateId?: string;
   templateVariables?: Record<string, string>;
+  /** Set once the inbox entry exists, so a delayed push or email does not write it again. */
+  inAppId?: string;
 }
 
 const SAFE_INTERNAL_PATH_RE = /^\/(?![/\\])/;
@@ -72,7 +74,8 @@ const NotificationSchema = z.object({
   metadata: z.record(z.any()).optional(),
   correlationId: z.string().optional(),
   templateId: z.string().optional(),
-  templateVariables: z.record(z.string()).optional()
+  templateVariables: z.record(z.string()).optional(),
+  inAppId: z.string().max(200).optional()
 });
 
 export class NotificationValidator {

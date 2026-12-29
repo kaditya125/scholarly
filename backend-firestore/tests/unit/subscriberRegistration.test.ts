@@ -18,6 +18,11 @@ jest.mock('../../src/core/automation/engine/AutomationExecutionRepository', () =
   automationExecutionRepository: { listWorkflows: jest.fn().mockResolvedValue([]) },
 }));
 
+// The inbox lives in Firestore too; what is counted here is events, not what is stored.
+jest.mock('../../src/services/notification/notification.service', () => ({
+  notificationService: { notifyInApp: jest.fn().mockResolvedValue(true) },
+}));
+
 import { eventBus } from '../../src/core/events/EventBus';
 import { registerEventSubscribers } from '../../src/core/events/subscribers';
 

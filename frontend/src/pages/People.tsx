@@ -71,8 +71,8 @@ export default function People() {
       return p;
     }, { replace: true });
   };
-  const [rawSearch, setRawSearch] = useState('');
-  const [search, setSearch] = useState('');
+  const [rawSearch, setRawSearch] = useState(searchParams.get('q') ?? '');
+  const [search, setSearch] = useState(rawSearch);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);

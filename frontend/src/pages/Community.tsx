@@ -196,13 +196,15 @@ function StartPost({
 function DiscussionCard({
   discussion: d,
   onVote,
+  initiallyOpen = false,
 }: {
   discussion: CommunityDiscussion;
   onVote: (id: string) => void;
+  initiallyOpen?: boolean;
 }) {
   const { user } = useAuth();
   const currentUid = user?.uid;
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyOpen);
   const [reply, setReply] = useState("");
   const {
     discussion: full,
@@ -468,6 +470,12 @@ function DiscussionsForum() {
 
   const { discussions, isLoading, createDiscussion, isCreating, vote } = useDiscussions(filters);
 
+  // A notification links to one discussion, which may not be on the first page or match the filters.
+  const [searchParams] = useSearchParams();
+  const openId = searchParams.get("open") ?? undefined;
+  const { discussion: linked } = useDiscussion(openId);
+  const shown = linked ? [linked, ...discussions.filter((d) => d.id !== linked.id)] : discussions;
+
   // Dynamically compute all unique topics present in real data + curriculum
   const availableTopics = useMemo(() => {
     const set = new Set<string>();
@@ -660,7 +668,7 @@ function DiscussionsForum() {
           <div className="flex items-center justify-center py-16">
             <Loader2 className="w-6 h-6 text-[#8ba32b] dark:text-[#c8e558] animate-spin" />
           </div>
-        ) : discussions.length === 0 ? (
+        ) : shown.length === 0 ? (
           <div className="p-12 text-center bg-white dark:bg-[#141416] border border-slate-200/90 dark:border-white/10 rounded-2xl shadow-2xs space-y-2">
             <MessageSquare className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
             <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white">No discussions found</h3>
@@ -670,8 +678,8 @@ function DiscussionsForum() {
           </div>
         ) : (
           <div className="space-y-3">
-            {discussions.map((d) => (
-              <DiscussionCard key={d.id} discussion={d} onVote={vote} />
+            {shown.map((d) => (
+              <DiscussionCard key={d.id} discussion={d} onVote={vote} initiallyOpen={d.id === openId} />
             ))}
           </div>
         )}

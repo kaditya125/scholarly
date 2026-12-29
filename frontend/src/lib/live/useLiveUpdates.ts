@@ -38,6 +38,9 @@ if (typeof document !== 'undefined') {
   sync();
 }
 
+/** For code outside a component; returns the unsubscribe function. */
+export const subscribeToLive = (listener: (e: LiveEvent) => void) => live.subscribe(listener);
+
 /** Calls `onEvent` for live signals while mounted. Pass `groupId` to include that group's channels. */
 export function useLiveUpdates(onEvent: (e: LiveEvent) => void, opts: { enabled: boolean; uid?: string; groupId?: string }) {
   const handler = useRef(onEvent);

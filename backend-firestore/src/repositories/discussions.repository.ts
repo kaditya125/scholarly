@@ -276,6 +276,14 @@ export class DiscussionsRepository {
     return { liked, likeCount };
   }
 
+  /** Who to tell about activity: the person who asked and, given a response, who wrote it. */
+  async getOwner(id: string, responseId?: string): Promise<{ authorId?: string; title: string; responderId?: string } | null> {
+    const ref = this.collection.doc(id);
+    const [doc, response] = await Promise.all([ref.get(), responseId ? ref.collection('responses').doc(responseId).get() : null]);
+    const data = doc.data();
+    return data ? { authorId: data.authorId, title: String(data.title || 'your discussion').slice(0, 60), responderId: response?.data()?.authorId } : null;
+  }
+
   async addResponse(discussionId: string, authorId: string, text: string): Promise<DiscussionResponseItem> {
     const docRef = this.collection.doc(discussionId);
     const doc = await docRef.get();

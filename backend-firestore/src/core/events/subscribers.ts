@@ -255,13 +255,18 @@ export function registerEventSubscribers(): { registered: boolean } {
   });
 
   eventBus.subscribe('podcast.completed', async (payload) => {
-    const notification = NotificationFactory.createLearningAlert(
-      payload.userId,
-      'Podcast Ready',
-      `Your podcast has been successfully generated (${Math.round(payload.durationMs / 60000)} mins).`,
-      `/podcasts?id=${payload.podcastId}`
-    );
-    await eventBus.publish('notification.created', notification);
+    const minutes = Math.max(1, Math.round(payload.durationMs / 60000));
+    await eventBus.publish('notification.created', {
+      ...NotificationFactory.createLearningAlert(
+        payload.userId,
+        'Your podcast is ready',
+        `It is ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} long.`,
+        `/podcasts?id=${payload.podcastId}`
+      ),
+      type: 'podcast.ready',
+      targetId: payload.podcastId,
+      dedupeKey: `podcast-ready-${payload.podcastId}`,
+    });
   });
 
   eventBus.subscribe('podcast.failed', async (payload) => {
@@ -269,8 +274,12 @@ export function registerEventSubscribers(): { registered: boolean } {
       userId: payload.userId,
       category: 'system' as const,
       type: 'podcast.failed',
-      title: 'Podcast Generation Failed',
-      body: `We couldn't generate your podcast. Reason: ${payload.error}`,
+      title: 'Your podcast could not be made',
+      // The error itself is in the logs: it is ours to read, not the student's.
+      body: 'Nothing was saved. Please try again in a while.',
+      actionUrl: '/podcasts',
+      targetId: payload.podcastId,
+      dedupeKey: `podcast-failed-${payload.podcastId}`,
       priority: 'high' as const
     };
     await eventBus.publish('notification.created', notification);
@@ -282,7 +291,9 @@ export function registerEventSubscribers(): { registered: boolean } {
       category: 'administrative' as const,
       type: 'user.welcome',
       title: 'Welcome to Sadhya',
-      body: 'Get started by creating your first AI Notebook.',
+      body: 'Your account is ready.',
+      actionUrl: '/dashboard',
+      dedupeKey: 'welcome',
       priority: 'low' as const
     };
     await eventBus.publish('notification.created', notification);
@@ -295,7 +306,7 @@ export function registerEventSubscribers(): { registered: boolean } {
       type: 'notebook.ready',
       title: 'Knowledge Base Ready',
       body: 'Your notebook has been fully processed and is ready for AI interactions.',
-      actionUrl: `/notebooks/${payload.notebookId}`,
+      actionUrl: `/notebooks?open=${payload.notebookId}`,
       priority: 'medium' as const
     };
     await eventBus.publish('notification.created', notification);

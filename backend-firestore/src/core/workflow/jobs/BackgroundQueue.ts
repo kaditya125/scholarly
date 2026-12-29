@@ -130,6 +130,7 @@ export class BackgroundQueue {
 
   /** No broker, or it refused the job (e.g. quota): the inbox needs neither, so the student still gets it. */
   private async deliverInApp(payload: NotificationPayload, reason: string): Promise<void> {
+    if (payload.inAppId) return; // only its push or email was waiting
     logger.warn(`[BackgroundQueue] Notification ${payload.type} delivered in-app only (${reason})`);
     // Required lazily: the service reaches Firestore, which importing the queue must not do.
     const { notificationService } = require('../../../services/notification/notification.service');

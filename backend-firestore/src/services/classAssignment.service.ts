@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { notifyAssignment } from './notification/eventNotifications';
 import { db } from '../config/firebase';
 import { classRepository } from '../repositories/class.repository';
 import { classAssignmentRepository } from '../repositories/classAssignment.repository';
@@ -138,6 +139,7 @@ export class ClassAssignmentService {
     if (to === 'published') patch.publishedAt = now;
     await classAssignmentRepository.update(assignmentId, patch);
     logger.info('[ClassAssignment] Transition', { assignmentId, from: record.status, to, teacherUid });
+    if (to === 'published') void notifyAssignment({ id: assignmentId, classId, title: record.title, ownerUid: teacherUid });
     return { ...record, ...patch, status: to };
   }
 

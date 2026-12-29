@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { notifyResult, weakTopicNames } from '../notification/eventNotifications';
 import { quizAttemptsRepository } from '../../repositories/quizAttempts.repository';
 import {
   QuizAttempt,
@@ -282,6 +283,12 @@ export class QuizAttemptsService {
 
     // Scoring + persistence is the source of truth and must always succeed.
     await quizAttemptsRepository.update(id, patch);
+
+    // The marks are saved, so the result exists. The id is the attempt's: marked twice, told once.
+    void notifyResult({
+      userId, attemptId: id, kind: 'quiz', title: attempt.title, score, maxMarks,
+      weakTopics: weakTopicNames(topicBreakdown), actionUrl: `/quiz/attempts/${id}`,
+    });
 
     // Everything below is best-effort enrichment — never let it fail the submission.
     await this.rollIntoGlobalStats(userId, { accuracy, weakTopics, strongTopics, weakTopicDetails, title: attempt.title })

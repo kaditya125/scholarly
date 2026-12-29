@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import { studyGroupRepository } from '../repositories/studyGroup.repository';
 import { connectionRepository } from '../repositories/connection.repository';
 import { notificationService } from './notification/notification.service';
+import { notifyGroupChange } from './notification/eventNotifications';
 import { StudyGroup } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -134,10 +135,13 @@ export class StudyGroupService {
     if (code.length !== CODE_LENGTH) throw new StudyGroupError('INVALID_CODE', 'That invite code is not valid.');
     const found = await studyGroupRepository.findByInviteCode(code);
     if (!found) throw new StudyGroupError('INVALID_CODE', 'That invite code is not valid.');
+    let joined = false; // reassigned, not only set: the transaction may retry
     const group = await studyGroupRepository.mutate(found.id, (g) => {
+      joined = false;
       if (g.inviteCode !== code) throw new StudyGroupError('INVALID_CODE', 'That invite code is not valid.');
       if (isMember(g, userId)) return null;
       if (g.memberIds.length >= MAX_GROUP_MEMBERS) throw new StudyGroupError('GROUP_FULL', `This group is full (${MAX_GROUP_MEMBERS} members).`);
+      joined = true;
       return {
         memberIds: [...g.memberIds, userId],
         members: [...g.members, { userId, role: 'member', joinedAt: Date.now() }],
@@ -145,6 +149,7 @@ export class StudyGroupService {
       };
     });
     if (!group) throw new StudyGroupError('INVALID_CODE', 'That invite code is not valid.');
+    if (joined) await notifyGroupChange('joined', group, userId, group.ownerId, group.updatedAt ?? Date.now());
     return group;
   }
 
@@ -219,18 +224,23 @@ export class StudyGroupService {
         updatedAt: Date.now(),
       };
     });
+    await notifyGroupChange('removed', group, userId, memberId, group.updatedAt ?? Date.now());
     return this.toDetail(group);
   }
 
   async setRole(groupId: string, userId: string, memberId: string, role: unknown): Promise<StudyGroupDetail> {
     if (role !== 'admin' && role !== 'member') throw new StudyGroupError('INVALID_REQUEST', "role must be 'admin' or 'member'");
+    let changed = false;
     const group = await this.mutateAs(groupId, userId, 'admin', (g) => {
+      changed = false;
       const target = g.members.find((m) => m.userId === memberId);
       if (!target) throw new StudyGroupError('NOT_FOUND', 'That person is not in this group.');
       if (memberId === g.ownerId) throw new StudyGroupError('FORBIDDEN', "The owner's role cannot be changed.");
       if (target.role === role) return null;
+      changed = true;
       return { members: g.members.map((m) => (m.userId === memberId ? { ...m, role } : m)), updatedAt: Date.now() };
     });
+    if (changed && role === 'admin') await notifyGroupChange('made_admin', group, userId, memberId, group.updatedAt ?? Date.now());
     return this.toDetail(group);
   }
 

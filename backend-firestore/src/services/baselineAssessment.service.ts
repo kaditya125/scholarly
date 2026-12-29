@@ -1,4 +1,5 @@
 import { db } from '../config/firebase';
+import { notifyStartingCheck } from './notification/eventNotifications';
 import { adaptiveCatService, AdaptiveGenerationError, type AdaptiveQuestion } from './adaptiveCat.service';
 import { gradeBaselineSubmission } from './baselineGrading';
 import { logger } from '../utils/logger';
@@ -508,6 +509,10 @@ export class BaselineAssessmentService {
         ungradable: summary.ungradable, correctCount: summary.correctCount, accuracyPct: summary.accuracyPct, gradedAt: now, gradedBy: 'SERVER',
       },
     }, { merge: true });
+    void notifyStartingCheck(userId, {
+      attemptId: String(claim.attemptId), correct: analysis.correct, asked: analysis.asked,
+      weakTopics: analysis.topics.filter((t) => t.status === 'weak').map((t) => t.topic),
+    });
 
     try {
       const { baselineReconciliationService } = await import('./baselineReconciliation.service');

@@ -1,4 +1,5 @@
 import { testsRepository } from '../../repositories/tests.repository';
+import { notifyResult, weakTopicNames } from '../notification/eventNotifications';
 import { TestAttempt, MockTest, Question } from '../../types/tests.types';
 import { PlannerService } from '../planner.service';
 import { UserStatsService } from '../userStats.service';
@@ -173,6 +174,13 @@ export class ResultAnalysisService {
     };
 
     await testsRepository.saveTestAttempt(attempt);
+
+    // Marks go to the student they belong to, once per attempt. This older path has no result page of its own.
+    void notifyResult({
+      userId: attempt.userId, attemptId: attempt.id, kind: 'test', title: test.title, score,
+      maxMarks: questions.length * test.positiveMarks, actionUrl: '/report',
+      weakTopics: weakTopicNames([...byTopic].map(([topic, s]) => ({ topic, correct: s.correct, total: s.attempted }))),
+    });
 
     // ── Emit learning evidence ────────────────────────────────────────────────────────────
     // Fire-and-forget and fully guarded: a failure to record evidence must never fail the

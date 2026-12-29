@@ -7,7 +7,6 @@ import { useProfile } from '../hooks/api/useProfile';
 import { useExamDraft } from '../hooks/useExamDraft';
 import { BrandMark } from '../components/auth/AuthShell';
 import { ExamPattern, ExamPicker, LevelPicker, PreferenceFields, StructureFields, SubjectPicker, TargetFields } from '../components/onboarding/ExamFields';
-import { sendRealNotification } from '../lib/api/realtimeNotifications';
 import { studentGoalApi } from '../lib/api/studentGoal';
 import { clearOnboardingSkipped, isOnboardingComplete, markOnboardingSkipped, ONBOARDING_COMPLETED_KEY } from '../lib/authFlow';
 import { selectionSummary, structureProblem, subjectProblem, targetProblem, targetText, type ExamConfig, type ExamSummary } from '../lib/examConfig';
@@ -178,13 +177,6 @@ export default function Onboarding() {
       if (!isOnboardingComplete(updated as LearningProfile)) throw new Error('not complete');
       clearOnboardingSkipped(user?.uid);
       localStorage.removeItem(stepMemory(user?.uid));
-      if (user?.uid && !isEditMode) {
-        sendRealNotification({
-          userId: user.uid, type: 'welcome', dedupeKey: 'welcome', category: 'system', title: `Welcome to Sadhya${firstName ? `, ${firstName}` : ''}`,
-          body: config.assessment.enabled ? `You’re set up for ${config.shortName}. Take the short starting check when you’re ready.` : `You’re set up for ${config.shortName}.`,
-          actionUrl: config.assessment.enabled ? '/baseline-assessment' : '/dashboard', priority: 'high',
-        }).catch(() => {});
-      }
       sessionStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
       navigate(isEditMode ? '/dashboard' : '/baseline-assessment', { replace: true });
     } catch (e: any) {

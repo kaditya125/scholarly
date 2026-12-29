@@ -73,41 +73,26 @@ export const SendInAppNotificationNode: WorkflowNodeHandler = {
       };
     }
 
-    const notifRef = inbox.doc();
-    const now = new Date().toISOString();
-    const safeActionUrl =
-      typeof config.actionUrl === 'string' && /^\/(?![/\\])/.test(config.actionUrl)
-        ? config.actionUrl
-        : '';
-    await notifRef.set({
-      id: notifRef.id,
+    const id = `automation-${ctx.executionId}`;
+    // Through the one service, so the student's mutes apply and the bell updates at once.
+    const { notificationService } = await import('../../../../services/notification/notification.service');
+    const delivered = await notificationService.notifyInApp({
       userId: studentId,
-      recipientId: studentId,
-      senderId: null,
+      dedupeKey: id,
       targetId: ctx.executionId,
-      title: String(config.title || 'Notification').slice(0, 100),
-      body: String(config.body || '').slice(0, 500),
-      message: String(config.body || '').slice(0, 500),
+      title: String(config.title || 'Notification'),
+      body: String(config.body || ''),
       category: config.category || 'learning',
       type: 'automation.message',
       priority: 'medium',
-      actionUrl: safeActionUrl,
-      actions: [],
-      actionState: null,
+      actionUrl: typeof config.actionUrl === 'string' ? config.actionUrl : '',
       metadata: { workflowExecutionId: ctx.executionId },
-      isRead: false,
-      read: false,
-      isArchived: false,
-      archived: false,
-      createdAt: now,
-      updatedAt: now,
-      workflowExecutionId: ctx.executionId
     });
 
     return {
-      notificationId: notifRef.id,
+      notificationId: id,
       userId: studentId,
-      delivered: true,
+      delivered,
       simulated: false,
       idempotentReplay: false
     };

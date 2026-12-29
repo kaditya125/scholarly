@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { notifyDocument } from './notification/eventNotifications';
 import * as crypto from 'crypto';
 import { env } from '../config/env';
 import { sourceRepository } from '../repositories/source.repository';
@@ -220,11 +221,13 @@ export class SourceService {
       });
       
       await notebookService.addTimelineEvent(source.notebookId, 'DOCUMENT_INDEXED', `Successfully indexed ${source.title} (${chunks.length} chunks)`);
+      void notifyDocument(source.userId, { sourceId: source.id, notebookId: source.notebookId, title: source.title }, true);
 
     } catch (error: any) {
       console.error(`Failed to process source ${source.id}:`, error);
       try {
         await sourceRepository.updateSource(source.notebookId, source.id, { status: 'FAILED' });
+        void notifyDocument(source.userId, { sourceId: source.id, notebookId: source.notebookId, title: source.title }, false);
       } catch (updateError) {
         // Ignore errors if the document was already deleted
       }
