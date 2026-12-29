@@ -16,6 +16,8 @@ import { useProfile } from '../hooks/api/useProfile';
 import { uploadAvatar, UploadProgress } from '../lib/api/avatar';
 import { cn } from '../lib/utils';
 import { api } from '../lib/api/client';
+import { companionPairApi } from '../lib/api/companionPair';
+import { deleteAccount } from '../lib/companion/deleteAccount';
 import { notifyEntitlementChanged } from '../hooks/usePlan';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { UpgradeModal } from '../components/monetization/UpgradeModal';
@@ -346,7 +348,10 @@ export default function Settings() {
     if (!auth.currentUser) return;
     if (!window.confirm('This permanently deletes your account and cannot be undone. Continue?')) return;
     setBusy('delete');
-    try { await deleteUser(auth.currentUser); navigate('/'); }
+    try {
+      await deleteAccount(auth.currentUser, { forget: companionPairApi.forgetAll, deleteUser, storage: window.localStorage });
+      navigate('/');
+    }
     catch (e: any) {
       if (e?.code === 'auth/requires-recent-login') showToast('err', 'For security, sign in again, then retry deleting your account.');
       else showToast('err', e?.message || 'Could not delete account');
