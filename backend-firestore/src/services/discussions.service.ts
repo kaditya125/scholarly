@@ -1,5 +1,6 @@
 import { DiscussionsRepository } from '../repositories/discussions.repository';
 import { Discussion, DiscussionResponseItem } from '../types';
+import { notifyDiscussion } from './notification/eventNotifications';
 
 export class DiscussionsService {
   private repository = new DiscussionsRepository();
@@ -73,11 +74,16 @@ export class DiscussionsService {
     if (!text || !text.trim()) {
       throw new Error('Response text cannot be empty');
     }
-    return this.repository.addResponse(discussionId, currentUid, text.trim());
+    const response = await this.repository.addResponse(discussionId, currentUid, text.trim());
+    const d = await this.repository.getOwner(discussionId).catch(() => null);
+    if (d) void notifyDiscussion('reply', d.authorId, currentUid, { id: discussionId, title: d.title, responseId: response.id, text: response.text });
+    return response;
   }
 
   async setBestResponse(discussionId: string, responseId: string, currentUid: string): Promise<void> {
-    return this.repository.setBestResponse(discussionId, responseId, currentUid);
+    await this.repository.setBestResponse(discussionId, responseId, currentUid);
+    const d = await this.repository.getOwner(discussionId, responseId).catch(() => null);
+    if (d) void notifyDiscussion('best_answer', d.responderId, currentUid, { id: discussionId, title: d.title, responseId });
   }
 
   async setStatus(discussionId: string, status: 'active' | 'resolved' | 'closed', currentUid: string): Promise<void> {

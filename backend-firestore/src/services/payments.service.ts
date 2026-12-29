@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { notifyPayment } from './notification/eventNotifications';
 import Razorpay from 'razorpay';
 import * as admin from 'firebase-admin';
 import { db } from '../config/firebase';
@@ -676,6 +677,9 @@ export class PaymentsService {
     orderType?: 'subscription' | 'class_purchase';
     classTitle?: string;
   }): Promise<boolean> {
+    void notifyPayment('succeeded', params.userId, {
+      orderId: params.orderId, planName: params.planName, amountRupees: params.amountRupees, until: params.currentPeriodEnd,
+    });
     try {
       const userSnap = await db.collection('users').doc(params.userId).get();
       if (!userSnap.exists) {
@@ -838,6 +842,8 @@ export class PaymentsService {
         if (snap.exists && (snap.data() as any).status === 'created') {
           await ref.set({ status: 'failed', failedAt: Date.now(), updatedAt: Date.now() }, { merge: true });
           console.log(`[payments] PAYMENT_FAILED order=${orderId} (via webhook)`);
+          const { userId } = snap.data() as any;
+          if (userId) void notifyPayment('failed', userId, { orderId });
         }
         return { handled: true };
       }
@@ -1071,6 +1077,7 @@ export class PaymentsService {
     amountRupees: number;
     method?: string;
   }): Promise<boolean> {
+    void notifyPayment('refunded', params.userId, { orderId: params.orderId, amountRupees: params.amountRupees });
     try {
       const userDoc = await db.collection('users').doc(params.userId).get();
       const userData = userDoc.data();
