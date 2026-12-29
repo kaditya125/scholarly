@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   AlertCircle, Bell, BookOpen, Bot, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap, Headphones,
-  Lightbulb, Megaphone, MessageCircle, MessagesSquare, Shield, UserCheck, UserPlus, Users,
+  Lightbulb, Megaphone, MessageCircle, MessagesSquare, Shield, Sparkles, UserCheck, UserPlus, Users,
 } from 'lucide-react';
 import type { NotificationPayload } from './api/notifications';
 
@@ -48,11 +48,26 @@ const ICONS: [RegExp, React.ElementType][] = [
   [/^companion\./, Lightbulb],
   [/^payment\./, CreditCard],
   [/^profile$/, GraduationCap],
+  [/^welcome$|^user\.welcome$/, Sparkles],
+  [/^ai_message$/, MessageCircle],
   [/^security/, Shield],
 ];
 
 export function notificationIcon({ type, category }: Kind): React.ElementType {
   return ICONS.find(([pattern]) => pattern.test(type))?.[1] ?? (category === 'learning' ? BookOpen : Bell);
+}
+
+const TONES: Record<string, string> = {
+  messages: 'bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300',
+  connections: 'bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300',
+  learning: 'bg-primary-100 text-primary-600 dark:bg-[#c8e558]/15 dark:text-[#c8e558]',
+  results: 'bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300',
+  system: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-400/15 dark:text-indigo-300',
+};
+
+/** One colour per tab, so a row says what it is about before it is read. Red only for a failure. */
+export function notificationTone(n: Kind): string {
+  return /failed$/.test(n.type) ? 'bg-rose-100 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300' : TONES[tabOf(n)];
 }
 
 const DAY = 86400000;

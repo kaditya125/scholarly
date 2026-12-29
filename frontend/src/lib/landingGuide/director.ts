@@ -80,6 +80,8 @@ export class DuoDirector {
     // The pointer still resting on what was just clicked asks nothing new
     if (sameThing && top.priority === PRIORITY.feedback && scene.priority === PRIORITY.explain) return false;
     if (top && scene.priority < top.priority && !sameThing && !this.left) return false;
+    // Something more important is already next in line
+    if (this.waiting && scene.priority < this.waiting.priority) return false;
     if (this.paused) return false;
     clearTimeout(this.timer);
     // Let a running explanation finish at least a readable part of its line

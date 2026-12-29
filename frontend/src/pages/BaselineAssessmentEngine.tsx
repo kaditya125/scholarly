@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Loader2 } from 'lucide-react';
+import { useCompanionPlace } from '../lib/companion/pair/place';
 import { useAuth } from '../lib/AuthContext';
 import { useSeo } from '../lib/useSeo';
 import { useBaselinePlan } from '../hooks/api/useBaseline';
@@ -174,6 +175,7 @@ function Intro({ plan, onStart, onLater }: { plan: Extract<BaselinePlan, { statu
 
 function Asking({ turn, loading, onAnswer, onLater }: { turn: BaselineTurn; loading: boolean; onAnswer: (a: BaselineAnswer) => void; onLater: () => void }) {
   const q = turn.question!;
+  useCompanionPlace('baseline_question');
   const [picked, setPicked] = useState<string | null>(null);
   const [confidence, setConfidence] = useState<AnswerConfidence | null>(null);
   const shownAt = useRef(Date.now());

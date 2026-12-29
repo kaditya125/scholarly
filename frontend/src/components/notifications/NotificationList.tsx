@@ -23,7 +23,7 @@ export function NotificationTabs({ tab, onChange, idPrefix }: { tab: Notificatio
       ref={bar}
       role="tablist"
       aria-label="Filter notifications"
-      className="scrollbar-none flex gap-1 overflow-x-auto px-3 [mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-28px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="scrollbar-none flex gap-0.5 overflow-x-auto px-2 [mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-28px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {NOTIFICATION_TABS.map((t, i) => (
         <button
@@ -42,10 +42,10 @@ export function NotificationTabs({ tab, onChange, idPrefix }: { tab: Notificatio
             select(to);
           }}
           className={cn(
-            'shrink-0 cursor-pointer rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500',
+            'relative shrink-0 cursor-pointer px-2.5 pb-3 pt-1.5 text-[13px] font-medium transition-colors after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full focus-visible:rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500',
             tab === t.id
-              ? 'bg-slate-100 text-slate-900 dark:bg-white/10 dark:text-white'
-              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
+              ? 'text-slate-900 after:bg-primary-600 dark:text-white dark:after:bg-[#c8e558]'
+              : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
           )}
         >
           {t.label}
@@ -138,8 +138,8 @@ export function NotificationList({ tab, idPrefix, onOpen, className }: { tab: No
   else {
     content = groupNotificationsByDate(items).map(([label, group]) => (
       <section key={label} aria-label={label}>
-        <h3 className="px-4 pb-1 pt-4 text-[12px] font-medium text-slate-500 dark:text-slate-400">{label}</h3>
-        <ul className="divide-y divide-slate-100 dark:divide-white/[0.05]">
+        <h3 className="px-5 pb-1.5 pt-4 text-[12px] font-semibold text-slate-500 dark:text-slate-400">{label}</h3>
+        <ul className="space-y-0.5 px-2 pb-1">
           {group.map((n) => <NotificationItem key={n.id} notification={n} onOpen={onOpen} />)}
         </ul>
       </section>

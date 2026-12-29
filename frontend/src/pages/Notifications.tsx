@@ -26,8 +26,8 @@ export default function Notifications() {
           <Settings className="size-4" aria-hidden="true" /> Settings
         </Link>
       </header>
-      <div className="overflow-hidden border-y border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#161619] sm:rounded-xl sm:border">
-        <div className="border-b border-slate-100 py-2 dark:border-white/[0.06]">
+      <div className="overflow-hidden border-y border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#161619] sm:rounded-2xl sm:border">
+        <div className="border-b border-slate-200/80 px-1 pt-2 dark:border-white/[0.08]">
           <NotificationTabs tab={tab} onChange={setTab} idPrefix="page" />
         </div>
         <NotificationList tab={tab} idPrefix="page" className="min-h-[320px]" />

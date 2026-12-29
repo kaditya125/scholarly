@@ -21,7 +21,7 @@ class Safely extends React.Component<{ onFail: () => void; children: React.React
   }
 }
 
-export default function CompanionActor({ id, mode, held, paused, isDarkMode, boxRef, handleRef, onTouch, onFail }: {
+export default function CompanionActor({ id, mode, held, paused, isDarkMode, boxRef, handleRef, onTouch, onFail, walksIn = true }: {
   id: Speaker;
   mode: 'still' | '3d';
   /** Out of sight, waiting for its entrance. */
@@ -33,6 +33,8 @@ export default function CompanionActor({ id, mode, held, paused, isDarkMode, box
   handleRef: RefObject<StudentMascotHandle | null>;
   onTouch: TouchZoneHandler;
   onFail: () => void;
+  /** False: already standing there when first seen. */
+  walksIn?: boolean;
 }) {
   const [hitArea, setHitArea] = useState<HTMLDivElement | null>(null);
   return (
@@ -52,7 +54,7 @@ export default function CompanionActor({ id, mode, held, paused, isDarkMode, box
                 isDarkMode={isDarkMode}
                 isCompact={false}
                 controllerRef={handleRef}
-                initialClip={id === 'male' ? 'Walk_In' : 'Walk_In_Right'}
+                initialClip={!walksIn ? 'Idle_Breathing' : id === 'male' ? 'Walk_In' : 'Walk_In_Right'}
                 held={held}
                 paused={paused}
                 hitArea={hitArea}

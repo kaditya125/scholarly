@@ -71,3 +71,13 @@ export const helpdeskLimiter = rateLimit({
   message: { error: 'Too many helpdesk inquiries from this IP. Please wait a few minutes before asking again.' },
 });
 
+/** Per student, not per address: a whole class can share one connection. Runs after requireAuth. */
+export const companionLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  store: getStore(),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => (req as any).user?.uid ?? 'unknown',
+  message: { error: 'Too many requests. Please wait a minute.' },
+});
