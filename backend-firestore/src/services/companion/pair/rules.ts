@@ -34,7 +34,7 @@ export function adviceReply(facts: PairFacts, hi: boolean): RuleReply {
   }
   const weak = facts.weak[0];
   if (weak) return { intent: 'study_advice', actionId: 'practise_topic', topic: weak.topic, lines: [line('male', hi ? `${weak.topic} se shuru kijiye. Wahan ${weak.accuracy}% sahi hue hain, aur 10 sawaal kaafi honge.` : `Start with ${weak.topic}. You’re at ${weak.accuracy}% there, and 10 questions is enough for now.`, 'encouraging', 'Explain')] };
-  if (!facts.goal) return { intent: 'study_advice', actionId: 'open_settings', lines: [line('male', hi ? 'Pehle apna exam chun lijiye. Uske baad main sahi topic bata paunga.' : 'Choose your exam first. Then I can point you to the right topic.', 'encouraging', 'Explain')] };
+  if (!facts.goal) return { intent: 'study_advice', actionId: 'open_settings', lines: [line('male', hi ? 'Pehle apna exam chun lijiye. Uske baad sahi topic batana aasaan hoga.' : 'Choose your exam first. Then I can point you to the right topic.', 'encouraging', 'Explain')] };
   if (facts.suggestions[0]) return { intent: 'study_advice', actionId: 'suggestion_1_1', lines: [line('male', hi ? `${facts.goal} ke liye ek chhota set achha rahega. Neeche se shuru kar sakte hain.` : `A short set for ${facts.goal} is a good next step. You can start it below.`, 'encouraging', 'Explain')] };
   return { intent: 'study_advice', actionId: 'open_tests', lines: [line('male', hi ? 'Ek chhota practice set lagaiye. Usse pata chalega ki aage kya padhna hai.' : 'Do a short practice set. It will show what to study next.', 'encouraging', 'Explain')] };
 }
@@ -46,7 +46,7 @@ const ASKS = {
   practice: /\b(practi[sc]e|sawaal lag|questions? (?:do|de|lag)|quiz|mock|test (?:do|de|lag|start))\b/i,
 };
 
-export function ruleReply(req: RespondRequest, question: string | null, facts: PairFacts): RuleReply {
+export function ruleReply(req: RespondRequest, question: string | null, facts: PairFacts, visitor = false): RuleReply | null {
   const hi = req.lang === 'hi';
   if (question === null && req.trigger.type === 'event') {
     const { event, data } = req.trigger;
@@ -68,8 +68,11 @@ export function ruleReply(req: RespondRequest, question: string | null, facts: P
         return { intent: 'encourage', actionId: 'suggestion_1_1', lines: [line('female', hi ? 'Pichhle tests tough rahe. Aaj ek hi topic, chhota set, bina jaldi ke.' : 'The last tests were tough ones. Today, one topic, a short set, no hurry.', 'encouraging', 'Thumbs_Up')] };
       case 'returned':
         return { ...adviceReply(facts, hi), intent: 'encourage' };
-      default:
+      case 'weak_topic':
         return adviceReply(facts, hi);
+      default:
+        // The browser has its own fixed words for these
+        return null;
     }
   }
   const q = question ?? '';
@@ -80,10 +83,11 @@ export function ruleReply(req: RespondRequest, question: string | null, facts: P
       : `This is ${page.title}. ${page.does}${page.can.length ? ` You can ${page.can.join(', ')}.` : ''}`;
     return { intent: 'page_help', actionId: null, lines: [line('male', text.trim(), 'happy', 'Explain')] };
   }
+  if (visitor) return { intent: 'cannot_help', actionId: 'open_signup', lines: [line('male', hi ? 'Iska jawab abhi yahan nahi mil paya. Thodi der mein phir poochhiye, ya neeche help se baat kijiye.' : 'There’s no answer to that here right now. Try again in a bit, or use the help button below.', 'thinking')] };
   if (ASKS.progress.test(q)) return progressReply(facts, hi);
   if (ASKS.advice.test(q) || ASKS.practice.test(q)) return adviceReply(facts, hi);
   return {
     intent: 'cannot_help', actionId: 'ask_tutor',
-    lines: [line('male', hi ? 'Iska jawab main abhi theek se nahi de pa raha. Aapka sawaal tutor ke paas khol sakta hoon.' : 'I can’t answer that properly right now. I can open your question with the tutor.', 'thinking', 'Thinking')],
+    lines: [line('male', hi ? 'Iska jawab abhi yahan theek se nahi mil paya. Aapka sawaal tutor ke paas khol sakte hain.' : 'There’s no proper answer to that here right now. You can open the question with the tutor.', 'thinking', 'Thinking')],
   };
 }

@@ -37,7 +37,7 @@ export function usePairAction(uid: string | undefined) {
       case 'tutor':
         return now.current.navigate(`${window.location.pathname.startsWith('/teach') ? '/teach' : ''}/chat?prompt=${encodeURIComponent(run.prompt)}`);
       case 'remember':
-        await companionPairApi.remember(run.note);
+        await companionPairApi.remember(run.note, run.by);
         return void queryClient.invalidateQueries({ queryKey: ['pair_state', uid] });
       case 'local':
         if (run.what === 'break') return void openActivities();

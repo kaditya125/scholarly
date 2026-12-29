@@ -19,10 +19,20 @@ const OPENABLE: ReadonlySet<PageKey> = new Set<PageKey>([
 
 export interface OfferedAction { action: PairAction; hint: string }
 
-export function offeredActions(o: { facts: PairFacts; page: PageKey; lang: Lang; question: string | null; unread?: number }): OfferedAction[] {
+/** Someone without an account can only be shown public pages. */
+const FOR_VISITORS: PageKey[] = ['signup', 'signin', 'pricing', 'privacy', 'terms', 'refunds'];
+export function visitorActions(page: PageKey, lang: Lang): OfferedAction[] {
+  return FOR_VISITORS.filter((p) => p !== page).map((p) => {
+    const { title, does } = pageKnowledge(p);
+    return { action: { id: `open_${p}`, label: say(lang, `${title} kholo`, `Open ${title}`), level: 'recommend', requiresConfirmation: false, run: { kind: 'page', page: p } }, hint: `Opens ${title}. ${does}` };
+  });
+}
+
+export function offeredActions(o: { facts: PairFacts; page: PageKey; lang: Lang; question: string | null; unread?: number; declined?: string[] }): OfferedAction[] {
   const { facts, page, lang, question } = o;
   const out: OfferedAction[] = [];
-  const add = (action: PairAction, hint: string) => void (out.some((a) => a.action.id === action.id) || out.push({ action, hint }));
+  const no = new Set(o.declined ?? []);
+  const add = (action: PairAction, hint: string) => void (no.has(action.id) || out.some((a) => a.action.id === action.id) || out.push({ action, hint }));
 
   facts.suggestions.forEach((s, i) => s.actions.slice(0, 2).forEach((a, j) => {
     const id = `suggestion_${i + 1}_${j + 1}`;

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { companionController } from '../controllers/companion.controller';
 import { requireAuth, requireCronSecret } from '../middlewares/auth';
-import { companionLimiter } from '../middleware/rateLimiter';
+import { companionLimiter, companionVisitorLimiter } from '../middleware/rateLimiter';
 
 const router = Router();
 
@@ -14,6 +14,8 @@ router.post('/evaluate', requireCronSecret, companionController.runNightlyEvalua
 router.get('/brief', requireAuth, companionController.getBrief);
 
 // The pair of companions. Like /brief, always about the owner of the token.
+// For the public pages. Nothing about a student can be read or changed through it.
+router.post('/visitor', companionVisitorLimiter, companionController.respondVisitor);
 router.post('/respond', requireAuth, companionLimiter, companionController.respond);
 router.get('/state', requireAuth, companionController.getState);
 router.patch('/preferences', requireAuth, companionLimiter, companionController.setPreferences);

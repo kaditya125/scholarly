@@ -1,11 +1,11 @@
 import type { CompanionEvent } from '../events';
 import type { Emotion } from '../emotions';
-import type { Speaker } from '../../landingGuide/director';
+import type { CompanionKey } from '../registry';
 import type { Lang, PageKey } from './pages';
 import type { PairAction } from '../../api/companionPair';
 
 /** Fixed lines for things that need no thinking: a form field, a step, a result while the server is away. */
-export interface PairLine { who: Speaker; text: string; emotion: Emotion }
+export interface PairLine { who: CompanionKey; text: string; emotion: Emotion }
 type Say = (hi: string, en: string) => string;
 const M = (text: string, emotion: Emotion = 'encouraging'): PairLine => ({ who: 'male', text, emotion });
 const F = (text: string, emotion: Emotion = 'happy'): PairLine => ({ who: 'female', text, emotion });

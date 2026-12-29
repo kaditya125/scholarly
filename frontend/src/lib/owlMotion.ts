@@ -292,3 +292,24 @@ export function idleGesture(r: number): OwlGesture {
   for (const [g, w] of IDLE) if ((left -= w) < 0) return g;
   return 'tilt';
 }
+
+/** How quickly each part answers, in 1/s: heads snap round, a body has weight. */
+const SPEED: Partial<Record<keyof OwlPose, number>> = {
+  yaw: 13, pitch: 13, roll: 14, turn: 9, lift: 60, shiftX: 40, crouch: 30, lean: 11, sway: 11, puff: 13, openL: 13, openR: 13, raiseL: 24, raiseR: 24,
+  wristL: 24, wristR: 24, stepL: 24, stepR: 24, lidU: 45, lidL: 22, wink: 45, beak: 40, pupil: 10,
+};
+/** Moves `pose` towards `target` on critically damped springs, so any change of mind stays smooth. */
+export function settle(pose: OwlPose, speed: OwlPose, target: OwlPose, dt: number): void {
+  for (const k of CHANNELS) {
+    const w = SPEED[k] ?? 16;
+    const gap = pose[k] - target[k];
+    const push = (speed[k] + w * gap) * dt;
+    const fade = Math.exp(-w * dt);
+    speed[k] = (speed[k] - w * push) * fade;
+    pose[k] = target[k] + (gap + push) * fade;
+  }
+}
+/** 0..1 closed at `t` seconds into a blink; it is over after 0.24 s. */
+export const blinkAt = (t: number) => (t < 0 ? 0 : t < 0.07 ? t / 0.07 : Math.max(0, 1 - (t - 0.1) / 0.13));
+/** The eyes get there first, the head follows: how far they lead, in degrees. */
+export const eyesLead = (d: number, most: number) => Math.max(-most, Math.min(most, d * 0.4));

@@ -71,12 +71,16 @@ const PAGES = define({
   trash: { title: 'Trash', does: 'Holds deleted items until they are removed for good.', can: ['restore an item'], next: ['documents'] },
   teach: { title: 'Teacher home', does: 'The teacher’s classes, students and earnings.', can: ['create a class', 'see students', 'see earnings'] },
   teach_class: { title: 'Class', does: 'One class: students, resources, assignments, discussion and live sessions.', can: ['add resources or assignments', 'start a live session'], next: ['teach'] },
+  landing: { title: 'Sadhya home page', does: 'The public home page: shows the AI tutor, voice, tests and the Student Passport, a diary of a study year.', can: ['look around', 'preview the Student Passport'], next: ['pricing'] },
   other: { title: 'Sadhya', does: 'A page of Sadhya.', can: [], next: ['dashboard'] },
 });
 
 export type PageKey = keyof typeof PAGES;
 export const PAGE_KEYS = Object.keys(PAGES) as [PageKey, ...PageKey[]];
 export const pageKnowledge = (key: PageKey): PageKnowledge => ({ next: [], ...PAGES[key] }) as PageKnowledge;
+
+/** What there is inside, for someone who has not signed up yet. */
+export const platformTour = () => (['chat', 'tests', 'documents', 'planner', 'flashcards', 'notebooks', 'podcasts', 'coverage', 'groups', 'passport'] as const).map((k) => `${PAGES[k].title}: ${PAGES[k].does}`);
 
 /** Graded or adaptive work in progress: the companions say nothing at all here. */
 export const SILENT_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(['baseline_question', 'test']);

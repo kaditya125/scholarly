@@ -6,6 +6,8 @@ import matTileUrl from '../../features/student-passport/assets/green-cutting-mat
 import leatherUrl from '../../features/student-passport/assets/cobalt-leather-cover.jpg';
 import { MiniSadhyaDots } from '../passport/PassportPromoCard';
 import LiveOwlGuide from './LiveOwlGuide';
+import OwlAsk from './OwlAsk';
+import type { OwlGesture } from '../../lib/owlMotion';
 import { useAuth } from '../../lib/AuthContext';
 import '../passport/passport-promo.css';
 
@@ -17,6 +19,8 @@ export default function PassportLandingShowcase() {
   const { user } = useAuth();
   const [tilt, setTilt] = useState({ rx: -1.5, ry: 3, hovered: false });
   const [owlSays, setOwlSays] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [owlAct, setOwlAct] = useState<{ gesture: OwlGesture; n: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);
 
@@ -104,7 +108,13 @@ export default function PassportLandingShowcase() {
           {/* Right: the owl guide beside the passport preview */}
           <div className="relative flex w-full items-end justify-center lg:justify-end">
             <div className="relative z-20 -mr-7 mb-[-9px] w-[134px] shrink-0 pt-5 sm:-mr-9 sm:mb-[-12px] sm:w-[196px]">
-              <Link
+              {/* Grows upwards from the owl's head, however long the answer is */}
+              {asking && (
+                <div className="absolute bottom-[calc(100%-26px)] left-0 z-30">
+                  <OwlAsk hello={owlSays} onAct={(gesture) => setOwlAct((a) => ({ gesture, n: (a?.n ?? 0) + 1 }))} onClose={() => setAsking(false)} />
+                </div>
+              )}
+              {!asking && <Link
                 to={primaryTo}
                 data-owl-show
                 aria-label={primaryLabel}
@@ -115,9 +125,9 @@ export default function PassportLandingShowcase() {
                   {!owlSays && <ArrowRight className="h-2.5 w-2.5 text-[#8ba32b] dark:text-[#c8e558]" />}
                   <span className="absolute -bottom-[4px] left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 border-b border-r border-slate-200/90 bg-white dark:border-white/15 dark:bg-[#1a1c1f]" />
                 </span>
-              </Link>
+              </Link>}
 
-              <LiveOwlGuide onSay={setOwlSays} cheer={shared} className="w-full" />
+              <LiveOwlGuide onSay={setOwlSays} cheer={shared} onTouched={() => setAsking(true)} act={owlAct} className="w-full" />
             </div>
 
             <Link

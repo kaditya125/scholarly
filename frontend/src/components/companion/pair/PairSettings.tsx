@@ -3,6 +3,8 @@ import { Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { companionPairApi } from '../../../lib/api/companionPair';
 import type { PairPrefs } from '../../../lib/companion/pair/prefs';
+import { COMPANIONS } from '../../../lib/companion/registry';
+import { sharedTalk } from '../../../lib/companion/talk';
 import type { Lang } from '../../../lib/companion/pair/pages';
 import { cn } from '../../../lib/utils';
 
@@ -25,8 +27,8 @@ const Link = ({ onClick, children }: { onClick: () => void; children: ReactNode 
   <button type="button" onClick={onClick} className="cursor-pointer text-[12.5px] font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">{children}</button>
 );
 
-export function PairSettings({ uid, prefs, lang, focusing, onChange, onFocus, onHide }: {
-  uid?: string; prefs: PairPrefs; lang: Lang; focusing: boolean; onChange: (p: Partial<PairPrefs>) => void; onFocus: () => void; onHide: () => void;
+export function PairSettings({ uid, prefs, lang, focusing, onChange, onFocus, onHide, onForgotten }: {
+  uid?: string; prefs: PairPrefs; lang: Lang; focusing: boolean; onChange: (p: Partial<PairPrefs>) => void; onFocus: () => void; onHide: () => void; onForgotten: () => void;
 }) {
   const t = (hi: string, en: string) => (lang === 'hi' ? hi : en);
   const queryClient = useQueryClient();
@@ -50,7 +52,7 @@ export function PairSettings({ uid, prefs, lang, focusing, onChange, onFocus, on
               <ul className="mt-1.5 max-h-24 space-y-1 overflow-y-auto">
                 {notes.map((n) => (
                   <li key={n.id} className="flex items-start justify-between gap-2 text-[12.5px] text-slate-600 dark:text-slate-300">
-                    <span className="min-w-0 break-words">{n.text}</span>
+                    <span className="min-w-0 break-words">{n.text}{n.by && COMPANIONS[n.by] && <span className="text-slate-400 dark:text-slate-500"> · {COMPANIONS[n.by].title}</span>}</span>
                     <button type="button" aria-label={t(`Mitao: ${n.text}`, `Delete: ${n.text}`)} onClick={() => void companionPairApi.forget(n.id).then(refresh, () => {})} className="shrink-0 cursor-pointer p-0.5 text-slate-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
                   </li>
                 ))}
@@ -61,7 +63,7 @@ export function PairSettings({ uid, prefs, lang, focusing, onChange, onFocus, on
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
         <Link onClick={onFocus}>{focusing ? t('Focus khatam', 'End focus') : t('45 min focus', 'Focus for 45 min')}</Link>
         <Link onClick={onHide}>{t('Companions chhupao', 'Hide companions')}</Link>
-        {uid && <Link onClick={() => void companionPairApi.forgetAll().then(() => { onChange({ lang: undefined, frequency: 'normal', style: 'normal', muted: false }); return refresh(); }, () => {})}>{t('Sab bhool jao', 'Forget everything')}</Link>}
+        {uid && <Link onClick={() => void companionPairApi.forgetAll().then(() => { sharedTalk.clear(uid); onForgotten(); onChange({ lang: undefined, frequency: 'normal', style: 'normal', muted: false }); return refresh(); }, () => {})}>{t('Sab bhool jao', 'Forget everything')}</Link>}
       </div>
     </div>
   );

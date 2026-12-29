@@ -18,6 +18,9 @@ import { FORM_PAGES, hasOwnCompanion, isSilent, OPEN_TO_VISITORS, PAGE_GUIDES, p
 import { usePlaceOverride } from '../../../lib/companion/pair/place';
 import { DEFAULT_PREFS, keepPrefs, langOf, readPrefs, type PairPrefs } from '../../../lib/companion/pair/prefs';
 import { unreachable, type PairLine } from '../../../lib/companion/pair/script';
+import { askMind } from '../../../lib/companion/mind';
+import { COMPANION_KEYS, COMPANIONS, OWLS_PAGES, type CompanionKey } from '../../../lib/companion/registry';
+import { sharedTalk, verdict, type Turn } from '../../../lib/companion/talk';
 import { DuoDirector, PRIORITY, type Beat } from '../../../lib/landingGuide/director';
 import { useNotificationStore } from '../../../lib/store/useNotificationStore';
 import { cn } from '../../../lib/utils';
@@ -25,16 +28,15 @@ import { headAt, PairFigures, pairWidth, type PairFiguresHandle } from './PairFi
 import { PairSettings } from './PairSettings';
 
 /**
- * The two companions, on every page of the app.
+ * The companions, on every page of the app: mentor, motivator and owl.
  *
- * At rest they are two small faces in the corner. They stand up when there is something worth saying or
+ * At rest they are small faces in the corner. They stand up when there is something worth saying or
  * when the student asks, and go back to rest by themselves. What deserves a word is decided in
  * lib/companion/pair/engine.ts and, for questions and results, by the server (POST /companion/respond).
  * Pages with their own companion keep it: there the pair only answers.
  */
 
-type PairBeat = Beat & { emotion?: Emotion; decision?: PairDecision };
-interface Turn { who: 'student' | 'male' | 'female'; text: string }
+type PairBeat = Beat<CompanionKey> & { emotion?: Emotion; gesture?: string; decision?: PairDecision };
 
 const INTRO_MS = 1500;
 const ADVICE_MS = 5000;
@@ -42,7 +44,10 @@ const LINGER_MS = 1600;
 const TYPING_MS = 2500;
 const HAPPY: ReadonlySet<Emotion> = new Set<Emotion>(['happy', 'excited', 'celebrating', 'proud']);
 const toneOf = (e?: Emotion): SpeechTone => (e && HAPPY.has(e) ? 'happy' : e === 'surprised' ? 'surprised' : 'friendly');
-const FACE = { male: '/images/companion-male.webp', female: '/images/companion-female.webp' } as const;
+/** How long a wordless reaction stays; the first one of a visit waits up to three seconds for the models. */
+const ACT_MS = 5200;
+/** Room each face takes in the resting button. */
+const FACE_STEP = 24;
 /** Pages whose own controls sit where the pair would stand. */
 const ON_THE_LEFT: ReadonlySet<PageKey> = new Set<PageKey>(['onboarding', 'teacher_onboarding']);
 const RAISED: ReadonlySet<PageKey> = new Set<PageKey>(['chat', 'reader', 'onboarding', 'teacher_onboarding', 'baseline_question', 'welcome', 'consent', 'chats']);
@@ -82,7 +87,11 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
   const [beat, setBeat] = useState<PairBeat | null>(null);
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<Turn[]>(() => sharedTalk.turns(uid));
+  /** The one the student turned to by touching it. */
+  const [to, setTo] = useState<CompanionKey | undefined>();
+  /** The owl joins only the talks it has a part in. */
+  const [owlHere, setOwlHere] = useState(false);
   const [answer, setAnswer] = useState<PairDecision | null>(null);
   const [thinking, setThinking] = useState(false);
   const [pendingYes, setPendingYes] = useState<PairAction | null>(null);
@@ -103,6 +112,13 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
   /** Good news that may still be said after the page has changed, even if it is only next in line. */
   const carried = useRef(false);
   const run = usePairAction(uid);
+  /** Into the open talk, and into what every companion knows of it. */
+  const addTurns = useCallback((more: Turn[]) => {
+    sharedTalk.add(uid, more);
+    setTurns((all) => [...all, ...more].slice(-12));
+  }, [uid]);
+  // Signing out clears it too (AuthContext); no account yet may only mean that it is still loading
+  useEffect(() => { if (uid) sharedTalk.clearOthers(uid); }, [uid]);
 
   const silent = isSilent(page);
   const live = useRef({ page, lang, prefs, open });
@@ -143,11 +159,33 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
   /* ── Saying something unasked ── */
 
   const introduce = useRef<() => void>(() => {});
-  const director = useMemo(() => new DuoDirector((b) => {
+  const actRef = useRef((_d: { who: CompanionKey; emotion: Emotion; gesture?: string }, _others?: PairDecision['reactions']) => {});
+  actRef.current = (one, others = []) => {
+    if (one.who === 'owl' || others.some((o) => o.who === 'owl')) setOwlHere(true);
+    // The owl may only just have been put on the page
+    const now = () => {
+      figures.current?.act(one.who, one.emotion, one.gesture);
+      others.forEach((o) => figures.current?.react(o.who, o.emotion, o.gesture));
+    };
+    window.setTimeout(() => {
+      if (figures.current) now();
+      else whenThere.current = { at: Date.now(), now };
+    }, 0);
+  };
+  /** Their code comes only with the first words of a visit; what they were to do then waits for it. */
+  const whenThere = useRef<{ at: number; now: () => void } | null>(null);
+  const arrive = useCallback((h: PairFiguresHandle | null) => {
+    figures.current = h;
+    const waiting = whenThere.current;
+    if (!h) return;
+    whenThere.current = null;
+    if (waiting && Date.now() - waiting.at < 6000) waiting.now();
+  }, []);
+  const director = useMemo(() => new DuoDirector<CompanionKey>((b) => {
     const next = b as PairBeat | null;
     setBeat(next);
     current.current = next?.decision ?? null;
-    if (next) figures.current?.act(next.who, next.emotion ?? 'happy');
+    if (next) actRef.current({ who: next.who, emotion: next.emotion ?? 'happy', gesture: next.gesture }, next.decision?.reactions);
     else {
       carried.current = false;
       figures.current?.rest();
@@ -159,26 +197,34 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
   const play = useCallback((d: PairDecision) => {
     if (live.current.open) {
       // They are in the middle of a talk: it belongs there
-      setAnswer(d);
-      setTurns((all) => [...all, ...d.lines.map((l) => ({ who: l.who, text: l.text }))].slice(-12));
-      setRated(null);
-      figures.current?.act(d.primary, d.emotion);
+      if (d.lines.length) {
+        setAnswer(d);
+        addTurns(d.lines.map((l) => ({ who: l.who, text: l.text })));
+        setRated(null);
+      }
+      const first = d.lines[0] ?? d.reactions[0];
+      actRef.current(first, d.reactions.filter((x) => x !== first));
       return true;
     }
     const on = director.play({
       id: `${d.event}:${d.id}`, priority: d.priority, about: d.about, resumes: false,
-      beats: d.lines.map((l): PairBeat => ({ who: l.who, text: l.text, emotion: l.emotion, tone: toneOf(l.emotion), decision: d, holdable: true })),
+      beats: d.lines.length
+        ? d.lines.map((l): PairBeat => ({ who: l.who, text: l.text, emotion: l.emotion, gesture: (l as { gesture?: string }).gesture, tone: toneOf(l.emotion), decision: d, holdable: true }))
+        : [{ who: d.primary, emotion: d.emotion, gesture: d.reactions[0]?.gesture, decision: { ...d, reactions: d.reactions.slice(1) }, ms: ACT_MS } as PairBeat],
     });
-    if (on) carried.current = d.travels;
+    if (on) {
+      carried.current = d.travels;
+      sharedTalk.add(uid, d.lines.map((l) => ({ who: l.who, text: l.text })));
+    }
     return on;
-  }, [director]);
+  }, [addTurns, director, uid]);
 
   const fromServer = useCallback((r: ServerDecision): PairDecision => {
-    const d = pairEngine.decision(r.id, r.event, r.source, r.intent, r.lines, r.action, r.priority, false, false);
+    const d = pairEngine.decision(r.id, r.event, r.source, r.intent, r.lines, r.action, r.priority, false, false, r.reactions ?? []);
     return d;
   }, []);
-  const request = useCallback((trigger: RespondBody['trigger'], recent: RespondBody['recent'], signal: AbortSignal, style = live.current.prefs.style) =>
-    companionPairApi.respond({ trigger, page: live.current.page, lang: live.current.lang, style, unread: Math.min(999, useNotificationStore.getState().unreadCount || 0), recent }, signal), []);
+  const request = useCallback((trigger: RespondBody['trigger'], recent: Turn[] | undefined, signal: AbortSignal, style = live.current.prefs.style, whom?: CompanionKey) =>
+    askMind(trigger, { uid: uid!, page: live.current.page, lang: live.current.lang, style, to: whom, recent, unread: Math.min(999, useNotificationStore.getState().unreadCount || 0) }, signal), [uid]);
 
   const handle = useCallback((e: CompanionEvent): boolean => {
     // The check is being marked: its result is spoken about on the page that shows it
@@ -193,10 +239,13 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
     }
     const at = live.current.page;
     const stop = new AbortController();
-    request({ type: 'event', event: out.think.event, data: out.think.data }, [], stop.signal)
-      .then((r) => (r.silent || !r.lines.length ? out.say : fromServer(r)), () => out.say)
+    request({ type: 'event', ...out.think }, undefined, stop.signal)
+      .then((r) => {
+        const v = verdict(r);
+        return v === 'quiet' ? null : v === 'use' ? { ...fromServer(r), travels: out.say.travels } : out.say;
+      }, () => out.say)
       // The page it was about is gone, or a test has started
-      .then((d) => { if (live.current.page === at) play(d); });
+      .then((d) => { if (d && (live.current.page === at || (d.travels && !isSilent(live.current.page)))) play(d); });
     return true;
   }, [context, fromServer, play, request]);
 
@@ -262,23 +311,26 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
 
   const ask = useCallback(async (question: string, style?: PairPrefs['style']) => {
     const q = question.trim().slice(0, 500);
-    if (!q || !uid) return;
+    if (!q) return;
     asking.current?.abort();
     director.stop();
     const stop = new AbortController();
     asking.current = stop;
     const before = turns.slice(-5).map((x) => ({ who: x.who, text: x.text.slice(0, 400) }));
+    const whom = to;
     setText('');
     setAnswer(null);
     setPendingYes(null);
     setRated(null);
     setThinking(true);
-    setTurns((all) => [...all, { who: 'student' as const, text: q }].slice(-12));
+    addTurns([{ who: 'student', text: q }]);
     figures.current?.think();
     let d: PairDecision;
     try {
       if (!navigator.onLine) throw new Error('offline');
-      d = fromServer(await request({ type: 'question', text: q }, before, stop.signal, style));
+      const trigger = { type: 'question' as const, text: q };
+      d = fromServer(uid ? await request(trigger, before, stop.signal, style, whom)
+        : await companionPairApi.askAsVisitor({ trigger, page: live.current.page, lang: live.current.lang, recent: before, ...(whom ? { to: whom } : {}) }, stop.signal));
     } catch {
       if (stop.signal.aborted) return void setThinking(false);
       const { page: p, lang: l } = live.current;
@@ -288,10 +340,9 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
     setThinking(false);
     if (!d.lines.length) return;
     setAnswer(d);
-    setTurns((all) => [...all, ...d.lines.map((x) => ({ who: x.who, text: x.text }))].slice(-12));
-    const first = d.lines[0] as PairLine & { gesture?: string };
-    figures.current?.act(first.who, first.emotion, first.gesture);
-  }, [director, fromServer, request, turns, uid]);
+    addTurns(d.lines.map((x) => ({ who: x.who, text: x.text })));
+    actRef.current(d.lines[0] as PairLine & { gesture?: string }, d.reactions);
+  }, [addTurns, director, fromServer, request, to, turns, uid]);
   useEffect(() => () => asking.current?.abort(), []);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [turns, thinking, pendingYes, open]);
 
@@ -311,6 +362,11 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
     else if (a.id === 'focus') close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [play, run]);
+  const refuse = (a: PairAction) => {
+    sharedTalk.decline(uid, a.id);
+    setPendingYes(null);
+    setAnswer((d) => (d?.action?.id === a.id ? { ...d, action: null } : d));
+  };
   const press = (a: PairAction) => {
     if (!a.requiresConfirmation) {
       director.stop();
@@ -332,14 +388,16 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
 
   /* ── Opening and closing ── */
 
-  const show = () => {
+  const show = (whom?: CompanionKey) => {
+    setTo(whom);
     // What was just being said moves into the card, where it can be answered or turned down
     const d = current.current;
     if (d && d.event !== 'action') {
-      setAnswer(d);
-      setTurns((all) => [...all, ...d.lines.map((l) => ({ who: l.who, text: l.text }))].slice(-12));
+      // What was said is in the shared talk already
+      setAnswer(d.lines.length ? d : null);
       setRated(null);
     }
+    setTurns((all) => (uid ? sharedTalk.turns(uid) : d?.lines.length && d.event !== 'action' ? [...all, ...d.lines.map((l) => ({ who: l.who, text: l.text }))].slice(-12) : all));
     director.stop();
     setOpen(true);
     window.setTimeout(() => (field.current ?? card.current)?.focus({ preventScroll: true }), 60);
@@ -353,14 +411,17 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
     window.setTimeout(() => opener.current?.focus({ preventScroll: true }), 60);
   }, []);
   const bodies = wide && !silent && !hasOwnCompanion(page) && !prefs.hidden;
-  const speaking = !!beat?.text;
+  const speaking = !!beat;
   useEffect(() => {
     if (speaking || open) {
       setEverUp(true);
       setLingering(true);
       return;
     }
-    const timer = window.setTimeout(() => setLingering(false), LINGER_MS);
+    const timer = window.setTimeout(() => {
+      setLingering(false);
+      setOwlHere(false);
+    }, LINGER_MS);
     return () => window.clearTimeout(timer);
   }, [speaking, open]);
   const up = bodies && (speaking || open || lingering);
@@ -381,15 +442,15 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
       <div data-pair="hidden" className={position}>
         <button type="button" onClick={() => change({ hidden: false })} aria-label={t('Companions wapas dikhao', 'Show the companions')} title={t('Companions wapas dikhao', 'Show the companions')}
           className="pointer-events-auto h-7 w-7 cursor-pointer overflow-hidden rounded-full border border-slate-200 bg-white opacity-60 hover:opacity-100 focus-visible:opacity-100 dark:border-white/15 dark:bg-[#1c1c1f]">
-          <img src={FACE.female} alt="" className="h-full w-full object-cover" />
+          <img src={COMPANIONS.female.face} alt="" className="h-full w-full object-cover" />
         </button>
       </div>
     );
   }
 
   const speech = beat?.text && !open ? beat : null;
-  const x = speech ? (bodies ? headAt(speech.who, height) : 30) : 0;
-  const width = bodies ? pairWidth(height) : 66;
+  const x = speech ? (bodies ? headAt(speech.who, height, left) : 21 + COMPANION_KEYS.indexOf(speech.who) * FACE_STEP) : 0;
+  const width = bodies ? pairWidth(height) : 44 + FACE_STEP * (COMPANION_KEYS.length - 1);
   return (
     <div data-pair={open ? 'open' : speaking ? 'speaking' : 'rest'} data-pair-page={page} className={position}>
       {speech && (
@@ -411,7 +472,7 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
 
       {bodies && everUp && (
         <div className={cn(up ? 'pointer-events-auto' : 'absolute bottom-0 [&_*]:!pointer-events-none', open && 'mr-2')} style={up ? undefined : left ? { left: 0 } : { right: 0 }} onClick={() => { if (up && !open) show(); }}>
-          <PairFigures ref={figures} up={up} height={height} animated={prefs.animation} isDark={isDark} onTouch={() => { if (!live.current.open) show(); }} />
+          <PairFigures ref={arrive} up={up} height={height} animated={prefs.animation} isDark={isDark} owl={owlHere || (open && (to === 'owl' || OWLS_PAGES.has(page)))} owlRight={left} onTouch={(who) => { if (live.current.open) setTo((old) => (old === who ? undefined : who)); else show(who); }} />
         </div>
       )}
 
@@ -421,12 +482,23 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}
           className="outline-none pointer-events-auto relative w-[min(328px,calc(100vw-32px))] rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-[0_10px_30px_rgba(30,41,80,0.14)] dark:border-white/12 dark:bg-[#1c1c1f] dark:text-slate-100"
         >
-          <div className="flex items-center justify-end gap-0.5 px-1.5 pt-1.5">
+          <div className="flex items-center gap-0.5 px-1.5 pt-1.5">
+            {!settings && !silent && (
+              <span role="group" aria-label={t('Kisse poochhna hai', 'Who to ask')} className="mr-auto flex gap-1 pl-1.5">
+                {COMPANION_KEYS.map((k) => (
+                  <button key={k} type="button" aria-pressed={to === k} aria-label={COMPANIONS[k].title} title={COMPANIONS[k].title} onClick={() => { setTo(to === k ? undefined : k); field.current?.focus({ preventScroll: true }); }}
+                    className={cn('h-7 w-7 cursor-pointer overflow-hidden rounded-full bg-[#e6ecd2] transition-opacity dark:bg-[#2a2f1c]', to === k ? 'ring-2 ring-[#8FAE2B] dark:ring-[#c8e558]' : to ? 'opacity-45 hover:opacity-100' : 'opacity-90 hover:opacity-100')}>
+                    <img src={COMPANIONS[k].face} alt="" className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </span>
+            )}
+            {(settings || silent) && <span className="mr-auto" />}
             <IconButton label="Settings" pressed={settings} onClick={() => setSettings((v) => !v)}><Settings2 className="h-4 w-4" /></IconButton>
             <IconButton label={t('Chhota karo', 'Minimise')} onClick={close}><Minus className="h-4 w-4" /></IconButton>
           </div>
           {settings ? (
-            <PairSettings
+            <PairSettings onForgotten={() => { setTurns([]); setAnswer(null); }}
               uid={uid} prefs={prefs} lang={lang} focusing={pairEngine.focusing(Date.now())} onChange={change}
               onFocus={() => {
                 const now = Date.now();
@@ -442,7 +514,7 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
           ) : (
             <>
               <div ref={log} aria-live="polite" className="max-h-[38vh] space-y-2.5 overflow-y-auto px-3.5 pb-1 text-[14px] leading-[1.45]">
-                {!turns.length && <Line who="male" text={silent || !uid ? PAGE_GUIDES[page].he[lang] : t('Poochhiye, padhai ya Sadhya ke baare mein.', 'Ask us about your studies or about Sadhya.')} />}
+                {!turns.length && <Line who={OWLS_PAGES.has(page) ? 'owl' : 'male'} text={silent || !uid ? PAGE_GUIDES[page].he[lang] : t('Poochhiye, padhai ya Sadhya ke baare mein.', 'Ask us about your studies or about Sadhya.')} />}
                 {turns.map((turn, i) => <Line key={`${i}:${turn.text.slice(0, 12)}`} who={turn.who} text={turn.text} />)}
                 {thinking && <p className="flex items-center gap-1 pl-8 text-slate-400" aria-label={t('Soch rahe hain', 'Thinking')}>{[0, 1, 2].map((i) => <span key={i} className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" style={{ animationDelay: `${i * 180}ms` }} />)}</p>}
               </div>
@@ -452,7 +524,7 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
                   <p className="text-[13.5px] leading-snug">{pendingYes.confirm}</p>
                   <div className="mt-2 flex gap-2">
                     <Button primary disabled={busy} onClick={() => void perform(pendingYes)}>{busy ? t('Ho raha hai', 'Working') : t('Haan', 'Yes')}</Button>
-                    <Button disabled={busy} onClick={() => setPendingYes(null)}>{t('Nahi', 'No')}</Button>
+                    <Button disabled={busy} onClick={() => refuse(pendingYes)}>{t('Nahi', 'No')}</Button>
                   </div>
                 </div>
               ) : answer && (
@@ -472,21 +544,21 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
                     ? <Chip onClick={() => rate('simpler')}>{t('Aur aasaan karke', 'Explain more simply')}</Chip>
                     : <Chip onClick={() => { rate('too_frequent'); change({ frequency: 'quiet' }); }}>{t('Kam bola karo', 'Too often')}</Chip>}
                   <Chip onClick={() => { rate('too_long'); change({ style: 'short' }); }}>{t('Lamba tha', 'Too long')}</Chip>
-                  <Chip onClick={() => { rate('not_relevant'); if (answer) pairEngine.notRelevant(answer.event, Date.now()); }}>{t('Kaam ka nahi', 'Not relevant')}</Chip>
+                  <Chip onClick={() => { rate('not_relevant'); if (answer) pairEngine.notRelevant(answer.event, Date.now()); if (answer?.action) sharedTalk.decline(uid, answer.action.id); }}>{t('Kaam ka nahi', 'Not relevant')}</Chip>
                 </div>
               )}
 
-              {uid && !silent && (
+              {!silent && (
                 <>
-                  {!turns.length && (
+                  {uid && !turns.length && (
                     <div className="flex flex-wrap gap-1.5 px-3.5 pt-2.5">
                       {(PAGE_GUIDES[page].ask ?? [{ hi: 'Aaj kya padhun?', en: 'What should I study today?' }]).map((q) => <Chip key={q.en} onClick={() => void ask(q[lang])}>{q[lang]}</Chip>)}
                     </div>
                   )}
                   <form className="m-2.5 flex items-center gap-1.5 rounded-xl border border-slate-200 pl-3 pr-1 focus-within:border-[#8FAE2B] dark:border-white/15 dark:focus-within:border-[#c8e558]" onSubmit={(e) => { e.preventDefault(); void ask(text); }}>
                     <input
-                      ref={field} value={text} onChange={(e) => setText(e.target.value)} maxLength={500} autoComplete="off"
-                      aria-label={t('Apna sawaal likhiye', 'Type your question')} placeholder={t('Kuch bhi poochhiye', 'Ask anything')}
+                      ref={field} value={text} onChange={(e) => setText(e.target.value)} maxLength={uid ? 500 : 300} autoComplete="off"
+                      aria-label={t('Apna sawaal likhiye', 'Type your question')} placeholder={to ? t(`${COMPANIONS[to].title} se poochhiye`, `Ask the ${COMPANIONS[to].title.toLowerCase()}`) : t('Kuch bhi poochhiye', 'Ask anything')}
                       className="h-10 min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-slate-400 sm:text-[14px]"
                     />
                     <button type="submit" disabled={!text.trim() || thinking} aria-label={t('Bhejo', 'Send')} className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-slate-900 text-white disabled:cursor-default disabled:opacity-30 dark:bg-[#c8e558] dark:text-slate-900">
@@ -495,17 +567,18 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
                   </form>
                 </>
               )}
-              {(!uid || silent) && <div className="h-3" />}
+              {silent && <div className="h-3" />}
             </>
           )}
         </section>
       ) : !up && (
         <button
-          ref={opener} type="button" onClick={show} aria-label={t('Companions se poochho', 'Ask the companions')} title={t('Companions se poochho', 'Ask the companions')}
+          ref={opener} type="button" onClick={() => show()} aria-label={t('Companions se poochho', 'Ask the companions')} title={t('Companions se poochho', 'Ask the companions')}
           className="pointer-events-auto flex cursor-pointer items-center rounded-full border border-slate-200 bg-white p-1 shadow-[0_4px_14px_rgba(30,41,80,0.12)] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8FAE2B] motion-reduce:transition-none dark:border-white/15 dark:bg-[#1c1c1f]"
         >
-          <img src={FACE.male} alt="" width={34} height={34} className="h-[34px] w-[34px] rounded-full bg-[#e6ecd2] object-cover dark:bg-[#2a2f1c]" />
-          <img src={FACE.female} alt="" width={34} height={34} className="-ml-2.5 h-[34px] w-[34px] rounded-full bg-[#e6ecd2] object-cover ring-2 ring-white dark:bg-[#2a2f1c] dark:ring-[#1c1c1f]" />
+          {COMPANION_KEYS.map((k, i) => (
+            <img key={k} src={COMPANIONS[k].face} alt="" width={34} height={34} className={cn('h-[34px] w-[34px] rounded-full bg-[#e6ecd2] object-cover dark:bg-[#2a2f1c]', i > 0 && '-ml-2.5 ring-2 ring-white dark:ring-[#1c1c1f]')} />
+          ))}
         </button>
       )}
       {uid && ADVICE_PAGES.has(page) && <Advice key={page} uid={uid} page={page} live={live} context={context} request={request} onAdvice={(r) => play(fromServer(r))} />}
@@ -516,7 +589,7 @@ function Pair({ uid, page }: { uid?: string; page: PageKey }) {
 /** One suggestion about a measured weak spot, on the pages where something can be done about it. */
 function Advice({ uid, page, live, context, request, onAdvice }: {
   uid: string; page: PageKey; live: React.RefObject<{ page: PageKey; open: boolean }>; context: () => PairContext;
-  request: (t: RespondBody['trigger'], recent: RespondBody['recent'], s: AbortSignal) => Promise<ServerDecision>; onAdvice: (r: ServerDecision) => boolean;
+  request: (t: RespondBody['trigger'], recent: Turn[] | undefined, s: AbortSignal) => Promise<ServerDecision>; onAdvice: (r: ServerDecision) => boolean;
 }) {
   const brief = useCompanionBrief().data;
   const latest = useRef({ context, request, onAdvice });
@@ -527,7 +600,7 @@ function Advice({ uid, page, live, context, request, onAdvice }: {
     const timer = window.setTimeout(() => {
       const next = adviceToGive(uid, (brief.recommendations ?? []).filter((r) => r.kind === 'WEAK_TOPIC' || r.kind === 'SMALLER_STEP'));
       if (!next || live.current.open || !pairEngine.mayAdvise(latest.current.context())) return;
-      latest.current.request({ type: 'event', event: next.kind === 'WEAK_TOPIC' ? 'weak_topic' : 'struggling', data: next.topic ? { topic: next.topic.slice(0, 80) } : {} }, [], stop.signal).then((r) => {
+      latest.current.request({ type: 'event', event: next.kind === 'WEAK_TOPIC' ? 'weak_topic' : 'struggling', data: next.topic ? { topic: next.topic.slice(0, 80) } : {} }, undefined, stop.signal).then((r) => {
         if (r.silent || !r.lines.length || live.current.page !== page) return;
         if (latest.current.onAdvice({ ...r, event: 'advice' })) markAdviceGiven(uid, next.id);
       }, () => {});
@@ -546,7 +619,7 @@ function Line({ who, text }: Turn) {
   if (who === 'student') return <p className="ml-8 w-fit max-w-[calc(100%-2rem)] justify-self-end rounded-xl bg-slate-100 px-3 py-1.5 text-slate-700 break-words dark:bg-white/[0.08] dark:text-slate-200" style={{ marginLeft: 'auto' }}>{text}</p>;
   return (
     <div className="flex items-start gap-2">
-      <img src={FACE[who]} alt={who === 'male' ? 'Mentor' : 'Motivator'} width={24} height={24} className="mt-px h-6 w-6 shrink-0 rounded-full bg-[#e6ecd2] object-cover dark:bg-[#2a2f1c]" />
+      <img src={COMPANIONS[who].face} alt={COMPANIONS[who].title} width={24} height={24} className="mt-px h-6 w-6 shrink-0 rounded-full bg-[#e6ecd2] object-cover dark:bg-[#2a2f1c]" />
       <p className="min-w-0 break-words pt-px">{text}</p>
     </div>
   );

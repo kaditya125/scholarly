@@ -33,6 +33,10 @@ jest.mock('../../src/repositories/planner.repository', () => ({ PlannerRepositor
 
 import { PairBudget, pairBudget } from '../../src/services/companion/pair/budget';
 import { respondSchema, preferencesSchema, type RespondRequest } from '../../src/services/companion/pair/contract';
+import { COMPANIONS, gestureOf, mayOffer, SPEAKERS } from '../../src/services/companion/pair/companions';
+import { SYSTEM } from '../../src/services/companion/pair/prompt';
+import { visitorBudget } from '../../src/services/companion/pair/budget';
+import { CompanionController } from '../../src/controllers/companion.controller';
 import { offeredActions } from '../../src/services/companion/pair/actions';
 import { loadFacts } from '../../src/services/companion/pair/facts';
 import { honest, repeats, roman, shorten, unsafeReason } from '../../src/services/companion/pair/guard';
@@ -110,13 +114,16 @@ describe('private things never reach the model', () => {
 describe('a normal answer', () => {
   it('gives the model the measured facts and returns a checked decision', async () => {
     const d = await serviceSaying(answer({ text: 'Percentage mein aap 33% par hain, 12 sawaalon mein. 10 sawaal aur lagate hain.', action: 'suggestion_1_1', partner: { text: 'Main timer pakadti hoon!', emotion: 'excited' } })).respond(uid(), ask('aaj kya padhun'));
-    expect(asked[0].prompt).toContain('"topic":"Percentage","accuracy":33,"answered":12');
+    expect(asked[0].prompt).toContain('Percentage: 33% right over all 12 answers so far');
     expect(asked[0].opts).toMatchObject({ responseJson: true, operation: 'companion_pair' });
     expect(d).toMatchObject({ source: 'ai', silent: false, primary: 'male', secondary: 'female', intent: 'study_advice', action: { level: 'prepare', requiresConfirmation: false, run: { kind: 'test', test: { topic: 'Percentage', count: 10 } } } });
     expect(d.lines.map((l) => l.who)).toEqual(['male', 'female']);
   });
   it('keeps a good answer when only the acting is unknown', async () => {
     expect(await serviceSaying(answer({ emotion: 'in_love', gesture: 'Dance' })).respond(uid(), ask('kya karun'))).toMatchObject({ source: 'ai', lines: [{ emotion: 'listening' }] });
+  });
+  it('refuses an answer written in Devanagari', async () => {
+    expect((await serviceSaying(answer({ text: 'आपका सबसे कमज़ोर टॉपिक Percentage है।' })).respond(uid(), ask('kya karun'))).fallback).toBe('invalid');
   });
   it('drops a second line that only repeats the first', async () => {
     const d = await serviceSaying(answer({ text: 'Percentage se shuru karte hain aaj.', partner: { text: 'Haan, Percentage se shuru karte hain!', emotion: 'happy' } })).respond(uid(), ask('kya karun'));
@@ -210,17 +217,17 @@ describe('without the model', () => {
     delete process.env.ENABLE_COMPANION_AI;
     expect((await serviceSaying(async () => { throw new Error('429'); }).respond(uid(), ask('mera progress'))).fallback).toBe('error');
     expect((await serviceSaying('sorry, here you go').respond(uid(), ask('mera progress'))).fallback).toBe('invalid');
-    expect((await serviceSaying(answer({ speaker: 'owl' })).respond(uid(), ask('mera progress'))).fallback).toBe('invalid');
+    expect((await serviceSaying(answer({ speaker: 'robot' })).respond(uid(), ask('mera progress'))).fallback).toBe('invalid');
     const spent = jest.spyOn(pairBudget, 'take').mockReturnValueOnce(false);
     expect((await serviceSaying(answer()).respond(uid(), ask('mera progress'))).fallback).toBe('budget');
     spent.mockRestore();
   });
-  it('gives up after nine seconds and cancels the call', async () => {
+  it('gives up after twelve seconds and cancels the call', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     try {
       const pending = serviceSaying(() => new Promise(() => {})).respond(uid(), happened('test_result', { accuracy: 91 }));
       while (!asked.length) await new Promise((r) => setImmediate(r));
-      jest.advanceTimersByTime(9001);
+      jest.advanceTimersByTime(12_001);
       const d = await pending;
       expect(d).toMatchObject({ fallback: 'timeout', primary: 'female', secondary: 'male', lines: [{ emotion: 'celebrating' }, {}] });
       expect(asked[0].opts.signal.aborted).toBe(true);
@@ -275,7 +282,7 @@ describe('routes', () => {
   it('every route that reads or writes about a student needs a signed-in one', () => {
     const routes = (router as any).stack.filter((l: any) => l.route);
     expect(routes.length).toBeGreaterThanOrEqual(8);
-    for (const { route } of routes) expect(route.stack[0].name === 'requireAuth' || route.path === '/evaluate').toBe(true);
+    for (const { route } of routes) expect(route.stack[0].name === 'requireAuth' || ['/evaluate', '/visitor'].includes(route.path)).toBe(true);
   });
 });
 
@@ -296,4 +303,116 @@ it('does not call low results good, and leaves the facts beside it alone', () =>
   expect(honest(t, 'good')).toBe(t);
   expect(honest('Accuracy 58% thi, ise achha banane ke liye ek set lagaiye.', 'low')).toContain('banane');
   expect(honest('Your progress is not good yet.', 'low')).toContain('not good');
+});
+
+describe('every companion is somebody', () => {
+  it.each(SPEAKERS)('%s has a character, a purpose, a body and limits of its own', (id) => {
+    const me = COMPANIONS[id];
+    for (const other of SPEAKERS.filter((o) => o !== id)) {
+      expect(me.persona).not.toBe(COMPANIONS[other].persona);
+      expect(me.suits).not.toBe(COMPANIONS[other].suits);
+      expect([...me.may].sort()).not.toEqual([...COMPANIONS[other].may].sort());
+    }
+    expect(SYSTEM).toContain(me.persona);
+    expect(me.gestures.length).toBeGreaterThan(5);
+  });
+  it.each(SPEAKERS)('%s answers in person, with its own movement', async (speaker) => {
+    const gesture = COMPANIONS[speaker].gestures[0];
+    const d = await serviceSaying(answer({ speaker, gesture })).respond(uid(), ask('kya karun'));
+    expect(d).toMatchObject({ source: 'ai', primary: speaker, lines: [{ who: speaker, gesture }] });
+  });
+  it('never gets a movement its body does not have', async () => {
+    expect(gestureOf('owl', 'Thumbs_Up')).toBeUndefined();
+    expect(gestureOf('male', 'hoot')).toBeUndefined();
+    const d = await serviceSaying(answer({ speaker: 'owl', gesture: 'Clap' })).respond(uid(), ask('kya karun'));
+    expect(d.lines[0].gesture).toBeUndefined();
+  });
+  it('offers only what it may', async () => {
+    expect(mayOffer('owl', 'rebalance_plan') || mayOffer('female', 'rebalance_plan') || mayOffer('male', 'take_break') || mayOffer('owl', 'read_notifications')).toBe(false);
+    expect((await serviceSaying(answer({ speaker: 'owl', action: 'take_break' })).respond(uid(), ask('thak gaya'))).action).toBeNull();
+    expect((await serviceSaying(answer({ speaker: 'female', action: 'take_break' })).respond(uid(), ask('thak gaya'))).action).toMatchObject({ id: 'take_break' });
+  });
+});
+
+describe('who speaks', () => {
+  it('only those who are on the page, and the model is told who that is', async () => {
+    const d = await serviceSaying(answer({ speaker: 'male', partner: { who: 'owl', text: 'Kitaab mein likha hai!', emotion: 'curious' } })).respond(uid(), ask('kya karun', { cast: ['female'] }));
+    expect(asked[0].prompt).toContain('"CAST":["female"]');
+    expect(d).toMatchObject({ primary: 'female', secondary: null });
+    expect(d.lines).toHaveLength(1);
+  });
+  it('the one the student turned to is passed on, and speaks the fixed words too', async () => {
+    await serviceSaying(answer()).respond(uid(), ask('yeh kya hai', { to: 'owl' }));
+    expect(asked[0].prompt).toContain('"ADDRESSED_TO":"owl"');
+    process.env.ENABLE_COMPANION_AI = 'false';
+    expect((await serviceSaying('').respond(uid(), ask('mera progress', { cast: ['owl'] }))).lines[0].who).toBe('owl');
+  });
+  it('a second one may react without a word', async () => {
+    const d = await serviceSaying(answer({ partner: { who: 'owl', text: '', emotion: 'happy', gesture: 'hoot' } })).respond(uid(), ask('kya karun'));
+    expect(d.lines).toHaveLength(1);
+    expect(d.reactions).toEqual([{ who: 'owl', emotion: 'happy', gesture: 'hoot' }]);
+  });
+});
+
+describe('things that happen', () => {
+  it('may be met with silence, or with only a gesture', async () => {
+    expect(await serviceSaying(answer({ silent: true })).respond(uid(), happened('streak', { days: 7 }))).toMatchObject({ source: 'ai', silent: true });
+    expect(await serviceSaying(answer({ speaker: 'female', text: '', gesture: 'Clap', emotion: 'proud' })).respond(uid(), happened('milestone', { title: 'First mock' })))
+      .toMatchObject({ silent: false, lines: [], action: null, reactions: [{ who: 'female', gesture: 'Clap', emotion: 'proud' }] });
+    // A question is not answered with a shrug
+    expect((await serviceSaying(answer({ text: '' })).respond(uid(), ask('mera progress'))).lines.length).toBeGreaterThan(0);
+  });
+  it('are left to the browser’s own words when the model is away', async () => {
+    const d = await serviceSaying(async () => { throw new Error('x'); }).respond(uid(), happened('chapter_completed', { title: 'Ratio' }));
+    expect(d).toMatchObject({ source: 'rules', fallback: 'error', silent: true });
+  });
+  it('titles are cleaned like anything else that was typed', async () => {
+    await serviceSaying(answer()).respond(uid(), happened('chapter_completed', { title: 'Notes of a@b.co' }));
+    expect(asked[0].prompt).not.toContain('a@b.co');
+  });
+  it('cannot use up the allowance for questions', () => {
+    const b = new PairBudget();
+    process.env.COMPANION_AI_DAILY_PER_USER = '5';
+    expect([1, 2, 3].map((t) => b.take('a', t, true))).toEqual([true, true, false]);
+    expect(b.take('a', 4)).toBe(true);
+    delete process.env.COMPANION_AI_DAILY_PER_USER;
+  });
+  it('what was turned down is not offered again', async () => {
+    const d = await serviceSaying(answer({ action: 'suggestion_1_1' })).respond(uid(), ask('ab kya', { declined: ['suggestion_1_1'] }));
+    expect(d.action).toBeNull();
+    expect(asked[0].prompt).not.toContain('"suggestion_1_1"');
+  });
+});
+
+describe('visitors', () => {
+  const send = async (body: object) => {
+    const res: any = { code: 200, set: () => res, on: () => {}, status: (c: number) => ((res.code = c), res), json: (b: any) => ((res.body = b), res) };
+    await new CompanionController().respondVisitor({ body, ip: '1.2.3.4' } as any, res);
+    return res;
+  };
+  it('may only ask, and are told nothing about anybody', async () => {
+    expect((await send({ trigger: { type: 'event', event: 'returned' }, page: 'landing' })).code).toBe(400);
+    expect((await send({ trigger: { type: 'question', text: 'x'.repeat(301) }, page: 'landing' })).code).toBe(400);
+    const d = await serviceSaying(answer({ speaker: 'owl', action: 'open_signup', remember: 'x', text: 'Yahan mock tests hain.' })).respond({ visitor: 'abc' }, ask('yaad rakhna, yeh kya hai', { page: 'landing', cast: ['owl'] }));
+    expect(asked[0].prompt).toContain('AUDIENCE');
+    expect(asked[0].prompt).not.toContain('SSC CGL');
+    expect(asked[0].prompt).not.toMatch(/open_dashboard|rebalance_plan|read_notifications/);
+    expect(d).toMatchObject({ source: 'ai', action: { id: 'open_signup' } });
+  });
+  it('have an allowance of their own', async () => {
+    const students = jest.spyOn(pairBudget, 'take');
+    const spent = jest.spyOn(visitorBudget, 'take').mockReturnValueOnce(false);
+    expect(await serviceSaying(answer()).respond({ visitor: 'abc' }, ask('kya hai yeh', { page: 'landing' }))).toMatchObject({ fallback: 'budget' });
+    expect(students).not.toHaveBeenCalled();
+    spent.mockRestore();
+    students.mockRestore();
+  });
+});
+
+it('a note remembers which companion it was told to', async () => {
+  const memory = new PairMemoryService();
+  await memory.remember('m9', 'Studies at night', undefined, 'owl');
+  expect((await memory.get('m9')).notes[0]).toMatchObject({ by: 'owl' });
+  await memory.forgetAll('m9');
+  expect((await memory.get('m9')).notes).toEqual([]);
 });

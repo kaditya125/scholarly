@@ -28,6 +28,9 @@ import { EMOTIONS, type Emotion } from '../lib/companion/emotions';
 import { onCompanionEvent, takeKeptEvent, type CompanionEvent } from '../lib/companion/events';
 import { useCompanionBrief } from './ai/usePersonalLibrary';
 import { openActivities, useCompanionAction } from './companion/useCompanionAction';
+import { useOwnMind } from './companion/useOwnMind';
+import type { PairAction, ServerDecision } from '../lib/api/companionPair';
+import { thought } from '../lib/companion/talk';
 
 /** Higher wins: a tip never talks over a message or a test result. */
 const enum Priority { Tip, Reply, Alert, Result }
@@ -67,6 +70,8 @@ export function useCompanion(
   const hoverTimer = useRef<number | null>(null);
   const foundRef = useRef<SurpriseId[]>([]);
   const [isReady, setIsReady] = useState(false);
+  const mind = useOwnMind(uid, 'dashboard');
+  const offered = useRef<PairAction | null>(null);
 
   useEffect(() => {
     foundRef.current = uid ? readSurprises(uid) : [];
@@ -106,15 +111,37 @@ export function useCompanion(
     mascotRef.current?.express(emotion);
   }, [act, mascotRef]);
 
+  /** Says and does what the shared mind decided; without words it is only a gesture. */
+  const voice = useCallback((d: ServerDecision, rank: Priority, keep?: CompanionSpeech['action']) => {
+    const one = d.lines[0] ?? d.reactions?.[0];
+    if (!one) return;
+    act(one.gesture ? [one.gesture as MascotActionName] : EMOTIONS[one.emotion].clips, { afterCurrent: true });
+    mascotRef.current?.express(one.emotion);
+    if (!d.lines.length) return;
+    const own = keep ? null : mind.offer(d.action);
+    offered.current = own;
+    say({ text: d.lines[0].text, tone: one.emotion === 'celebrating' || one.emotion === 'proud' || one.emotion === 'happy' || one.emotion === 'excited' ? 'happy' : 'friendly', action: keep ?? (own ? { label: own.label, id: 'offer' } : undefined) }, rank);
+    mind.said(d.lines[0].text);
+  }, [act, mascotRef, mind, say]);
+
   const react = useCallback((e: CompanionEvent): boolean => {
+    // Asked to be quiet: only the result of a test they just took is worth a word
+    if (e.type !== 'assessment_completed' && mind.hushed()) return false;
     const r = companionBrain.react(e, { now: Date.now(), inAssessment: false });
     if (!r) return false;
-    feel(r.emotion, { afterCurrent: true });
-    if (r.then) act(EMOTIONS[r.then].clips, { afterCurrent: true });
     const rank = r.priority >= PRIORITY.achievement ? Priority.Result : r.priority >= PRIORITY.advice ? Priority.Alert : Priority.Reply;
-    if (r.text) say({ text: r.text, tone: r.tone, ...(e.type === 'long_study_session' ? { action: { label: 'Take a break', id: 'break' as const } } : {}) }, rank);
+    const own = () => {
+      feel(r.emotion, { afterCurrent: true });
+      if (r.then) act(EMOTIONS[r.then].clips, { afterCurrent: true });
+      if (!r.text) return;
+      say({ text: r.text, tone: r.tone, ...(e.type === 'long_study_session' ? { action: { label: 'Take a break', id: 'break' as const } } : {}) }, rank);
+      mind.said(r.text);
+    };
+    const about = thought(e);
+    if (!about) own();
+    else void mind.think(about).then((d) => (d === 'own_words' ? own() : d === 'quiet' ? undefined : voice(d, rank)));
     return true;
-  }, [act, feel, say]);
+  }, [act, feel, mind, say, voice]);
 
   const pointAt = useCallback((el: Element | null): MascotActionName => {
     const me = slotRef.current?.querySelector('[data-companion]')?.getBoundingClientRect();
@@ -150,16 +177,24 @@ export function useCompanion(
     if (!isReady || !uid || !brief || adviceRef.current) return;
     const timer = window.setTimeout(() => {
       const next = adviceToGive(uid, brief.recommendations);
-      if (!next || lineRef.current) return;
+      if (!next || lineRef.current || mind.hushed()) return;
       adviceRef.current = next;
       markAdviceGiven(uid, next.id);
       const exam = next.kind === 'EXAM_APPROACHING';
-      feel(exam ? 'focused' : next.kind === 'STRETCH' ? 'proud' : 'encouraging', { afterCurrent: true });
       const label = next.actions[0]?.label ?? '';
-      say({ text: companionBrain.say(`advice:${next.kind}`, next.speech), tone: exam ? 'alert' : 'friendly', action: label && label.length <= 36 ? { label, id: 'advice' } : undefined }, exam ? Priority.Alert : Priority.Reply);
+      const button = label && label.length <= 36 ? { label, id: 'advice' as const } : undefined;
+      const own = () => {
+        feel(exam ? 'focused' : next.kind === 'STRETCH' ? 'proud' : 'encouraging', { afterCurrent: true });
+        const text = companionBrain.say(`advice:${next.kind}`, next.speech);
+        say({ text, tone: exam ? 'alert' : 'friendly', action: button }, exam ? Priority.Alert : Priority.Reply);
+        mind.said(text);
+      };
+      const kind = next.kind === 'WEAK_TOPIC' ? 'weak_topic' : next.kind === 'SMALLER_STEP' ? 'struggling' : null;
+      if (!kind) return own();
+      void mind.think({ event: kind, data: next.topic ? { topic: next.topic.slice(0, 80) } : {} }).then((d) => (d === 'own_words' ? own() : d === 'quiet' ? undefined : voice(d, Priority.Reply, button)));
     }, 9000);
     return () => window.clearTimeout(timer);
-  }, [isReady, uid, brief, feel, say]);
+  }, [isReady, uid, brief, feel, mind, say, voice]);
 
   const onTouch = useCallback((zone: TouchZone, walking: boolean) => {
     if (walking) {
@@ -321,7 +356,7 @@ export function useCompanion(
       window.clearTimeout(idle);
       if (nudged) return;
       idle = window.setTimeout(() => {
-        if (document.hidden) return;
+        if (document.hidden || mind.hushed()) return;
         nudged = true;
         act(['Wave_Greeting'], { hint: true });
         say({ text: 'Hey, I’m still here! Shall we solve one question together?', tone: 'friendly' }, Priority.Reply);
@@ -345,7 +380,7 @@ export function useCompanion(
       window.removeEventListener('keydown', restart);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [act, react, say]);
+  }, [act, mind, react, say]);
 
   useEffect(() => () => {
     [lineTimer, calmTimer, hoverTimer].forEach((t) => t.current != null && window.clearTimeout(t.current));
@@ -368,9 +403,11 @@ export function useCompanion(
     }
     if (lineRef.current?.action?.id === 'break') openActivities();
     const advised = lineRef.current?.action?.id === 'advice' ? adviceRef.current?.actions[0] : undefined;
+    const chosen = lineRef.current?.action?.id === 'offer' ? offered.current : null;
     show(null);
     if (advised) runAction(advised);
-  }, [act, runAction, show]);
+    if (chosen) void mind.run(chosen).catch(() => {});
+  }, [act, mind, runAction, show]);
 
   /** Reacts to something the student did on the dashboard itself. */
   const reply = useCallback((clips: MascotActionName[], text: string, tone: CompanionSpeech['tone'] = 'friendly') => {
