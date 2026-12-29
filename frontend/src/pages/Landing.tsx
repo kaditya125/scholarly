@@ -299,10 +299,16 @@ function PrimaryCta({ to, children }: { to: string; children: ReactNode }) {
  * student an answer the tutor cannot currently give.
  */
 const SYLLABUS_LIVE = [
-  { source: 'ssc.gov.in', exams: 'SSC CGL, SSC MTS, SSC GD Constable' },
-  { source: 'nta.ac.in', exams: 'NEET UG, JEE Main' },
-  { source: 'upsc.gov.in', exams: 'UPSC ESE, UPSC CAPF' },
-  { source: 'bpsc.bihar.gov.in', exams: 'BPSC LDC, BPSC DPRO, BPSC CDPO' },
+  { name: 'SSC CGL', source: 'ssc.gov.in' },
+  { name: 'SSC MTS', source: 'ssc.gov.in' },
+  { name: 'SSC GD Constable', source: 'ssc.gov.in' },
+  { name: 'NEET UG', source: 'nta.ac.in' },
+  { name: 'JEE Main', source: 'nta.ac.in' },
+  { name: 'UPSC ESE', source: 'upsc.gov.in' },
+  { name: 'UPSC CAPF', source: 'upsc.gov.in' },
+  { name: 'BPSC LDC', source: 'bpsc.bihar.gov.in' },
+  { name: 'BPSC DPRO', source: 'bpsc.bihar.gov.in' },
+  { name: 'BPSC CDPO', source: 'bpsc.bihar.gov.in' },
 ];
 
 export default function LandingPage() {
@@ -552,33 +558,47 @@ export default function LandingPage() {
 
         {/* ══ Voice + official syllabus ══════════════════════════════════════ */}
         <section id="voice" className="scroll-mt-16 max-w-[1160px] mx-auto px-5 sm:px-8 py-20 sm:py-28">
-          <Reveal>
-            <div className="max-w-[40rem]">
+          <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+            <Reveal>
               <Eyebrow>Talk to it</Eyebrow>
               <SectionHeading>Ask out loud, get an answer back.</SectionHeading>
               <Lede>
-                Speak the way you normally would, and cut in whenever you like. This is one
-                real conversation, so you can hear how Sadhya behaves.
+                Hold a real conversation with Sadhya. Speak naturally, interrupt mid-sentence,
+                mix English and Hindi as you go.
               </Lede>
-            </div>
-          </Reveal>
-
-          <Suspense fallback={<div className="min-h-[720px]" />}>
-            <VoiceOrbDemo className="mt-12 sm:mt-14">
-              <p className="text-[14.5px] font-semibold text-slate-900 dark:text-white">
-                Official syllabus it can check today
+              <p className="mt-5 text-[15px] leading-relaxed text-slate-500 dark:text-gray-400">
+                When you ask what an exam covers, it does not answer from memory. It looks the
+                topic up in the syllabus the commission itself published, and if it does not hold
+                that syllabus it says so rather than guessing — a wrong answer about what is on
+                your paper is worse than no answer.
               </p>
-              <dl className="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-4">
-                {SYLLABUS_LIVE.map((s) => (
-                  <div key={s.source}>
-                    <dt className="text-[13px] text-slate-500 dark:text-gray-400">{s.source}</dt>
-                    <dd className="mt-0.5 text-[14px] leading-relaxed text-slate-700 dark:text-gray-200">{s.exams}</dd>
-                  </div>
+
+              <div className="mt-9 flex flex-wrap gap-2">
+                {SYLLABUS_LIVE.map((e) => (
+                  <motion.span
+                    key={e.name}
+                    whileHover={{ scale: 1.06, y: -2 }}
+                    transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200 dark:border-white/10 hover:border-[#c8e558]/60 dark:hover:border-[#c8e558]/40 bg-white dark:bg-white/[0.04] text-[13px] font-semibold text-slate-700 dark:text-gray-200 shadow-2xs transition-colors cursor-default"
+                  >
+                    {e.name}
+                    <span className="text-[11.5px] font-medium text-slate-400 dark:text-slate-500">
+                      {e.source}
+                    </span>
+                  </motion.span>
                 ))}
-              </dl>
-              <p className="mt-4 text-[13px] text-slate-500 dark:text-gray-400">More exams are being added.</p>
-            </VoiceOrbDemo>
-          </Suspense>
+              </div>
+              <p className="mt-3 text-[12.5px] text-slate-400 dark:text-slate-500">
+                Official syllabus loaded and searchable. More exams are being added.
+              </p>
+            </Reveal>
+
+            <Reveal delay={0.08}>
+              <Suspense fallback={<div className="min-h-[300px]" />}>
+                <VoiceOrbDemo />
+              </Suspense>
+            </Reveal>
+          </div>
         </section>
 
         {/* ══ Capabilities ═══════════════════════════════════════════════════ */}
