@@ -97,7 +97,7 @@ The configuration is `backend-firestore/src/services/exam/onboardingConfig/` (`t
 | RBI Grade B (`RBI_GRADE_B`) | What are you preparing for first? | General Awareness, Quantitative Aptitude, Reasoning, English Language, Economic and Social Issues, Finance and Management, English (Writing Skills) (not assessed) | secondary, 2026-pattern | qualify, score | none, AI-written |
 | CTET (`CTET`) | Which paper are you taking?; Your Paper II subject group (conditional); Language I; Language II | Child Development and Pedagogy, Mathematics (Paper I), Environmental Studies, Mathematics (Paper II), Science, Social Studies / Social Science, Language I: English, Language I: Hindi, Language I (not assessed), Language II: English, Language II: Hindi, Language II (not assessed) | official, 2026-september | qualify, score | official-key, 4 papers |
 | Bihar STET (`BIHAR_STET`) | Which paper are you taking?; Your subject (conditional); Your subject (conditional) | Mathematics, Science, Social Science, English, Hindi, Sanskrit, Urdu (not assessed), Bengali (not assessed), Maithili (not assessed), Arabic (not assessed), Persian (not assessed), Physical Education (not assessed) and 35 more | secondary, 2025-26-pattern | qualify, score | none, AI-written |
-| Bihar TRE (`BPSC_TRE`) | Which classes do you want to teach?; Your subject (conditional); Your subject (conditional); Your subject (conditional); What are you preparing for first? | Mathematics and Science, Social Science, English, Hindi, Sanskrit, Urdu (not assessed), Mathematics, Science, Social Science, English, Hindi, Sanskrit and 44 more | official, tre-4.0-advt-14-2026 | qualify, score | official-key, 3 papers per subject at most |
+| Bihar TRE (`BPSC_TRE`) | Which classes do you want to teach?; Your subject (conditional); Your subject (conditional); Your subject (conditional) | Mathematics and Science, Social Science, English, Hindi, Sanskrit, Urdu (not assessed), Mathematics, Science, Social Science, English, Hindi, Sanskrit and 44 more | official, tre-4.0-advt-15-2026 | qualify, score | official-key, 3 papers per subject at most |
 | UGC NET (`UGC_NET`) | Your Paper 2 subject | Paper 1: Teaching and Research Aptitude, Paper 2: Your subject (not assessed) | secondary, paper-1-ten-units | qualify, percentile | none, AI-written |
 | CUET UG (`CUET`) | none | English, Hindi, Assamese (not assessed), Bengali (not assessed), Gujarati (not assessed), Kannada (not assessed), Malayalam (not assessed), Marathi (not assessed), Odia (not assessed), Punjabi (not assessed), Tamil (not assessed), Telugu (not assessed) and 25 more | official, 2026 | score, percentile | none, AI-written |
 | GATE (`GATE`) | Which paper are you taking? | General Aptitude, Engineering Mathematics, Computer Science and Information Technology core, Mechanical Engineering core, Electrical Engineering core, Electronics and Communication Engineering core, Civil Engineering core, Your paper’s core subjects (not assessed) | official, 2027 | rank, score, qualify | none, AI-written |
@@ -108,7 +108,7 @@ The configuration is `backend-firestore/src/services/exam/onboardingConfig/` (`t
 
 "Official" means the structure was read from the conducting body's own document. "Secondary" means published sources agree but the body's own document could not be read. "Broad" means only general areas are listed, because the real syllabus varies. The product shows a note where this matters.
 
-CTET, Bihar STET and Bihar TRE are three separate exams with separate papers. Qualifying parts, such as SSC CGL Computer Knowledge and UPSC CSAT, are labelled as qualifying and are not preselected. TRE 4.0 (Advertisement 14/2026) contradicts itself on Mains duration (2.5 hours in its table, 2 hours on page 16), so no duration is shown.
+CTET, Bihar STET and Bihar TRE are three separate exams with separate papers. Qualifying parts, such as SSC CGL Computer Knowledge and UPSC CSAT, are labelled as qualifying and are not preselected. TRE 4.0 follows Advertisement 15/2026 (22 September 2026): one objective paper of 150 questions in 2 hours 30 minutes and no Prelims. It replaced 14/2026, which the first version of this work used.
 
 ## 4. Conditional rendering
 
@@ -139,7 +139,7 @@ The order is: Exam → Your paper (only when the exam has structure questions) �
 | RBI_GRADE_B | https://opportunities.rbi.org.in |
 | CTET | https://ctet.nic.in/information-bulletin/ |
 | BIHAR_STET | https://bsebstet.org |
-| BPSC_TRE | https://bpsc.bihar.gov.in (Advertisement 14/2026) |
+| BPSC_TRE | https://bpsc.bihar.gov.in (Advertisement 15/2026) |
 | UGC_NET | https://www.ugcnetonline.in/syllabus-new.php |
 | CUET | https://cuet.nta.nic.in |
 | GATE | https://gate2027.iitm.ac.in/exam_papers_and_syllabus |
@@ -203,7 +203,7 @@ Read-only census of the live database, 28 December 2026: `pyq_questions` 98,235,
 | UPSC CSE | 2,048 | 15 papers | Past paper, unofficial key |
 | BPSC CCE | 1,155 | 6 papers | Past paper, official key |
 | UGC NET | 34,738 | none: numeric answers and scan damage | AI-written |
-| Bihar TRE | 7,063 | 5,203 questions from 76 official booklets. The other 1,860 all answer "A" and are not used | Past paper, official key |
+| Bihar TRE | 11,585 | 9,725 questions from BPSC's official booklets. The other 1,860 all answer "A" and are not used | Past paper, official key |
 | CTET | 417 | 4 papers. Language sections are AI-written | Past paper, official key |
 | Bihar STET | 6,300 | none: every answer is "A" | AI-written |
 | GATE CS | 100 | none: suspicious | AI-written |
@@ -386,4 +386,19 @@ SSC CGL, NEET, CTET and IBPS PO were run on the near-final code. JEE Main, UPSC 
 
 The NEET corrections have not been written yet. They mark those papers as officially confirmed, which the code live today would refuse, so they go in right after this version is deployed: `ingest-teaching-neet.ts --neet-keys --execute`.
 
-Not covered: CTET language sections, TRE Hindi, Sanskrit and other language subjects, and CTET papers after January 2021, which were not found on the official site. Two TRE papers with under 20 usable questions are in the bank but not used by the baseline. The method is in `backend-firestore/scripts/pyq/official/README.md`.
+Not covered then: CTET language sections, TRE Hindi, Sanskrit and other language subjects (added below), and CTET papers after January 2021, which were not found on the official site. Two TRE papers with under 20 usable questions are in the bank but not used by the baseline. The method is in `backend-firestore/scripts/pyq/official/README.md`.
+
+## Added on 29 December 2026: the rest of the Bihar TRE papers
+
+BPSC's site holds 152 TRE booklets (TRE 1.0 and 2.0 from 2023, TRE 3.0 from 2024). 76 were used the first time. This round added 4,522 questions: Hindi, Sanskrit, Maithili, Bhojpuri, Magahi, Pali, Prakrit, the Language part, both TRE 1.0 primary papers, passages, and Home Science, Philosophy, Entrepreneurship, Music, Dance, Fine Arts and Physical Education. The bank now holds 9,725 official TRE questions.
+
+| Check | Result |
+|---|---|
+| Same question printed in two booklets | the two keys agree on all 6,987 |
+| Answers from the first round, read again | 0 changed |
+| Read back from the bank | all new questions match what was prepared |
+| A model solving 568 new questions without the key | 473 agree. The weakest paper (TRE 2.0 Maithili) agrees on 13 of 30, where guessing gives 6 |
+
+A question is dropped, never repaired, when it needs a figure, a table or a passage that can't be tied to it, or when BPSC cancelled it. Not covered: Urdu, Bangla, Arabic and Persian, which are not readable as text here, the TRE 3.0 Classes 11-12 Sanskrit paper, where BPSC's link opens the Hindi booklet, and the headmaster paper, which is another post.
+
+Two things kept TRE papers out of practice drills and the tutor, and both are fixed: they accepted only four options, and they could not check a paper that has no shift. Different Hindi questions also looked like repeats of each other. The baseline check still uses English questions only, so Hindi and Sanskrit there are written by the AI.

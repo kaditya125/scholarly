@@ -88,7 +88,8 @@ export type PYQQuestionType =
 
 export type PYQDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
 
-export type PYQLanguage = 'en' | 'hi' | 'bilingual';
+/** The last six are ISO 639 codes for Sanskrit, Maithili, Bhojpuri, Magahi, Pali and Prakrit, which Bihar TRE has papers in. */
+export type PYQLanguage = 'en' | 'hi' | 'bilingual' | 'sa' | 'mai' | 'bho' | 'mag' | 'pi' | 'pra';
 
 /**
  * 1. PYQSourceEntry — Registry record for discovered official and secondary question sources.

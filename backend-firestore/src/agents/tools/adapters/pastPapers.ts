@@ -18,7 +18,7 @@ const pyqRepo = () => require('../../../repositories/pyq.repository').pyqReposit
 /**
  * Why a question may NOT be presented as a past-year question, or null when its labels allow it:
  * an authentic import of a real paper, in the official bucket, neither archived nor quarantined,
- * answer confirmed against the official key from a tier-A source, four options.
+ * answer confirmed against the official key from a tier-A source, four options (Bihar TRE papers have five).
  */
 export function provenanceRefusal(q: any): string | null {
   if (q?.origin === 'template') return 'template';
@@ -26,7 +26,7 @@ export function provenanceRefusal(q: any): string | null {
   if (q?.ingestionState === 'QUARANTINED') return 'quarantined';
   if (q?.origin !== 'authentic_import' || q?.corpusBucket !== 'OFFICIAL_PYQ') return 'unverified_provenance';
   if (q?.verificationStatus !== 'OFFICIAL_CONFIRMED' || q?.sourceType !== 'TIER_A_OFFICIAL') return 'answers_not_officially_verified';
-  if (!Array.isArray(q?.options) || q.options.length !== 4 || !q?.questionText) return 'not_multiple_choice';
+  if (!Array.isArray(q?.options) || ![4, 5].includes(q.options.length) || !q?.questionText) return 'not_multiple_choice';
   return null;
 }
 
@@ -38,7 +38,10 @@ export function hasRealProvenance(q: any): boolean {
 /** The official answer as an option index, or -1 when the record has none (then: no key, no answer). */
 export function answerIndex(q: any): number {
   const a = String(q?.correctAnswer ?? '').trim();
-  if (/^[A-D]$/i.test(a)) return a.toUpperCase().charCodeAt(0) - 65;
+  if (/^[A-E]$/i.test(a)) {
+    const i = a.toUpperCase().charCodeAt(0) - 65;
+    return i < Math.max(4, q?.options?.length ?? 0) ? i : -1;
+  }
   return (q?.options ?? []).findIndex((o: string) => String(o).trim().toLowerCase() === a.toLowerCase());
 }
 
@@ -79,9 +82,12 @@ export function needsFigure(q: any): boolean {
   return /\b(figure|fig\.|diagram|graph)\b/i.test(text);
 }
 
-/** Two records of the same question compare equal: markup, case and punctuation ignored. */
+/**
+ * Two records of the same question compare equal: markup, case and punctuation ignored. Hindi counts
+ * as text, and the end is kept because questions on one passage all start alike.
+ */
 export function textKey(text: unknown): string {
-  return plainText(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 200);
+  return plainText(text).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().slice(-200);
 }
 
 // ── Answer-key plausibility ─────────────────────────────────────────────────────────────────────
@@ -97,12 +103,12 @@ export type SourceVerdict = 'plausible' | 'implausible' | 'unchecked';
  * chance of 9+ sharing a letter is about 1 in 700; at 20, about 1 in 100,000.
  */
 export function answerKeyVerdict(rows: any[]): SourceVerdict {
-  const counts = [0, 0, 0, 0];
+  const counts = [0, 0, 0, 0, 0];
   for (const q of rows) {
     const k = answerIndex(q);
-    if (k >= 0 && k <= 3) counts[k]++;
+    if (k >= 0 && k <= 4) counts[k]++;
   }
-  const n = counts[0] + counts[1] + counts[2] + counts[3];
+  const n = counts.reduce((a, b) => a + b, 0);
   if (n < JUDGE_MIN) return 'unchecked';
   return Math.max(...counts) / n >= JUDGE_MAX_SHARE ? 'implausible' : 'plausible';
 }
@@ -154,12 +160,13 @@ export async function judgeSources(candidates: any[], context: any[], maxLookups
     }
     const v = answerKeyVerdict(bySource.get(k) ?? []);
     if (v !== 'unchecked') remember(k, v);
-    else if (q?.examId && q?.year && q?.shift && lookups.length < maxLookups) lookups.push([k, q]);
+    else if (((q?.examId && q?.year && q?.shift) || q?.sourceId) && lookups.length < maxLookups) lookups.push([k, q]);
     else out.set(k, 'unchecked');
   }
   await mapLimit(lookups, 4, async ([k, q]) => {
     const sitting: any[] = await pyqRepo()
-      .listQuestions({ examId: q.examId, year: q.year, shift: q.shift, limit: 300 })
+      // Teaching papers have no shift: each booklet is its own source.
+      .listQuestions(q.shift ? { examId: q.examId, year: q.year, shift: q.shift, limit: 300 } : { sourceId: q.sourceId, limit: 300 })
       .catch(() => []);
     remember(k, answerKeyVerdict(sitting.filter((r) => sourceKey(r) === k)));
   });
@@ -186,7 +193,7 @@ export async function screenPastQuestions(rows: any[], opts: { onTopic?: (q: any
   for (const q of rows) {
     const refusal = provenanceRefusal(q);
     if (refusal) count(refusal);
-    else if (answerIndex(q) < 0 || answerIndex(q) > 3) count('no_answer_key');
+    else if (answerIndex(q) < 0 || answerIndex(q) >= q.options.length) count('no_answer_key');
     else if (needsFigure(q)) count('needs_figure');
     else if (opts.onTopic && !opts.onTopic(q)) count('other_topics');
     else candidates.push(q);
@@ -212,7 +219,7 @@ export const REFUSAL_TEXT: Record<string, string> = {
   template: 'practice templates stamped as official papers',
   unverified_provenance: 'without a verified source',
   answers_not_officially_verified: 'whose answers were never checked against the official key',
-  not_multiple_choice: 'not four-option multiple choice',
+  not_multiple_choice: 'without four or five options',
   archived_duplicate: 'archived duplicates',
   quarantined: 'quarantined',
   no_answer_key: 'without an official answer',
