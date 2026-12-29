@@ -81,3 +81,13 @@ export const companionLimiter = rateLimit({
   keyGenerator: (req: Request) => (req as any).user?.uid ?? 'unknown',
   message: { error: 'Too many requests. Please wait a minute.' },
 });
+
+/** People without an account asking a companion on a public page, per address. */
+export const companionVisitorLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  store: getStore(),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many questions. Please wait a few minutes.' },
+});

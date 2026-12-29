@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { lookPointFor, noticeableAt } from '../../lib/companionGuide';
-import { CHANNELS, GESTURES, REST, TAP_MEMORY_MS, headFor, idleGesture, owlReply, type OwlGesture, type OwlPose, type OwlZone } from '../../lib/owlMotion';
+import { blinkAt, eyesLead, GESTURES, REST, settle, TAP_MEMORY_MS, headFor, idleGesture, owlReply, type OwlGesture, type OwlPose, type OwlZone } from '../../lib/owlMotion';
 import { fetchOwl } from './owlFile';
 
 interface LiveOwlGuideProps {
@@ -9,6 +9,10 @@ interface LiveOwlGuideProps {
   onSay?: (text: string | null) => void;
   /** Turning true makes it celebrate. */
   cheer?: boolean;
+  /** The visitor touched it. */
+  onTouched?: () => void;
+  /** Asks for a movement; a new `n` asks again. */
+  act?: { gesture: OwlGesture; n: number } | null;
 }
 
 /** How far the canvas reaches past the button, as parts of its size, so wings and jumps are never cut. */
@@ -16,12 +20,6 @@ const REACH = { left: 0.62, right: 0.46, top: 0.4, bottom: 0.06 };
 /** Where it stands in the button, and how much of the button's height one metre of owl takes. */
 const STAND = { x: 0.42, y: 0.945, scale: 1.12 };
 const ASPECT = 51 / 50;
-
-/** How quickly each part answers, in 1/s: heads snap round, a body has weight. */
-const SPEED: Partial<Record<keyof OwlPose, number>> = {
-  yaw: 13, pitch: 13, roll: 14, turn: 9, lift: 60, shiftX: 40, crouch: 30, lean: 11, sway: 11, puff: 13, openL: 13, openR: 13, raiseL: 24, raiseR: 24,
-  wristL: 24, wristR: 24, stepL: 24, stepR: 24, lidU: 45, lidL: 22, wink: 45, beak: 40, pupil: 10,
-};
 
 /** At rest it stands a little towards the passport. */
 const HOME = { yaw: 5, pitch: 1 };
@@ -38,12 +36,13 @@ const wantsStill = () =>
  * answers when touched. The files start coming with the visitor's first scroll, so it is ready when
  * they reach it; someone who never scrolls downloads nothing.
  */
-export default function LiveOwlGuide({ className = '', onSay, cheer = false }: LiveOwlGuideProps) {
+export default function LiveOwlGuide({ className = '', onSay, cheer = false, onTouched, act = null }: LiveOwlGuideProps) {
   const wrapRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const shadowRef = useRef<HTMLSpanElement>(null);
   const tapRef = useRef<((at: { x: number; y: number } | null) => void) | null>(null);
   const cheerRef = useRef<(() => void) | null>(null);
+  const actRef = useRef<((g: OwlGesture) => void) | null>(null);
   const sayRef = useRef(onSay);
   sayRef.current = onSay;
   const [still, setStill] = useState(wantsStill);
@@ -51,6 +50,9 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
   useEffect(() => {
     if (cheer) cheerRef.current?.();
   }, [cheer]);
+  useEffect(() => {
+    if (act) actRef.current?.(act.gesture);
+  }, [act]);
 
   useEffect(() => {
     if (still) return;
@@ -172,29 +174,19 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
       let blink = 0;
       if (blinkT >= 0) {
         blinkT += dt;
-        blink = blinkT < 0.07 ? blinkT / 0.07 : Math.max(0, 1 - (blinkT - 0.1) / 0.13);
+        blink = blinkAt(blinkT);
         if (blinkT > 0.24) {
           blinkT = -1;
           nextBlink = clock + (Math.random() < 0.2 ? 0.14 : 2.4 + Math.random() * 3.2);
         }
       }
 
-      // Critically damped springs: any change of mind stays smooth
-      for (const k of CHANNELS) {
-        const w = SPEED[k] ?? 16;
-        const gap = pose[k] - target[k];
-        const push = (speed[k] + w * gap) * dt;
-        const fade = Math.exp(-w * dt);
-        speed[k] = (speed[k] - w * push) * fade;
-        pose[k] = target[k] + (gap + push) * fade;
-      }
-      // The eyes get there first, the head follows
-      const lead = (d: number, most: number) => Math.max(-most, Math.min(most, d * 0.4));
+      settle(pose, speed, target, dt);
       stage!.draw(pose, {
         blink,
         breath: Math.sin(clock * (gesture === 'doze' ? 1.2 : 1.9)),
-        gazeX: lead(target.yaw - pose.yaw, 13),
-        gazeY: lead(target.pitch - pose.pitch, 9),
+        gazeX: eyesLead(target.yaw - pose.yaw, 13),
+        gazeY: eyesLead(target.pitch - pose.pitch, 9),
       });
 
       const shown = arrived ? Math.min(1, Math.max(0, (pose.shiftX + 62) / 24)) : 0;
@@ -320,6 +312,11 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
       play(reply.gesture);
       say(reply.text);
     };
+    actRef.current = (g) => {
+      if (!arrived) return;
+      stir();
+      play(g);
+    };
     cheerRef.current = () => {
       if (!arrived) return;
       stir();
@@ -344,13 +341,14 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
       document.documentElement.removeEventListener('pointerleave', gone);
       tapRef.current = null;
       cheerRef.current = null;
+      actRef.current = null;
       stage?.dispose();
     };
   }, [still]);
 
   if (still) {
     return (
-      <div className={`relative aspect-[51/50] select-none ${className}`}>
+      <button type="button" aria-label="Ask the Sadhya owl" onClick={onTouched} className={`relative block aspect-[51/50] cursor-pointer select-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#8ba32b] ${className}`}>
         <img
           src="/images/sadhya-owl-still.webp"
           alt="The Sadhya owl beside the 2026 Student Passport"
@@ -360,7 +358,7 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
           decoding="async"
           className="h-full w-full select-none object-contain"
         />
-      </div>
+      </button>
     );
   }
 
@@ -369,8 +367,11 @@ export default function LiveOwlGuide({ className = '', onSay, cheer = false }: L
       ref={wrapRef}
       type="button"
       data-companion
-      aria-label="Say hello to the Sadhya owl"
-      onClick={(e) => tapRef.current?.(e.detail === 0 ? null : { x: e.clientX, y: e.clientY })}
+      aria-label="Ask the Sadhya owl"
+      onClick={(e) => {
+        tapRef.current?.(e.detail === 0 ? null : { x: e.clientX, y: e.clientY });
+        onTouched?.();
+      }}
       className={`relative block aspect-[51/50] cursor-pointer touch-manipulation select-none rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#8ba32b] ${className}`}
     >
       <span

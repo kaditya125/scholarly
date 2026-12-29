@@ -154,6 +154,7 @@ export default function Documents() {
     companion.hush();
     if (did === 'break') openActivities();
     else if (did === 'advice' && first) runAction(first);
+    else if (did === 'offer') companion.runOffer();
   };
 
   // The companion's pile wears the student's own library: subjects first, then notebooks and papers

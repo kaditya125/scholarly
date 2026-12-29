@@ -6,7 +6,7 @@ import { ANGRY_MS, poke, POKE_FEELING, POKE_LINES, type PokeMood, type PokeStage
 /** What the companion says and does. Pure logic only, so every rule here is unit-tested. */
 
 export type SpeechTone = 'friendly' | 'happy' | 'surprised' | 'angry' | 'alert';
-export type SpeechAction = 'open-notifications' | 'advice' | 'break';
+export type SpeechAction = 'open-notifications' | 'advice' | 'break' | 'offer';
 export interface CompanionSpeech {
   text: string;
   tone: SpeechTone;

@@ -4,7 +4,8 @@ import { proactiveCompanion } from '../core/companion/ProactiveCompanion';
 import { db } from '../config/firebase';
 import { companionBriefService } from '../services/companion/companionBrief.service';
 import { logger } from '../utils/logger';
-import { feedbackSchema, preferencesSchema, respondSchema } from '../services/companion/pair/contract';
+import { createHash } from 'crypto';
+import { feedbackSchema, preferencesSchema, respondSchema, SPEAKERS } from '../services/companion/pair/contract';
 import { pairMemoryService } from '../services/companion/pair/pairMemory.service';
 import { pairService } from '../services/companion/pair/pair.service';
 import { forgetFacts } from '../services/companion/pair/facts';
@@ -51,6 +52,24 @@ export class CompanionController {
     return pairService.respond(userId, parsed.data, gone.signal);
   });
 
+  /** POST /companion/visitor: the same mind for someone without an account. It knows nothing about them and keeps nothing. */
+  respondVisitor = async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store');
+    const parsed = respondSchema.safeParse(req.body);
+    // Only what somebody types; there are no events, facts or actions of a stranger
+    if (!parsed.success || parsed.data.trigger.type !== 'question' || parsed.data.trigger.text.length > 300) return this.refuse(res);
+    const gone = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) gone.abort(); });
+    try {
+      const visitor = createHash('sha256').update(req.ip ?? 'unknown').digest('hex').slice(0, 24);
+      const answer = await pairService.respond({ visitor }, { ...parsed.data, unread: undefined, style: 'normal' }, gone.signal);
+      return res.headersSent ? undefined : res.json(answer);
+    } catch (error: any) {
+      logger.error('[CompanionPair] visitor request failed', { error: error?.message });
+      return res.headersSent ? undefined : res.status(500).json({ error: 'companion_unavailable' });
+    }
+  };
+
   /** GET /companion/state: preferences and everything remembered, for the student to see. */
   getState = this.forStudent((userId) => pairMemoryService.get(userId));
 
@@ -62,7 +81,8 @@ export class CompanionController {
   remember = this.forStudent(async (userId, req, res) => {
     const text = req.body?.text;
     if (typeof text !== 'string' || !text.trim() || text.length > 200) return this.refuse(res);
-    const note = await pairMemoryService.remember(userId, text);
+    const by = SPEAKERS.find((s) => s === req.body?.by);
+    const note = await pairMemoryService.remember(userId, text, Date.now(), by);
     return note ? { note } : void res.status(422).json({ error: 'not_kept' });
   });
 

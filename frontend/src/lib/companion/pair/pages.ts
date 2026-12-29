@@ -45,8 +45,8 @@ export const PAGE_GUIDES = define({
   dashboard: { he: w('Yeh aapka home hai. Test, plan aur tutor yahin se khulte hain.', 'This is your home: tests, plan and tutor all start here.'), ask: [PROGRESS, NEXT] },
   welcome: { he: w('Set-up ho gaya. Ab dashboard par chalte hain.', 'Set-up is done. On to the dashboard.') },
   chat: { he: w('Yahan sawaal likhiye ya photo daaliye. Tutor poora solve karke samjhata hai.', 'Type a question or add a photo. The tutor works it out with you.'), ask: [NEXT] },
-  research: { he: w('Kisi topic ko gehraai se samajhna ho to yahan.', 'For looking into a topic in depth.'), ask: [HELP] },
-  flashcards: { he: w('Card dekh kar pehle khud yaad kijiye, phir palatiye.', 'Try to recall it first, then turn the card.'), ask: [HELP] },
+  research: { he: w('Kisi topic ki tah tak jaana ho to yahan. Mujhe yeh jagah pasand hai.', 'For getting to the bottom of a topic. My kind of place.'), ask: [HELP] },
+  flashcards: { he: w('Palatne se pehle khud yaad kijiye. Dimaag mein baat tabhi baithti hai.', 'Try to recall it before you turn the card. That’s when it sticks.'), ask: [HELP] },
   tests: { he: w('Poora mock, ek topic, ya purane paper ke sawaal. Kam time ho to ek topic ke 10 sawaal.', 'A full mock, one topic, or past-paper questions. Short on time? Ten questions on one topic.'), she: w('Chhota set bhi set hota hai!', 'A short set still counts!'), ask: [w('Kaun sa test doon?', 'Which test should I take?'), PROGRESS] },
   analytics: { he: w('Yeh charts aapke apne jawabon se bante hain.', 'These charts come from your own answers.'), ask: [PROGRESS] },
   coverage: { he: w('Syllabus ka kaun sa hissa chhua hai aur kya baaki hai, yahan dikhta hai.', 'See which parts of the syllabus you’ve practised and what’s left.'), ask: [NEXT] },
@@ -67,7 +67,7 @@ export const PAGE_GUIDES = define({
   chats: { he: w('Aapke private messages. Hum inhe nahi padhte.', 'Your private messages. We don’t read them.') },
   people: { he: w('Saath padhne wale log yahan dhoondh sakte hain.', 'Find people to study with.'), ask: [HELP] },
   leaderboard: { he: w('Yeh points ki ranking hai, exam ki rank nahi.', 'This ranks points, not exam ability.'), ask: [HELP] },
-  passport: { he: w('Yeh aapke padhai ke safar ka passport hai.', 'A passport of your study journey.') },
+  passport: { he: w('Yeh aapke padhai ke safar ka passport hai. Panne palat kar dekhiye.', 'The passport of your study journey. Have a look through its pages.'), ask: [HELP] },
   notifications: { he: w('Zaroori cheez pehle dekhiye, baaki baad mein.', 'Look at what matters first; the rest can wait.'), ask: [HELP] },
   profile: { he: w('Yeh profile doosron ko dikhti hai.', 'This is the profile others see.'), ask: [HELP] },
   settings: { he: w('Exam, subjects aur notifications yahan badalte hain.', 'Change your exam, subjects and notifications here.'), ask: [HELP] },
@@ -78,6 +78,8 @@ export const PAGE_GUIDES = define({
   trash: { he: w('Delete ki hui cheezein yahan se wapas la sakte hain.', 'You can restore deleted items here.') },
   teach: { he: w('Aapki classes, students aur earnings yahan hain.', 'Your classes, students and earnings.'), ask: [HELP] },
   teach_class: { he: w('Is class ke resources, assignments aur live session yahan se.', 'Resources, assignments and live sessions for this class.'), ask: [HELP] },
+  /** The owl stands there by itself (landing/LiveOwlGuide); the pair has its own guide. */
+  landing: { he: w('', '') },
   other: { he: w('', '') },
 });
 export type PageKey = keyof typeof PAGE_GUIDES;

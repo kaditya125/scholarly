@@ -6,8 +6,8 @@ import type { SpeechTone } from '../companionGuide';
 export type Speaker = 'male' | 'female';
 
 /** One line and what both of them do during it. */
-export interface Beat {
-  who: Speaker;
+export interface Beat<W extends string = Speaker> {
+  who: W;
   /** Without a text it is a beat of acting only. */
   text?: string;
   tone?: SpeechTone;
@@ -30,10 +30,10 @@ export interface Beat {
 /** What wins when several things happen at once. */
 export const PRIORITY = { warning: 70, asked: 60, explain: 50, feedback: 40, section: 30, play: 20, idle: 10 } as const;
 
-export interface Scene {
+export interface Scene<W extends string = Speaker> {
   id: string;
   priority: number;
-  beats: Beat[];
+  beats: Beat<W>[];
   /** The control it is about: news about a control replaces what was being said about that same control. */
   about?: string;
   /** Not again within this time. Infinity: once per visit. */
@@ -49,29 +49,29 @@ const HOLD_CHECK_MS = 300;
 
 export const readingMs = (text = '') => Math.min(6500, Math.max(2400, 1100 + text.length * 48));
 
-export class DuoDirector {
-  private stack: { scene: Scene; at: number }[] = [];
+export class DuoDirector<W extends string = Speaker> {
+  private stack: { scene: Scene<W>; at: number }[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private shownAt = -Infinity;
   private last = new Map<string, number>();
   private paused = false;
-  private waiting: Scene | null = null;
+  private waiting: Scene<W> | null = null;
   /** The student has moved off what is being said, so whatever they do next matters more. */
   private left = false;
   /** The student is reading; see Beat.holdable. */
   holding = false;
 
   constructor(
-    private onBeat: (beat: Beat | null, scene: Scene | null) => void,
+    private onBeat: (beat: Beat<W> | null, scene: Scene<W> | null) => void,
     private now: () => number = () => Date.now(),
   ) {}
 
-  get current(): Scene | null {
+  get current(): Scene<W> | null {
     return this.stack[this.stack.length - 1]?.scene ?? null;
   }
 
   /** False when it is not the time for it: something more important is on, or it was said just now. */
-  play(scene: Scene): boolean {
+  play(scene: Scene<W>): boolean {
     const top = this.current;
     const lastAt = this.last.get(scene.id);
     if (lastAt !== undefined && this.now() - lastAt < (scene.cooldownMs ?? 0)) return false;
@@ -93,7 +93,7 @@ export class DuoDirector {
     return true;
   }
 
-  private begin(scene: Scene) {
+  private begin(scene: Scene<W>) {
     this.waiting = null;
     this.left = false;
     while (this.stack.length && !this.current!.resumes) this.stack.pop();

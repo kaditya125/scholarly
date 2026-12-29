@@ -1,5 +1,7 @@
 import type { CompanionEvent, CompanionEventType } from '../events';
-import { PRIORITY, type Speaker } from '../../landingGuide/director';
+import { PRIORITY } from '../../landingGuide/director';
+import { OWLS_PAGES, type CompanionKey } from '../registry';
+import { thought, type Thought } from '../talk';
 import { hasOwnCompanion, isSilent, PAGE_GUIDES, type Lang, type PageKey } from './pages';
 import { inQuietHours, type PairPrefs } from './prefs';
 import { replyTo, type PairLine } from './script';
@@ -28,9 +30,11 @@ export interface PairDecision {
   event: string;
   source: 'script' | 'ai' | 'rules';
   intent: string;
-  primary: Speaker;
-  secondary: Speaker | null;
+  primary: CompanionKey;
+  secondary: CompanionKey | null;
   lines: PairLine[];
+  /** Acting without words. */
+  reactions: { who: CompanionKey; emotion: Emotion; gesture?: string }[];
   emotion: Emotion;
   action: PairAction | null;
   requiresConfirmation: boolean;
@@ -43,7 +47,7 @@ export interface PairDecision {
 export type SilenceReason = 'assessment' | 'own_companion' | 'hidden' | 'muted' | 'focus' | 'quiet_hours' | 'typing' | 'repeat' | 'too_soon' | 'not_relevant' | 'nothing_to_say';
 export type Outcome =
   | { silent: SilenceReason }
-  | { say: PairDecision; think?: { event: 'test_result' | 'baseline_result'; data: { accuracy?: number } } };
+  | { say: PairDecision; think?: Thought };
 
 const MIN = 60_000;
 interface Kind { priority: number; cooldownMs: number; travels?: true; asked?: true }
@@ -80,7 +84,7 @@ export class PairEngine {
   private unwanted = new Map<string, number>();
 
   observe(event: CompanionEvent, ctx: PairContext): Seen {
-    return { id: ++this.seq, at: ctx.now, page: ctx.page, event, priority: KINDS[event.type]?.priority ?? 0, needsAi: event.type === 'assessment_completed' && ctx.signedIn && ctx.online };
+    return { id: ++this.seq, at: ctx.now, page: ctx.page, event, priority: KINDS[event.type]?.priority ?? 0, needsAi: !!thought(event) && ctx.signedIn && ctx.online };
   }
 
   /** Why nothing may be said now, or null. `asked` is for the direct result of the student's own action. */
@@ -113,8 +117,8 @@ export class PairEngine {
     if (!kind.asked) this.unaskedAt = ctx.now;
     const say = this.decision(id, event.type, 'script', reply.intent, reply.lines, reply.action ?? null, priority, ctx.prefs.style === 'short', !!kind.travels);
     if (event.type === 'field_invalid' || event.type === 'field_fixed') say.about = `field:${event.field}`;
-    if (needsAi && event.type === 'assessment_completed') return { say, think: event.baseline ? { event: 'baseline_result', data: {} } : { event: 'test_result', data: { accuracy: event.accuracy } } };
-    return { say };
+    const think = needsAi ? thought(event) : null;
+    return think ? { say, think } : { say };
   }
 
   /** The first time on a page: what it is for. */
@@ -126,7 +130,7 @@ export class PairEngine {
     const why = this.hush(ctx, guided);
     if (why) return { silent: why };
     if (!guided) this.unaskedAt = ctx.now;
-    const lines: PairLine[] = [{ who: 'male', text: guide.he[ctx.lang], emotion: 'happy' }];
+    const lines: PairLine[] = [{ who: OWLS_PAGES.has(ctx.page) ? 'owl' : 'male', text: guide.he[ctx.lang], emotion: 'happy' }];
     if (guide.she) lines.push({ who: 'female', text: guide.she[ctx.lang], emotion: 'encouraging' });
     return { say: this.decision(++this.seq, 'page_opened', 'script', 'page_help', lines, null, PRIORITY.section, ctx.prefs.style === 'short', false) };
   }
@@ -138,9 +142,10 @@ export class PairEngine {
     return true;
   }
 
-  decision(id: number | string, event: string, source: PairDecision['source'], intent: string, lines: PairLine[], action: PairAction | null, priority: number, short: boolean, travels: boolean): PairDecision {
+  decision(id: number | string, event: string, source: PairDecision['source'], intent: string, lines: PairLine[], action: PairAction | null, priority: number, short: boolean, travels: boolean, reactions: PairDecision['reactions'] = []): PairDecision {
     const kept = short ? lines.slice(0, 1) : lines;
-    return { id, event, source, intent, primary: kept[0].who, secondary: kept[1]?.who ?? null, lines: kept, emotion: kept[0].emotion, action, requiresConfirmation: !!action?.requiresConfirmation, priority, travels };
+    const first = kept[0] ?? reactions[0];
+    return { id, event, source, intent, primary: first.who, secondary: kept[1]?.who ?? null, lines: kept, reactions, emotion: first.emotion, action, requiresConfirmation: !!action?.requiresConfirmation, priority, travels };
   }
 
   focus(now: number) { this.focusUntil = now + FOCUS_MS; }

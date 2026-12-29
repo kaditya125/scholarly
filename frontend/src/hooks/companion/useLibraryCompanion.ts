@@ -5,6 +5,9 @@ import type { Recommendation } from '../../lib/api/library';
 import { adviceToGive, companionBrain, markAdviceGiven, PRIORITY } from '../../lib/companion/brain';
 import type { Emotion } from '../../lib/companion/emotions';
 import { onCompanionEvent, takeKeptEvent, type CompanionEvent } from '../../lib/companion/events';
+import { thought } from '../../lib/companion/talk';
+import type { PairAction, ServerDecision } from '../../lib/api/companionPair';
+import { useOwnMind } from './useOwnMind';
 import { ANGRY_MS, calmMood, poke, POKE_FEELING, POKE_LINES } from '../../lib/companion/poke';
 
 export type LibraryLine = CompanionSpeech & { id: number; priority: number };
@@ -24,6 +27,8 @@ export function useLibraryCompanion(uid: string | undefined, advice: Recommendat
   const asleep = useRef(false);
   const ids = useRef(0);
   const readingRef = useRef(false);
+  const mind = useOwnMind(uid, 'documents');
+  const offered = useRef<PairAction | null>(null);
   readingRef.current = reading;
 
   const say = useCallback((speech: CompanionSpeech, priority: number) => {
@@ -54,15 +59,37 @@ export function useLibraryCompanion(uid: string | undefined, advice: Recommendat
     handle.current?.sleep(false);
   }, []);
 
+  /** Says and shows what the shared mind decided. Sitting with a book it has no gestures, only its face. */
+  const voice = useCallback((d: ServerDecision, priority: number, keep?: CompanionSpeech['action']) => {
+    const one = d.lines[0] ?? d.reactions?.[0];
+    if (!one || !readingRef.current) return false;
+    const own = keep ? null : mind.offer(d.action);
+    if (d.lines.length) {
+      if (!say({ text: d.lines[0].text, tone: ['celebrating', 'proud', 'happy', 'excited'].includes(one.emotion) ? 'happy' : 'friendly', action: keep ?? (own ? { label: own.label, id: 'offer' } : undefined) }, priority)) return false;
+      offered.current = own;
+      mind.said(d.lines[0].text);
+    }
+    wake();
+    feel(one.emotion);
+    return true;
+  }, [feel, mind, say, wake]);
+
   const react = useCallback((e: CompanionEvent) => {
+    if (e.type !== 'assessment_completed' && mind.hushed()) return false;
     const r = companionBrain.react(e, { now: Date.now(), inAssessment: false });
     if (!r) return false;
-    // Something more important is being said: neither the face nor the words may cut in
-    if (r.text && !say({ text: r.text, tone: r.tone, ...(e.type === 'long_study_session' ? { action: { label: 'Take a break', id: 'break' as const } } : {}) }, r.priority)) return true;
-    wake();
-    feel(r.emotion, r.then);
+    const own = () => {
+      // Something more important is being said: neither the face nor the words may cut in
+      if (r.text && !say({ text: r.text, tone: r.tone, ...(e.type === 'long_study_session' ? { action: { label: 'Take a break', id: 'break' as const } } : {}) }, r.priority)) return;
+      if (r.text) mind.said(r.text);
+      wake();
+      feel(r.emotion, r.then);
+    };
+    const about = thought(e);
+    if (!about) own();
+    else void mind.think(about).then((d) => (d === 'own_words' ? own() : d === 'quiet' ? undefined : voice(d, r.priority)));
     return true;
-  }, [feel, say, wake]);
+  }, [feel, mind, say, voice, wake]);
 
   useEffect(() => onCompanionEvent((e) => (readingRef.current ? react(e) : false)), [react]);
 
@@ -80,18 +107,29 @@ export function useLibraryCompanion(uid: string | undefined, advice: Recommendat
         return;
       }
       const next = adviceToGive(uid, adviceRef.current);
-      if (!next) return;
+      if (!next || mind.hushed()) return;
       greeted.current = true;
       markAdviceGiven(uid, next.id);
       const exam = next.kind === 'EXAM_APPROACHING';
       const label = next.actions[0]?.label ?? '';
-      if (say({ text: companionBrain.say(`advice:${next.kind}`, next.speech), tone: exam ? 'alert' : 'friendly', action: label && label.length <= 36 ? { label, id: 'advice' } : undefined }, exam ? PRIORITY.exam : PRIORITY.advice)) {
+      const button = label && label.length <= 36 ? { label, id: 'advice' as const } : undefined;
+      const rank = exam ? PRIORITY.exam : PRIORITY.advice;
+      const own = () => {
+        const text = companionBrain.say(`advice:${next.kind}`, next.speech);
+        if (!say({ text, tone: exam ? 'alert' : 'friendly', action: button }, rank)) return;
         spoken.current = next;
+        mind.said(text);
         feel(exam ? 'focused' : next.kind === 'STRETCH' ? 'proud' : 'encouraging');
-      }
+      };
+      const kind = next.kind === 'WEAK_TOPIC' ? 'weak_topic' : next.kind === 'SMALLER_STEP' ? 'struggling' : null;
+      if (!kind) return own();
+      void mind.think({ event: kind, data: next.topic ? { topic: next.topic.slice(0, 80) } : {} }).then((d) => {
+        if (d === 'own_words') own();
+        else if (d !== 'quiet' && voice(d, rank, button)) spoken.current = next;
+      });
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [reading, ready, uid, feel, react, say]);
+  }, [reading, ready, uid, feel, mind, react, say, voice]);
   const spoken = useRef<Recommendation | null>(null);
 
   const onPoke = useCallback(() => {
@@ -162,5 +200,5 @@ export function useLibraryCompanion(uid: string | undefined, advice: Recommendat
 
   useEffect(() => () => Object.values(timers.current).forEach((t) => window.clearTimeout(t)), []);
 
-  return { handle, line, hush, onPoke, onReading: useCallback(() => setReading(true), []), reading, spoken };
+  return { handle, line, hush, onPoke, onReading: useCallback(() => setReading(true), []), reading, spoken, runOffer: useCallback(() => { if (offered.current) void mind.run(offered.current).catch(() => {}); }, [mind]) };
 }

@@ -66,10 +66,13 @@ export default function Privacy() {
                   assessment results, planner entries, and progress analytics derived from them.
                 </DefRow>
                 <DefRow term="Companions">
-                  The two companions read your exam, plan and results to answer you, and your
-                  question goes to our AI provider. They keep your settings for them, your feedback
-                  and only the notes you confirm; not the conversation itself. You can delete all
-                  of it from their settings.
+                  The companions (mentor, motivator and owl) read your exam, plan and results to
+                  answer you and to respond to results, badges and finished chapters; what they need
+                  for that goes to our AI provider. They keep your settings for them, your feedback
+                  and only the notes you confirm. The last few lines of a talk stay in your browser
+                  tab until you close it or sign out. You can delete all of it from their settings.
+                  If you ask them something without an account, only your question and the lines
+                  before it are sent, and we do not store them.
                 </DefRow>
                 <DefRow term="Community">
                   Posts, replies and study-group membership, plus direct messages you send through

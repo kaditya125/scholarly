@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, auth, signOut } from '../lib/firebase';
+import { sharedTalk } from './companion/talk';
 import type { User } from 'firebase/auth';
 import {
   CLAIMS_LOAD_TIMEOUT_MS,
@@ -177,6 +178,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const uid = auth.currentUser?.uid;
     clearPendingAuthState();
     clearTransientOnboardingFlags(uid);
+    sharedTalk.clearOthers(undefined);
     markAuthSessionHint(false);
     await signOut(auth);
   };

@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { db } from '../../../config/firebase';
-import { FEEDBACK, preferencesSchema, type PairPreferences } from './contract';
+import { FEEDBACK, preferencesSchema, type PairPreferences, type Speaker } from './contract';
 import { redact } from './sanitize';
 
 /**
@@ -8,7 +8,7 @@ import { redact } from './sanitize';
  * to be remembered. One document per student, apart from every academic record. Conversations are not
  * stored here or anywhere on the server. Only this service reads it; browsers have no Firestore access.
  */
-export interface PairNote { id: string; text: string; createdAt: number }
+export interface PairNote { id: string; text: string; createdAt: number; /** The companion it was told to; all of them may use it. */ by?: Speaker }
 export interface PairState {
   preferences: PairPreferences;
   notes: PairNote[];
@@ -41,13 +41,13 @@ export class PairMemoryService {
   }
 
   /** Called only after the student pressed the button that says what will be remembered. */
-  async remember(userId: string, raw: string, now = Date.now()): Promise<PairNote | null> {
+  async remember(userId: string, raw: string, now = Date.now(), by?: Speaker): Promise<PairNote | null> {
     const text = redact(raw).slice(0, 120);
     if (text.length < 3 || PRIVATE.test(text)) return null;
     const ref = this.ref(userId);
     return db.runTransaction(async (tx) => {
       const kept: PairNote[] = ((await tx.get(ref)).data()?.notes ?? []).filter((n: unknown) => fresh(n, now));
-      const note: PairNote = { id: randomUUID(), text, createdAt: now };
+      const note: PairNote = { id: randomUUID(), text, createdAt: now, ...(by ? { by } : {}) };
       const others = kept.filter((n) => n.text.toLowerCase() !== text.toLowerCase());
       tx.set(ref, { notes: [note, ...others].slice(0, MAX_NOTES), updatedAt: now }, { merge: true });
       return note;
