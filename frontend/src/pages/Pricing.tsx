@@ -6,7 +6,7 @@ import SkyAmbience from '../components/landing/sky';
 import SiteFooter from '../components/landing/SiteFooter';
 import PricingSection from '../components/landing/PricingSection';
 import { cn } from '../lib/utils';
-import { SITE, PRO_MONTHLY_INR, PRO_YEARLY_TOTAL_INR } from '../lib/siteConfig';
+import { SITE, PRO_MONTHLY_INR, PRO_YEARLY_PER_MONTH_INR, PRO_YEARLY_TOTAL_INR } from '../lib/siteConfig';
 import { useSeo } from '../lib/useSeo';
 
 /**
@@ -79,12 +79,9 @@ const FAQS: { q: string; a: ReactNode }[] = [
     q: 'Do you have a student or group discount?',
     a: (
       <>
-        Annual billing is the standing discount for individuals. For a class, a batch or a whole
-        institution, write to{' '}
-        <a href={`mailto:${SITE.email.sales}`} className="underline underline-offset-2">
-          {SITE.email.sales}
-        </a>{' '}
-        — institutional pricing is per seat and depends on cohort size.
+        Not right now. There are two plans, Free and Pro, and the price is the same for everyone.
+        The 12-month pass is the cheapest way to get Pro: it works out to ₹{PRO_YEARLY_PER_MONTH_INR} a
+        month instead of ₹{PRO_MONTHLY_INR}.
       </>
     ),
   },
