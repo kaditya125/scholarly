@@ -9,6 +9,7 @@ import {
   PRO_REGULAR_MONTHLY_INR,
 } from '../../lib/siteConfig';
 import { Underline } from './Annotate';
+import { tellDuo } from '../../lib/landingGuide/events';
 
 /**
  * The two plans, Free and Pro, as one rate sheet.
@@ -100,15 +101,22 @@ export default function PricingSection({
   id = 'pricing',
   headingAs: Heading = 'h2',
   showComparison = true,
+  headingFooter,
 }: {
   id?: string;
   headingAs?: 'h1' | 'h2';
   /** Adds the "same on both plans" rows under the amounts. Off on the landing page. */
   showComparison?: boolean;
+  /** Stands at the bottom of the heading's column on wide screens. */
+  headingFooter?: ReactNode;
 }) {
   const { user, role } = useAuth();
   const [billing, setBilling] = useState<Billing>('yearly');
   const passName = useId();
+  const choose = (next: Billing) => {
+    setBilling(next);
+    tellDuo({ type: 'billing-chosen', billing: next });
+  };
 
   const yearly = billing === 'yearly';
   const perMonth = yearly ? PRO_YEARLY_PER_MONTH_INR : PRO_MONTHLY_INR;
@@ -120,7 +128,7 @@ export default function PricingSection({
     <section id={id} className="scroll-mt-16 max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24">
       <div className="grid grid-cols-[minmax(0,1.05fr)_minmax(0,0.9fr)_minmax(0,1.05fr)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.8fr)_minmax(0,1.05fr)]">
         {/* ── Heading ── */}
-        <div className="col-span-3 lg:col-span-1 lg:pr-10 lg:pb-12">
+        <div className={cn('col-span-3 lg:col-span-1 lg:pr-10', headingFooter ? 'lg:flex lg:flex-col' : 'lg:pb-12')}>
           <Heading className="text-[32px] sm:text-[40px] lg:text-[44px] leading-[1.1] font-semibold tracking-[-0.035em] text-balance">
             Same Sadhya. Pro gives you <Underline>more of it.</Underline>
           </Heading>
@@ -128,6 +136,9 @@ export default function PricingSection({
             Both plans use the same tutor, the same notebooks and the same question bank.
             The only difference is how much you can use each month.
           </p>
+          {/* Room for what they say, so it never lies over the text */}
+          {headingFooter && <div className="hidden lg:block flex-1 min-h-[96px]" />}
+          {headingFooter}
         </div>
 
         {/* ── Free ── */}
@@ -139,6 +150,7 @@ export default function PricingSection({
           </div>
           <Link
             to={user ? (role === 'teacher' ? '/teach' : '/dashboard') : '/signup'}
+            data-duo="plan-free"
             className="inline-flex h-12 shrink-0 items-center justify-center rounded-lg border border-slate-900 px-5 text-[14.5px] font-semibold transition-colors hover:bg-slate-900 hover:text-white dark:border-white/60 dark:hover:bg-white dark:hover:text-slate-900 touch-manipulation lg:mt-auto lg:mb-[29px]"
           >
             {user ? 'Go to dashboard' : 'Start free'}
@@ -158,16 +170,16 @@ export default function PricingSection({
               a month
             </span>
           </p>
-          <fieldset className="mt-6 border-b border-black/15">
+          <fieldset data-duo="plan-billing" className="mt-6 border-b border-black/15">
             <legend className="pb-2.5 text-[13px] text-slate-900/75">Launch price. How long do you need it?</legend>
             <PassOption
-              name={passName} checked={yearly} onSelect={() => setBilling('yearly')}
+              name={passName} checked={yearly} onSelect={() => choose('yearly')}
               title="12 months" price={inr(PRO_YEARLY_TOTAL_INR)}
             >
               {inr(yearlySaving)} less than paying monthly
             </PassOption>
             <PassOption
-              name={passName} checked={!yearly} onSelect={() => setBilling('monthly')}
+              name={passName} checked={!yearly} onSelect={() => choose('monthly')}
               title="1 month" price={inr(PRO_MONTHLY_INR)}
             >
               Good for the last stretch before an exam
@@ -175,6 +187,7 @@ export default function PricingSection({
           </fieldset>
           <Link
             to={`/checkout?plan=pro&billing=${billing}`}
+            data-duo="plan-pro"
             className="mt-6 flex h-12 items-center justify-center rounded-lg bg-slate-900 px-5 text-[15px] font-semibold text-white transition-colors hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 touch-manipulation"
           >
             Get Pro for {inr(payNow)}

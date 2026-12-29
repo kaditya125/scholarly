@@ -31,7 +31,7 @@ export const HERO_DOUBTS: HeroDoubt[] = [
       { label: 'NCERT Physics XII — Current Electricity', kind: 'book' },
       { label: 'Your notebook — Class 12 revision', kind: 'notebook' },
     ],
-    says: ['Hot wire, more resistance. Why?', 'Let me look it up.', 'The ions shake and block the electrons.', 'Ohh, now I get it!'],
+    says: ['Garam taar mein resistance zyada? Kyun?', 'Ruko, dekhti hoon.', 'Ions hilte hain, electrons takraate hain.', 'Ohh, ab samjha!'],
     gestures: ['Confused_Shrug', 'Thumbs_Up'],
   },
   {
@@ -45,7 +45,7 @@ export const HERO_DOUBTS: HeroDoubt[] = [
       { label: 'Constitution of India — Articles 109 and 110', kind: 'book' },
       { label: 'NCERT Political Science XI — Legislature', kind: 'book' },
     ],
-    says: ['Can the Rajya Sabha say no to it?', 'One second, checking.', 'It gets 14 days, but no veto.', 'That clears it up!'],
+    says: ['Rajya Sabha isse rok sakti hai kya?', 'Ek second, dekhta hoon.', '14 din milte hain, rokne ka haq nahi.', 'Ab clear hai!'],
     gestures: ['Thinking', 'Nod_Yes'],
   },
   {
@@ -59,7 +59,7 @@ export const HERO_DOUBTS: HeroDoubt[] = [
       { label: 'SSC CGL official syllabus — Trigonometry', kind: 'book' },
       { label: 'NCERT Maths X — Trigonometry', kind: 'book' },
     ],
-    says: ['Always 1? For any angle?', 'Good one. Let me see.', 'It is just Pythagoras in disguise!', 'So simple!'],
+    says: ['Hamesha 1? Har angle par?', 'Achha sawaal! Dekhti hoon.', 'Ye to bas Pythagoras hai, bhes badalkar!', 'Itna simple!'],
     gestures: ['Surprised', 'Clap'],
   },
   {
@@ -73,7 +73,7 @@ export const HERO_DOUBTS: HeroDoubt[] = [
       { label: 'NCERT Chemistry XI — Chemical Bonding', kind: 'book' },
       { label: 'NCERT Physics XI — Thermal Properties of Matter', kind: 'book' },
     ],
-    says: ['Ice is solid. So why does it float?', 'Hmm, let me check.', 'Its molecules sit further apart.', 'Wow, okay!'],
+    says: ['Barf solid hai, phir tairti kyun hai?', 'Hmm, dekhta hoon.', 'Uske molecules door-door baithte hain.', 'Wah, mast!'],
     gestures: ['Confused_Shrug', 'Laugh'],
   },
 ];
