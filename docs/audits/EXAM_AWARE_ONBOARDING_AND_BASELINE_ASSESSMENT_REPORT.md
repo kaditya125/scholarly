@@ -295,11 +295,49 @@ Modified, frontend: `Settings.tsx`, `Profile.tsx`, `Analytics.tsx`, `StudentDash
 
 Deleted, no longer used: `CustomizeProfileModal.tsx`, `GoalCapture.tsx`, `PreAssessmentScreen.tsx`, `StudentDigitalTwinCard.tsx`, `useAdaptiveAssessment.ts`.
 
-Tests: `onboardingExamConfig`, `baselineAdaptation`, `baselineFlow`, `onboardingLibraryScope` and frontend `examConfig` are new; five existing test files were updated.
+Tests: `onboardingExamConfig`, `baselineAdaptation`, `baselineFlow`, `onboardingLibraryScope` and frontend `examConfig` are new; seven existing test files were updated.
 
 ## 15. Test results
 
-@@RESULTS@@
+**Automated checks**
+
+| Check | Result |
+|---|---|
+| Backend type-check | PASS, 0 errors |
+| Frontend type-check | PASS, 0 errors |
+| Backend tests, whole suite | 3,593 passed, 36 skipped, 3 stopped at the 20-second limit. Those 3 (`learningState` 1, `subscriberRegistration` 2) PASS with a 90-second limit. `subscriberRegistration` also times out on plain `main` on this computer; `learningState` was not compared there. |
+| Frontend unit tests | PASS, 110 of 110 |
+| Backend production build | PASS |
+| Frontend production build | PASS, 43 routes prerendered |
+
+The builds and the whole test suite ran before the last small merge from `main` (notebook file downloads, no shared files). Both type-checks were repeated after it.
+
+**Browser journeys.** The real pages and server code, with real AI calls and past papers read from the live database. Sign-in was simulated and everything was saved in memory, so no real student data was touched. A script answered in about a second per question. Each journey went from onboarding to the report and reloaded at question 4; the 3 saved answers were kept every time.
+
+| Exam | Screen | Result | Questions | Past papers | Off-syllabus topics | First question | Longest later wait |
+|---|---|---|---|---|---|---|---|
+| SSC CGL | Desktop, dark | PASS | 20 | 18 | 0 | 43 s | 32 s |
+| JEE Main | Phone, light | PASS | 18 | 14 | 0 | 29 s | not noted |
+| NEET UG, Physics unticked | Desktop, light | PASS | 16, none from Physics | 15 | 0 | 24 s | 50 s |
+| UPSC CSE | Desktop | PASS | 17 | 13 | 0 | 66 s | 92 s |
+| BPSC CCE | Desktop | PASS | 20 | 15 | 0 | 39 s | not noted |
+| CTET | Phone, light | PASS | 20 | 0 | 0 | 52 s | 26 s |
+| IBPS PO | Tablet, light | PASS | 20 | 0 | 0 | 26 s | 43 s |
+
+SSC CGL, NEET, CTET and IBPS PO were run on the near-final code. JEE Main, UPSC and BPSC ran earlier the same day and were not repeated after the later changes. "Off-syllabus" means a topic that is not in the exam's configuration.
+
+**Other checks**
+
+| Check | Result |
+|---|---|
+| Settings, Test Center, report, onboarding on phone and desktop; the last three also on tablet | PASS, no sideways scrolling |
+| No result yet; question service down at the start and during an answer, then retry | PASS |
+| Right answers only, 25 seconds each, SSC CGL Quantitative Aptitude | PASS: first question 14 to 24 s, no later wait, 5 Hard of 12 |
+| Rendering rules for every exam and structure combination | PASS |
+| Old profiles, exam change, double submission, interrupted saving | PASS (automated) |
+| Real sign-in with a real account and live database writes | BLOCKED: not attempted, to avoid writing to production |
+| Tutor, planner, dashboard and passport in the browser after a baseline | BLOCKED here: covered by tests or code reading only (section 12) |
+| Screen reader | BLOCKED: not run |
 
 ## 16. Remaining issues
 
@@ -307,7 +345,7 @@ Tests: `onboardingExamConfig`, `baselineAdaptation`, `baselineFlow`, `onboarding
 2. **Past papers can still be damaged.** Known patterns are refused. Others may get through in small numbers.
 3. **Fifteen exams have no trusted past papers** (section 8). This needs a verified corpus, not code.
 4. **Difficulty is judged, not measured.** Real answer data would allow calibration.
-5. **Waiting time.** The first question took 21 to 81 seconds in the test runs on this computer, and a change of subject up to 92 seconds in the worst run, where the script answered in about a second. A student reading the questions gives the next subject time to prepare.
+5. **Waiting time.** The first question took 14 to 81 seconds in the test runs on this computer, and a change of subject up to 92 seconds in the worst run, where the script answered in about a second. A student reading the questions gives the next subject time to prepare.
 6. **Secondary sources.** BPSC CCE, SBI PO, RBI Grade B, RRB NTPC, Bihar STET, UGC NET and JEE Advanced need checking against official documents.
 7. **Not tested by the check:** current affairs, essays, descriptive papers, drawing, several languages, UGC NET Paper 2, UPSC optionals, and GATE papers other than CS, ME, EE, EC and CE. The student sees the reason.
 8. A College student's Test Center still shows UPSC cards, as before.
