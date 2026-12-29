@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterByTab, groupNotificationsByDate, shortTime, tabOf } from '../../src/lib/notificationMeta';
+import { filterByTab, groupNotificationsByDate, notificationTone, shortTime, tabOf } from '../../src/lib/notificationMeta';
 
 const n = (type: string, category: string, extra: object = {}) =>
   ({ id: type, type, category, isRead: false, isArchived: false, createdAt: '2026-12-29T06:00:00Z', ...extra }) as any;
@@ -36,4 +36,12 @@ test('short times', () => {
   assert.equal(shortTime('2026-12-29T11:15:00Z', now), '45 min');
   assert.equal(shortTime('2026-12-29T07:00:00Z', now), '5 h');
   assert.equal(shortTime('not a date', now), '');
+});
+
+test('only a failure is red, whatever tab it is in', () => {
+  assert.match(notificationTone({ type: 'payment.failed', category: 'payment' }), /rose/);
+  assert.match(notificationTone({ type: 'notebook.failed', category: 'learning' }), /rose/);
+  for (const [type, category] of [['dm.received', 'social'], ['follow', 'social'], ['plan.ready', 'learning'], ['result.ready', 'learning'], ['welcome', 'system']]) {
+    assert.doesNotMatch(notificationTone({ type, category }), /rose|undefined/, type);
+  }
 });

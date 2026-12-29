@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
+import { EMBLEM_COLS, EMBLEM_ROWS, emblemDots } from './emblemDots';
 import type { PassportBookEquivalent } from '../../types/passport.types';
 
 /* ── 1B. Full-Bleed Responsive Architectural Cutting Mat (All 4 Sides Uncropped) ── */
@@ -404,42 +405,10 @@ export function SadhyaDotMatrixEmblem({
   variant?: 'foil' | 'debossed';
   className?: string;
 }) {
-  // Dense sculptural 30x28 dot-matrix rasterization of Sadhya's twin-ridge peak + circular goal dot.
-  const cols = 30;
-  const rows = 28;
-  const dots: { x: number; y: number; r: number; isGoal: boolean; opacity: number }[] = [];
-
-  for (let row = 0; row < rows; row += 1) {
-    for (let col = 0; col < cols; col += 1) {
-      const dxGoal = col - 21.8;
-      const dyGoal = row - 5.4;
-      const distGoal = Math.hypot(dxGoal, dyGoal);
-      if (distGoal <= 3.1) {
-        dots.push({ x: col, y: row, r: 0.41, isGoal: true, opacity: 0.96 });
-        continue;
-      }
-
-      // Bold near mountain ridge (apex col=10.8, row=7.2 -> base row=24.5)
-      const peak1Y = 7.2 + Math.abs(col - 10.8) * 1.62;
-      const inNearRidge = row >= peak1Y && row <= 24.5 && col >= 0.5 && col <= 21;
-
-      // Sculpted right secondary ridge (apex col=21.2, row=12.4 -> base row=24.5)
-      const peak2Y = 12.4 + Math.abs(col - 21.2) * 1.68;
-      const inFarRidge = row >= peak2Y && row <= 24.5 && col >= 13.5 && col <= 28.8;
-
-      // Clean architectural base notch inside the near ridge
-      const nearRidgeHollow = row > 16.5 && Math.abs(col - 10.8) < (row - 16.5) * 0.44;
-
-      if (inNearRidge && !nearRidgeHollow) {
-        dots.push({ x: col, y: row, r: 0.4, isGoal: false, opacity: 0.96 });
-      } else if (inFarRidge) {
-        dots.push({ x: col, y: row, r: 0.37, isGoal: false, opacity: 0.7 });
-      }
-    }
-  }
+  const dots = emblemDots();
 
   return (
-    <svg viewBox={`-1 -1 ${cols + 1} ${rows + 1}`} className={cn('w-full h-full', className)} aria-hidden="true">
+    <svg viewBox={`-1 -1 ${EMBLEM_COLS + 1} ${EMBLEM_ROWS + 1}`} className={cn('w-full h-full', className)} aria-hidden="true">
       <defs>
         <linearGradient id="sadhya-foil-grad" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#d4ddf2" />
