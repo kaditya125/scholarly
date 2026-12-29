@@ -65,3 +65,21 @@ is pinned here by hash rather than rediscovered each run.
 3. Transcribe the key into `keys/`, including that hash.
 4. Re-run. Self-checks confirm the `X` count matches the sheet's declared
    dropped count before any answer is used.
+
+## CTET, Bihar TRE and NEET 2020 (29 December 2026)
+
+`teaching-neet-sources.json` lists every file fetched from ctet.nic.in, BPSC and NTA with its URL and SHA-256.
+Put the files under `out/teaching-neet/<file>`, copy the list there as `receipts.json`, then run:
+
+1. `python extract-teaching-papers.py` reads the CTET and TRE booklets and keys. They have a real text layer, so no model is involved.
+2. `npx tsx read-neet2020.ts <pages> <out/teaching-neet/neet/readings.json>` reads the NEET 2020 scan with two models. They only transcribe.
+3. `python build-neet.py <neet-benchmark folder>` keeps what both readings agree on, adds NTA's key, and compares the 2025 and 2026 keys with NTA's.
+4. `npx tsx check-keys-blind.ts` solves a sample of every paper without the key. A key joined to the wrong series would agree about as often as guessing.
+5. `npx tsx ingest-teaching-neet.ts` is a dry run. `--execute` creates new records and never overwrites one. `--neet-keys` handles the NEET corrections.
+
+Things that went wrong once, and what stops them now:
+
+- The file CTET lists as the July 2019 Paper I is booklet **MVD18, code I**. The July 2019 key has no code I, so the paper is left out.
+- CTET prints a separate key table for each half of Paper II. Reading both under one name gave maths questions the social studies answers. The reader now stops if a heading repeats.
+- TRE keys sit side by side, one column pair for each series. Only the booklet's own series is read, by position on the page.
+- Provisional, second provisional, headmaster and re-exam keys are in the same archive. Only final keys with the right exam date are used.

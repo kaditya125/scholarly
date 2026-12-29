@@ -9,7 +9,7 @@ import { db } from '../../../config/firebase';
 import { logger } from '../../../utils/logger';
 import { needsFigure, plainText, provenanceRefusal, textKey } from '../../../agents/tools/adapters/pastPapers';
 import type { BankPolicy, ExamConfiguration, ExamSubject } from '../../exam/onboardingConfig';
-import { BASELINE_SOURCES } from './baselineSources';
+import { baselineSources } from './baselineSources';
 
 export interface BankCandidate {
   id: string;
@@ -22,13 +22,17 @@ export interface BankCandidate {
 
 const base = (q: any) => q?.origin !== 'template' && q?.corpusBucket !== undefined && q?.ingestionState !== 'QUARANTINED' && q?.ingestionState !== 'ARCHIVED_DUPLICATE';
 
-const POLICIES: Record<Exclude<BankPolicy, 'none'>, { accepts: (q: any) => boolean; label: string }> = {
+const POLICIES: Record<Exclude<BankPolicy, 'none'>, { accepts: (q: any) => boolean; label: string | ((q: any) => string) }> = {
   // Real papers whose key is the transcriber's, not one published by SSC, so the label doesn't say "official".
   'ssc-transcribed': { accepts: (q) => provenanceRefusal(q) === null || (base(q) && q.origin === 'authentic_import' && q.verificationStatus === 'SECONDARY_CONFIRMED'), label: 'Past paper, transcribed' },
   'jee-main-official': { accepts: (q) => provenanceRefusal(q) === null, label: 'Past paper' },
-  'neet-secondary': { accepts: (q) => base(q) && q.verificationStatus === 'SECONDARY_CONFIRMED', label: 'Past paper, key from a coaching site' },
-  // Withdrawn questions carry WITHDRAWN_BY_COMMISSION and are left out.
-  'bpsc-official': { accepts: (q) => base(q) && q.verificationStatus === 'OFFICIAL_CONFIRMED', label: 'Past paper, official key' },
+  // NTA published final keys for 2020, 2025 and the 2026 re-exam. The May 2026 paper has only a coaching site's key.
+  neet: {
+    accepts: (q) => base(q) && ['OFFICIAL_CONFIRMED', 'SECONDARY_CONFIRMED'].includes(q.verificationStatus),
+    label: (q) => (q.verificationStatus === 'OFFICIAL_CONFIRMED' ? 'Past paper, official key' : 'Past paper, key from a coaching site'),
+  },
+  // Questions the exam body withdrew are left out: BPSC CCE marks them WITHDRAWN_BY_COMMISSION, and the others were never added.
+  'official-key': { accepts: (q) => base(q) && q.verificationStatus === 'OFFICIAL_CONFIRMED', label: 'Past paper, official key' },
   'upsc-mirror': {
     accepts: (q) => q?.origin !== 'template' && q?.ingestionState !== 'QUARANTINED' && ['UNVERIFIED', 'OFFICIAL_CONFIRMED'].includes(q?.verificationStatus),
     label: 'Past paper, unofficial key',
@@ -92,7 +96,8 @@ export function toCandidate(q: any, id: string, policy: BankPolicy): BankCandida
   if (question.length < 12 || options.length < 4 || options.length > 5 || correctIndex < 0) return null;
   if (options.some((o: string) => !o) || new Set(options.map((o: string) => o.toLowerCase().replace(/\s+/g, ' '))).size !== options.length) return null;
   if (LEANS_ELSEWHERE.test(question) || DAMAGED.test(question) || DATED.test(question) || [UNSHOWABLE, HINDI].some((r) => r.test([question, ...options].join('\n')))) return null;
-  return { id: `pyq_${id}`, question, options, correctIndex, sourceLabel: `${POLICIES[policy].label}${q.year ? `, ${q.year}` : ''}` };
+  const { label } = POLICIES[policy];
+  return { id: `pyq_${id}`, question, options, correctIndex, sourceLabel: `${typeof label === 'string' ? label : label(q)}${q.year ? `, ${q.year}` : ''}` };
 }
 
 interface Paper { rows: Array<{ id: string; data: any }>; at: number }
@@ -113,24 +118,25 @@ const shuffle = <T>(list: readonly T[]): T[] => {
   return a;
 };
 
-/** A few random papers for the exam, shared by every student for an hour. */
-async function loadPapers(examId: string): Promise<Paper> {
-  const hit = cache.get(examId);
+/** A few random papers for the exam (or for one subject of it), shared by every student for an hour. */
+async function loadPapers(examId: string, subjectId: string): Promise<Paper> {
+  const { key, sources } = baselineSources(examId, subjectId);
+  const hit = cache.get(key);
   if (hit) {
     const paper = await hit.catch(() => null);
     if (paper && Date.now() - paper.at < TTL_MS) return paper;
-    if (cache.get(examId) !== hit) return loadPapers(examId);
+    if (cache.get(key) !== hit) return loadPapers(examId, subjectId);
   }
   const load = (async (): Promise<Paper> => {
-    const picked = shuffle(BASELINE_SOURCES[examId] ?? []).slice(0, PAPERS_AT_ONCE);
+    const picked = shuffle(sources).slice(0, PAPERS_AT_ONCE);
     const papers = await Promise.all(picked.map(async (sourceId) => {
       const snap = await db.collection('pyq_questions').where('sourceId', '==', sourceId).limit(200).get();
       return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
     }));
     return { rows: papers.filter((p) => keyLooksReal(p.map((r) => r.data))).flat(), at: Date.now() };
   })();
-  cache.set(examId, load);
-  load.catch(() => cache.delete(examId));
+  cache.set(key, load);
+  load.catch(() => cache.delete(key));
   return load;
 }
 
@@ -139,7 +145,7 @@ export async function bankCandidates(config: ExamConfiguration, subject: ExamSub
   const policy = config.assessment.bank;
   if (policy === 'none') return [];
   try {
-    const { rows } = await loadPapers(config.assessment.bankExamId ?? config.examId);
+    const { rows } = await loadPapers(config.assessment.bankExamId ?? config.examId, subject.id);
     // UPSC papers aren't tagged by subject; the check that follows sorts them by topic.
     const wanted = new Set((subject.bankSubjects ?? [subject.name]).map((s) => s.toLowerCase()));
     const seen = new Set<string>();
