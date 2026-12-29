@@ -343,7 +343,7 @@ export function registerPyqTools(registry: ToolRegistry): ToolRegistry {
           sourceNote: `The multiple-choice part of a real past paper, in paper order. Answers as recorded from ${keyName(examId)}; ${teaching ? 'timed at the exam’s own pace, one minute a question' : 'timing and marking are Sadhya’s, not the exam’s'}.`,
           paceMinutes: pace,
           officialPace: teaching,
-          title: clip(`${examShort} ${label}${subject && !teaching ? ` ${titleCase(subject)}` : ''} — real paper (multiple-choice part)`, 120),
+          title: clip(`${examShort} ${label}${subject && !(teaching && chosen.shift) ? ` ${titleCase(subject)}` : ''} — real paper (multiple-choice part)`, 120),
           ...(questions.length ? { durationMinutes: Math.min(300, questions.length * pace) } : {}),
           leftOut: inPaper.excluded,
           paperQuestions: sitting.length,

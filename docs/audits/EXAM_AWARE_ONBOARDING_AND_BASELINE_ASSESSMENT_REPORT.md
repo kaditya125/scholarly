@@ -416,10 +416,10 @@ Two things kept TRE papers out of practice drills and the tutor, and both are fi
 | A model answering every question without the key | 6,820 of 7,870 agree at the first attempt |
 | Board's answer not given in either attempt | 797, left out |
 | Damaged option, repeat or not checked | 83, left out |
-| Ready to add | 6,990, of which 6,338 are different questions |
+| Added | 6,990, of which 6,338 are different questions |
 
 Three papers have a badly wrong key on the sheet itself, with 35% to 42% of answers disputed: Science of 8 and 9 September 2023, and Physics of 16 November 2025. The reading is right: the Physics sheet marks binary 10101 as 12. Answers were never corrected.
 
 **No papers were found** for Chemistry, Philosophy, Psychology, Home Science, Agriculture, Physical Education, Dance, Bangla, Arabic, Persian, Bhojpuri, Magahi, Pali and Prakrit. Urdu has only the common part.
 
-**Not done yet:** nothing has been written to the bank. The 6,300 older STET records (every answer "A") stay unused and unchanged. The STET page says practice uses real papers, so the questions must go in together with this release. The rights to these copies are recorded as unknown.
+**In the bank since 29 December 2026:** all 6,990 were created and read back, and every one matches. The 6,300 older STET records (every answer "A") are unused and unchanged. The version live today refuses the new ones, so students see them only after this release. Against the real bank, a Computer Science mock test gives 133 of the paper's 150 questions, and practice by topic works. The rights to these copies are recorded as unknown.
