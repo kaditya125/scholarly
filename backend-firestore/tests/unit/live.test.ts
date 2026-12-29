@@ -143,7 +143,7 @@ it('ends every stream on shutdown and leaves no listeners behind', async () => {
 });
 
 it('drops the oldest stream when one person opens too many', async () => {
-  const streams = [];
+  const streams: Awaited<ReturnType<typeof listen>>[] = [];
   for (let i = 0; i < 9; i++) streams.push(await listen('alice'));
   await until(() => streams[0].ended);
   expect(streams.map((s) => s.ended)).toEqual([true, ...Array(8).fill(false)]);
