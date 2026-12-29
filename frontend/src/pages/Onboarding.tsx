@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
+import { useFormSignal } from '../hooks/companion/useFormSignal';
+import { emitCompanion } from '../lib/companion/events';
 import { useAuth } from '../lib/AuthContext';
 import { useProfile } from '../hooks/api/useProfile';
 import { useExamDraft } from '../hooks/useExamDraft';
@@ -57,6 +59,7 @@ export default function Onboarding() {
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [busy, setBusy] = useState(false);
+  useFormSignal(error);
   const heading = useRef<HTMLHeadingElement>(null);
   const restored = useRef(false);
   /** Saves run one after another, so an older answer can never land on top of a newer one. */
@@ -84,8 +87,9 @@ export default function Onboarding() {
     }
   }, [exam.ready, config, draft.examId, saved, isEditMode, navigate, steps, user?.uid]);
 
-  const goTo = (key: StepKey, from: StepKey[] = steps) => {
+  const goTo = (key: StepKey, from: StepKey[] = steps, picked?: string) => {
     setStep(key);
+    emitCompanion(picked ? { type: 'exam_chosen', exam: picked, step: key } : { type: 'setup_step', step: key });
     setFurthest((f) => Math.max(f, from.indexOf(key)));
     if (!isEditMode) localStorage.setItem(stepMemory(user?.uid), key);
     window.scrollTo({ top: 0 });
@@ -117,7 +121,7 @@ export default function Onboarding() {
       save(next).catch(() => {});
       const now = stepsFor(c);
       setFurthest(1);
-      goTo(now[1], now);
+      goTo(now[1], now, picked.shortName);
     } catch {
       setError(`We couldn’t load ${picked.shortName}. Check your connection and try again.`);
     }
@@ -178,6 +182,7 @@ export default function Onboarding() {
       clearOnboardingSkipped(user?.uid);
       localStorage.removeItem(stepMemory(user?.uid));
       sessionStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
+      if (!isEditMode) emitCompanion({ type: 'setup_finished', check: config.assessment.enabled });
       navigate(isEditMode ? '/dashboard' : '/baseline-assessment', { replace: true });
     } catch (e: any) {
       // Never leave the page on a failed save: the student would think they were set up.

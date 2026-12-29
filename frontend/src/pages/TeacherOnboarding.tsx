@@ -1,3 +1,4 @@
+import { useFormSignal } from '../hooks/companion/useFormSignal';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -82,6 +83,7 @@ export default function TeacherOnboarding() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useFormSignal(error);
   const seeded = useRef(false);
 
   const firstName = (user?.displayName || '').trim().split(' ')[0] || 'there';

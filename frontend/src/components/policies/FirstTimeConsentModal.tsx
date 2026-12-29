@@ -5,6 +5,7 @@ import { api } from '../../lib/api/client';
 import { CURRENT_POLICY_METADATA, SADHYA_POLICIES } from '../../content/policies/policyData';
 import { BrandMark, LegalLink, SubmitButton } from '../auth/AuthShell';
 import { ConsentCheckbox } from './ConsentCheckbox';
+import { useCompanionPlace } from '../../lib/companion/pair/place';
 import { useAuth } from '../../lib/AuthContext';
 
 /** The wizard's easing curve, so this screen moves the way the next one does. */
@@ -96,6 +97,8 @@ export default function FirstTimeConsentModal({
 
   // The gate covers the app, so the page behind it must not scroll with it.
   // Declared before the early return below — a hook after it would run conditionally.
+  useCompanionPlace(isOpen ? 'consent' : null);
+
   useEffect(() => {
     if (!isOpen) return;
     const previous = document.body.style.overflow;

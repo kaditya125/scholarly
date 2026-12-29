@@ -13,6 +13,8 @@ import {
   buildActionCodeSettings,
 } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
+import { useFormSignal } from '../hooks/companion/useFormSignal';
+import { emitCompanion } from '../lib/companion/events';
 import { api } from '../lib/api/client';
 import { identityApi, type ProductRole } from '../lib/api/identity';
 import {
@@ -108,6 +110,7 @@ export default function Signup() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  useFormSignal(error);
   const [busy, setBusy] = useState<null | 'email' | 'google' | 'github'>(null);
 
   useEffect(() => {
@@ -170,6 +173,7 @@ export default function Signup() {
         await sendEmailVerification(cred.user, buildActionCodeSettings('/verify-email'));
       }
 
+      emitCompanion({ type: 'account_created' });
       navigate('/verify-email', { replace: true, state: { email: email.trim() } });
     } catch (err: any) {
       handlingAuthRef.current = false;
@@ -234,7 +238,7 @@ export default function Signup() {
             title="I'm a student"
             description="Learn with an AI tutor built around your exam and syllabus."
             selected={role === 'student'}
-            onSelect={() => setRole('student')}
+            onSelect={() => { setRole('student'); emitCompanion({ type: 'role_chosen', role: 'student' }); }}
           />
 
           <RoleCard
@@ -244,7 +248,7 @@ export default function Signup() {
             title="I'm a teacher"
             description="Create content and support your students alongside the AI."
             selected={role === 'teacher'}
-            onSelect={() => setRole('teacher')}
+            onSelect={() => { setRole('teacher'); emitCompanion({ type: 'role_chosen', role: 'teacher' }); }}
           />
         </fieldset>
 
@@ -321,6 +325,7 @@ export default function Signup() {
           label="Password"
           type="password"
           autoComplete="new-password"
+          minLength={6}
           placeholder="At least 6 characters"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
