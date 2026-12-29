@@ -43,6 +43,7 @@ import { renderStaticBody } from './seo-static-body';
 import { EXAM_CATALOG } from '../src/lib/examCatalog';
 import { hasWrittenDescription } from '../src/lib/examSeo';
 import { SITE } from '../src/lib/siteConfig';
+import { landingBoot, withBootScreen } from './boot-screen';
 
 /**
  * dist/ by default. SEO_DIST points it at another build directory, so production can build into a
@@ -219,7 +220,7 @@ ${entries}
 `;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   assertRoutesAreSane();
 
   const templatePath = join(DIST, 'index.html');
@@ -231,10 +232,14 @@ function main(): void {
   }
 
   assertStructuredData(template);
+  const landing = await landingBoot(DIST);
 
   // Render every route from the ORIGINAL template. '/' overwrites dist/index.html last-ish, so
   // reading it up front is what keeps one route's tags out of the next route's file.
-  const rendered = SEO_ROUTES.map((route) => ({ route, html: renderRoute(template, route) }));
+  const rendered = SEO_ROUTES.map((route) => ({
+    route,
+    html: withBootScreen(renderRoute(template, route), route.path === '/' ? landing : null),
+  }));
 
   for (const { route, html } of rendered) {
     assertIdentity(route, html);
@@ -269,4 +274,4 @@ function main(): void {
   );
 }
 
-main();
+await main();

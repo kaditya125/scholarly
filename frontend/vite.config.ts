@@ -29,6 +29,8 @@ export default defineConfig(({mode}) => {
       minify: 'esbuild',
       cssMinify: true,
       sourcemap: false,
+      // Read by scripts/boot-screen.ts to know the landing page's files, then removed from the build.
+      manifest: true,
       rollupOptions: {
         output: {
           manualChunks(id) {

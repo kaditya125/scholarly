@@ -112,7 +112,7 @@ test('only the nearer one walks, they keep their distance and stay in their plac
 
 test('everything they point at exists on the page, and every marked feature has words', () => {
   const read = (f: string) => fs.readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8');
-  const page = read('pages/Landing.tsx') + read('components/landing/PricingSection.tsx') + read('components/landing/VoiceOrbDemo.tsx');
+  const page = read('pages/Landing.tsx') + read('components/landing/Hero.tsx') + read('components/landing/PricingSection.tsx') + read('components/landing/VoiceOrbDemo.tsx');
   const marked = new Set([...page.matchAll(/(?:data-duo=|duo=|duo: )["']([a-z-]+)["']/g)].map((m) => m[1]));
   const targets = Object.values(SECTIONS).flatMap((s) => s!.beats.map((b) => b.target)).filter(Boolean) as string[];
   for (const t of targets) assert.ok(marked.has(t), `no data-duo="${t}" on the page`);
