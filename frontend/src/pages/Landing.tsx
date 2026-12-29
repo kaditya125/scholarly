@@ -7,7 +7,7 @@ import {
   SlidersHorizontal, Gauge, Languages, Presentation, Check, Users, Radio, ClipboardCheck,
   Bot, MessageCircleQuestion, Sparkles, HelpCircle, ArrowUpRight
 } from 'lucide-react';
-import ProductPreview from '../components/landing/ProductPreview';
+import HeroDemo from '../components/landing/HeroDemo';
 import SiteHeader from '../components/landing/SiteHeader';
 import SkyAmbience from '../components/landing/sky';
 import SiteFooter from '../components/landing/SiteFooter';
@@ -411,7 +411,7 @@ export default function LandingPage() {
 
       <main className="relative z-10">
         {/* ══ Hero ═══════════════════════════════════════════════════════════ */}
-        <section className="max-w-[1160px] mx-auto px-5 sm:px-8 pt-14 sm:pt-20 lg:pt-24 pb-16 sm:pb-24">
+        <section className="max-w-[1160px] mx-auto px-5 sm:px-8 pt-14 sm:pt-20 lg:pt-6 pb-16 sm:pb-24">
           <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-12 lg:gap-16 xl:gap-20 items-center">
             <div>
               <motion.div
@@ -493,7 +493,7 @@ export default function LandingPage() {
             </div>
 
             <div className="mt-8 lg:mt-0">
-              <ProductPreview />
+              <HeroDemo />
             </div>
           </div>
         </section>
