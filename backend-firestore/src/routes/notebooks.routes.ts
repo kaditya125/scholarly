@@ -21,6 +21,7 @@ router.post('/:id/share-link', notebookController.generateShareLink);
 // Sources
 router.get('/:id/sources', notebookController.getSources);
 router.post('/:id/sources', upload.single('file'), sourceController.uploadSource);
+router.get('/:id/sources/:sourceId/file', sourceController.downloadSource);
 router.delete('/:id/sources/:sourceId', sourceController.deleteSource);
 
 // Timeline & Assets

@@ -5,8 +5,6 @@ import { cn } from '../../lib/utils';
 import { useNotebookSources } from '../../hooks/ai/useNotebook';
 import { notebooksApi } from '../../lib/api/notebooks';
 import { DocumentSource } from '../../types';
-import { storage } from '../../lib/storage';
-import { ref as storageRef, getDownloadURL } from 'firebase/storage';
 
 const PROCESSING = ['PENDING', 'UPLOADING', 'PROCESSING', 'OCR', 'EXTRACTING', 'CHUNKING', 'EMBEDDING', 'INDEXING', 'GENERATING_GRAPH'];
 
@@ -100,6 +98,8 @@ export function UploadSourceModal({ notebookId, notebookTitle, initialFiles, onC
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadFailedId, setDownloadFailedId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const startedInitial = useRef(false);
 
@@ -164,18 +164,15 @@ export function UploadSourceModal({ notebookId, notebookTitle, initialFiles, onC
   };
 
   const download = async (doc: DocumentSource) => {
-    if (!doc.gcsPath) return;
+    if (downloadingId) return;
+    setDownloadingId(doc.id);
+    setDownloadFailedId(null);
     try {
-      const url = await getDownloadURL(storageRef(storage, doc.gcsPath));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = doc.title;
-      a.target = '_blank';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      await notebooksApi.downloadSource(notebookId, doc.id, doc.originalName || doc.title);
     } catch {
-      /* ignore — the file may still be processing */
+      setDownloadFailedId(doc.id);
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -363,6 +360,9 @@ export function UploadSourceModal({ notebookId, notebookTitle, initialFiles, onC
                                   </span>
                                 )}
                               </p>
+                              {downloadFailedId === doc.id && (
+                                <p role="alert" className="text-[11.5px] text-rose-500">Could not download the file. Please try again.</p>
+                              )}
                             </div>
                             <div className="shrink-0 flex items-center gap-1">
                               <button
@@ -376,10 +376,14 @@ export function UploadSourceModal({ notebookId, notebookTitle, initialFiles, onC
                               {doc.gcsPath && (
                                 <button
                                   onClick={() => download(doc)}
+                                  disabled={downloadingId !== null}
+                                  aria-label={`Download ${doc.title}`}
                                   className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
                                   title="Download"
                                 >
-                                  <Download className="w-4 h-4" />
+                                  {downloadingId === doc.id
+                                    ? <Loader2 className="w-4 h-4 animate-spin" />
+                                    : <Download className="w-4 h-4" />}
                                 </button>
                               )}
                             </div>
