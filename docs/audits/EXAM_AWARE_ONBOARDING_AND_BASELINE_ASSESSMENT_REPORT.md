@@ -356,7 +356,7 @@ SSC CGL, NEET, CTET and IBPS PO were run on the near-final code. JEE Main, UPSC 
 
 - Branch: `fix/exam-aware-onboarding-assessment`, from `origin/main`, with later `main` changes merged in.
 - Main commit: `a2e8f25e`. Follow-up commits are listed in the pull request.
-- Pull request: @@PR@@
+- Pull request: https://github.com/kaditya125/scholarly/pull/67
 - Not merged and not deployed.
 
 ## 18. Deployment checklist
