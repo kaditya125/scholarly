@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { emitCompanion } from '../../lib/companion/events';
 import { api } from '../../lib/api/client';
 import { useAuth } from '../../lib/AuthContext';
 import { Timetable, StudyGoal } from '../../../../backend-firestore/src/types'; // Using relative path for prototyping types, in real app extract to shared package
@@ -33,6 +34,7 @@ export function usePlanner() {
     },
     onSuccess: (updatedTimetable) => {
       queryClient.setQueryData(['timetable', user?.uid], updatedTimetable);
+      emitCompanion({ type: 'plan_task_done' });
     }
   });
 

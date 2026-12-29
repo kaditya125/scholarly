@@ -137,6 +137,9 @@ export class CompanionBriefService {
       level: profile?.preparationLevel ?? null,
       weak: weak.slice(0, 5),
       strong: strong.slice(0, 5),
+      testsTaken: progress?.totalTests ?? 0,
+      /** Newest first. */
+      attempts: attempts.slice(0, 5),
       // With a source down we would not know what we are missing, so only plain facts are said
       recommendations: recommend(facts).filter((r) => !(degraded.includes('progress') && r.kind === 'FIRST_EVIDENCE')),
       degraded,

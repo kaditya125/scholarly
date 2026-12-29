@@ -69,6 +69,9 @@ export class GeminiProvider implements AIProvider {
       operation?: string;
       temperature?: number;
       responseJson?: boolean;
+      maxOutputTokens?: number;
+      /** Stops the request, and any retry of it, when nobody is waiting for the answer any more. */
+      signal?: AbortSignal;
     }
   ): Promise<AIProviderResponse> {
     assertAIEnabled('Gemini generateResponse');
@@ -96,6 +99,8 @@ export class GeminiProvider implements AIProvider {
     if (opts?.responseJson) {
       config.responseMimeType = 'application/json';
     }
+    if (opts?.maxOutputTokens) config.maxOutputTokens = opts.maxOutputTokens;
+    if (opts?.signal) config.abortSignal = opts.signal;
     if (systemPrompt && systemPrompt.trim().length > 0) {
       config.systemInstruction = systemPrompt;
     }

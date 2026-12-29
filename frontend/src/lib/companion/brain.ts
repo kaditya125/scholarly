@@ -37,7 +37,8 @@ function scored(accuracy: number) {
   return { emotion: 'sad' as const, then: 'encouraging' as const, lines: [`${score}. A tough one. A shorter set on one topic is a good next step.`, `${score}. Hard tests happen. Let’s take it one topic at a time.`] };
 }
 
-const RULES: Record<CompanionEventType, Rule> = {
+/** Events without a rule are for the pair (lib/companion/pair), who are there on every page. */
+const RULES: Partial<Record<CompanionEventType, Rule>> = {
   exam_approaching: {
     priority: PRIORITY.exam, cooldownMs: 20 * HOUR,
     react: (e) => ({ emotion: 'focused', tone: 'alert', lines: [e.text] }),
@@ -106,6 +107,7 @@ export class CompanionBrain {
   react(event: CompanionEvent, ctx: { now: number; inAssessment: boolean }): Reaction | null {
     if (ctx.inAssessment) return null;
     const rule = RULES[event.type];
+    if (!rule) return null;
     if (ctx.now - (this.reactedAt.get(event.type) ?? -Infinity) < rule.cooldownMs) return null;
     const r = rule.react(event);
     if (!r) return null;

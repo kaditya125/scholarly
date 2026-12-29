@@ -8,7 +8,7 @@ import {
   ChevronLeft, Printer, BarChart2, TrendingUp, Sparkles, Target, RotateCcw, AlertCircle, HelpCircle
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { updateProfile, sendPasswordResetEmail, sendEmailVerification, deleteUser } from 'firebase/auth';
+import { updateProfile, sendPasswordResetEmail, sendEmailVerification } from 'firebase/auth';
 import { auth, buildActionCodeSettings } from '../lib/firebase';
 import { useAuth } from '../lib/AuthContext';
 import { useTheme } from '../lib/ThemeContext';
@@ -16,6 +16,7 @@ import { useProfile } from '../hooks/api/useProfile';
 import { uploadAvatar, UploadProgress } from '../lib/api/avatar';
 import { cn } from '../lib/utils';
 import { api } from '../lib/api/client';
+import { deleteAccount } from '../lib/deleteAccount';
 import { notifyEntitlementChanged } from '../hooks/usePlan';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { UpgradeModal } from '../components/monetization/UpgradeModal';
@@ -79,7 +80,7 @@ export default function Settings() {
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const showToast = (type: 'ok' | 'err', msg: string) => {
     setToast({ type, msg });
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), Math.max(3500, msg.length * 70)); // long enough to read
   };
 
   // ---- General: profile ----
@@ -344,12 +345,14 @@ export default function Settings() {
   const handleSignOut = async () => { await logout(); navigate('/signin'); };
   const handleDelete = async () => {
     if (!auth.currentUser) return;
-    if (!window.confirm('This permanently deletes your account and cannot be undone. Continue?')) return;
+    if (!window.confirm('This permanently deletes your account, notes, chats, tests and plan, and ends any Pro days you have left. It cannot be undone. Continue?')) return;
     setBusy('delete');
-    try { await deleteUser(auth.currentUser); navigate('/'); }
+    try {
+      await deleteAccount(auth.currentUser, { remove: () => api.delete('/users/me', { timeout: 120_000 }), signOut: logout, storage: window.localStorage });
+      navigate('/');
+    }
     catch (e: any) {
-      if (e?.code === 'auth/requires-recent-login') showToast('err', 'For security, sign in again, then retry deleting your account.');
-      else showToast('err', e?.message || 'Could not delete account');
+      showToast('err', e?.message || 'Could not delete account');
     } finally { setBusy(null); }
   };
 
@@ -1076,7 +1079,7 @@ export default function Settings() {
 
             <div className="rounded-2xl border border-red-200 dark:border-red-500/20 bg-red-50/40 dark:bg-red-500/[0.06] p-5">
               <h3 className="text-[15px] font-bold text-red-700 dark:text-red-400">Delete account</h3>
-              <p className="text-[13px] text-red-600/80 dark:text-red-400/70 mt-1 mb-4">Permanently remove your account and all associated data. This cannot be undone.</p>
+              <p className="text-[13px] text-red-600/80 dark:text-red-400/70 mt-1 mb-4">Permanently remove your account and your data. Payment records are kept as the law requires. This cannot be undone.</p>
               <button onClick={handleDelete} disabled={busy === 'delete'} className="inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50">
                 {busy === 'delete' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} Delete my account
               </button>

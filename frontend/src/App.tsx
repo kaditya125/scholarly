@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useState, useEffect } from "react";
+import { Component, lazy, Suspense, useState, useEffect, type ReactNode } from "react";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { AnimatePresence } from "motion/react";
 import { ThemeProvider } from "./lib/ThemeContext";
@@ -119,6 +119,7 @@ const AutomationDashboard = lazy(() => import("./pages/admin/AutomationDashboard
 const AutomationStudio = lazy(() => import("./pages/admin/AutomationStudio"));
 const ExecutionDetail = lazy(() => import("./pages/admin/ExecutionDetail"));
 const CompanionEverywhere = lazy(() => import("./components/companion/CompanionEverywhere").then((m) => ({ default: m.CompanionEverywhere })));
+const CompanionPair = lazy(() => import("./components/companion/pair/CompanionPair"));
 const FloatingHelpdeskWidget = lazy(() =>
   import("./components/help/FloatingHelpdeskWidget").then((m) => ({ default: m.FloatingHelpdeskWidget }))
 );
@@ -354,11 +355,29 @@ function GlobalHelpdeskWidget() {
   );
 }
 
-/** The study companion's clock, breaks and small notes; visitors never download it. */
-function SignedInCompanion() {
-  const { user } = useAuth();
-  if (!user || user.isAnonymous) return null;
-  return <Suspense fallback={null}><CompanionEverywhere /></Suspense>;
+class QuietBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+/** Pages a visitor sees the two companions on; the rest of the public site never downloads them. */
+const FOR_VISITORS = /^\/(signup|register|signin|login|verify-email|terms|privacy|refunds|security|policies)(\/|$)/;
+
+/** The two companions, the study clock and the breaks. Nothing they do may ever take the app down. */
+function Companions() {
+  const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+  const signedIn = !!user && !user.isAnonymous;
+  if (loading || (!signedIn && !FOR_VISITORS.test(pathname))) return null;
+  return (
+    <QuietBoundary>
+      <Suspense fallback={null}>
+        {signedIn && <CompanionEverywhere />}
+        <CompanionPair />
+      </Suspense>
+    </QuietBoundary>
+  );
 }
 
 export default function App() {
@@ -370,7 +389,7 @@ export default function App() {
           <AnalyticsTracker />
           <AppRoutes />
           <GlobalHelpdeskWidget />
-          <SignedInCompanion />
+          <Companions />
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
