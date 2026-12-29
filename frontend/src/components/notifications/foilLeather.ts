@@ -9,7 +9,7 @@ import { emblemDots } from '../passport/emblemDots';
 export const LEATHER_URL = leatherUrl;
 
 /** Where the emblem sits, in CSS pixels. The still version behind the canvas uses the same numbers. */
-export const EMBLEM = { height: 70, right: 22 };
+export const EMBLEM = { height: 48, right: 20 };
 
 const VERTEX = `#version 300 es
 in vec2 at; void main() { gl_Position = vec4(at, 0., 1.); }`;

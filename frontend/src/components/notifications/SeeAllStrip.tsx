@@ -34,7 +34,7 @@ export function SeeAllStrip({ onOpen }: { onOpen: () => void }) {
         scene.current?.aim({ x: e.clientX - box.left, y: e.clientY - box.top });
       }}
       onPointerLeave={() => scene.current?.aim(null)}
-      className="group/strip relative flex h-[92px] shrink-0 items-center overflow-hidden bg-[#36478c] bg-cover px-5 text-white outline-none"
+      className="group/strip relative flex h-16 shrink-0 items-center overflow-hidden bg-[#36478c] bg-cover px-5 text-white outline-none"
       style={{ backgroundImage: `url(${LEATHER_URL})` }}
     >
       {!lit && <StillEmblem />}
