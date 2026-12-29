@@ -12,12 +12,13 @@ export interface NotificationPayload {
   message?: string;
   priority: 'critical' | 'high' | 'medium' | 'low' | 'silent';
   avatar?: string;
+  actorName?: string;
   targetBadge?: string;
   quote?: string;
   targetId?: string | null;
   actionUrl?: string;
   actions?: string[];
-  actionState?: 'accepted' | 'declined' | 'joined' | 'ignored' | null;
+  actionState?: 'accepted' | 'declined' | 'ignored' | null;
   metadata?: Record<string, any>;
   isRead: boolean;
   read?: boolean;
@@ -37,19 +38,6 @@ export interface NotificationsPageResponse {
 /** The settings screen's values; the server keeps only the keys it knows. */
 export type NotificationPreferences = Record<string, any>;
 
-/** What a page may add to the signed-in student's own inbox (the server enforces the same list). */
-export interface SelfNotification {
-  type: 'welcome' | 'podcast_ready' | 'test_scheduled' | 'quiz_completed' | 'assessment' | 'achievement' | 'system';
-  category: 'learning' | 'ai' | 'achievement' | 'system';
-  title: string;
-  body: string;
-  priority?: 'high' | 'medium' | 'low';
-  actionUrl?: string;
-  actions?: string[];
-  /** Letters, digits, -, _, :, and .. The same key is stored once. */
-  dedupeKey?: string;
-}
-
 export const notificationsApi = {
   getNotifications: async (limit: number, cursor?: string) => {
     const params: Record<string, string | number> = { limit };
@@ -60,10 +48,6 @@ export const notificationsApi = {
   getUnreadCount: async (): Promise<number> => {
     const { data } = await api.get<{ unreadCount: number }>('/notifications/unread-count');
     return data.unreadCount;
-  },
-  create: async (payload: SelfNotification) => {
-    // The server refuses longer text; a long quiz title should be shortened, not lose the notification.
-    await api.post('/notifications', { ...payload, title: payload.title.slice(0, 100), body: payload.body.slice(0, 500) });
   },
   markAsRead: async (id: string) => {
     const { data } = await api.post<{ success: boolean; unreadCount?: number }>(`/notifications/${encodeURIComponent(id)}/read`);
@@ -84,6 +68,10 @@ export const notificationsApi = {
   getPreferences: async (): Promise<NotificationPreferences> => {
     const { data } = await api.get<{ preferences: NotificationPreferences }>('/notifications/preferences');
     return data.preferences;
+  },
+  setMuted: async (key: string, muted: boolean): Promise<string[]> => {
+    const { data } = await api.put<{ mutedConversations: string[] }>('/notifications/mutes', { key, muted });
+    return data.mutedConversations;
   },
   updatePreferences: async (preferences: NotificationPreferences) => {
     await api.put('/notifications/preferences', preferences);

@@ -5,7 +5,6 @@ import { actionStateFor, safeInternalPath } from '../../src/lib/notificationActi
 test('reply buttons record a reply', () => {
   assert.equal(actionStateFor('Accept'), 'accepted');
   assert.equal(actionStateFor('Decline'), 'declined');
-  assert.equal(actionStateFor('Join'), 'joined');
   assert.equal(actionStateFor('Later'), 'ignored');
 });
 
