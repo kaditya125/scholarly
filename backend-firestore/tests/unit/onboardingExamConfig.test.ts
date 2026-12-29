@@ -134,8 +134,18 @@ describe('exam by exam', () => {
     const lang = { language1: 'english', language2: 'hindi' };
     expect(names('CTET', { paper: 'paper-1', ...lang })).toEqual(['Child Development and Pedagogy', 'Mathematics (Paper I)', 'Environmental Studies', 'Language I: English', 'Language II: Hindi']);
     expect(names('CTET', { paper: 'paper-2', group: 'social', ...lang })).not.toContain('Science');
-    expect(names('Bihar TRE', { level: 'class-11-12', subjectSenior: 'physics', stage: 'mains' })).toEqual(['Physics', 'General Studies (Mains)', 'Language']);
-    expect(names('Bihar TRE', { level: 'class-1-5', stage: 'prelims' })).toEqual(['General Studies (Prelims)']);
+    expect(names('Bihar TRE', { level: 'class-11-12', subjectSenior: 'physics' })).toEqual(['Physics', 'General Studies', 'Language']);
+    expect(names('Bihar TRE', { level: 'class-1-5' })).toEqual(['General Studies', 'Language']);
+  });
+  it('Bihar TRE is one paper, and profiles saved with its old Prelims still work', () => {
+    const c = getExamConfig('Bihar TRE')!;
+    expect(c.structure.stages.map((s) => s.id)).toEqual(['written']);
+    const saved = { level: 'class-11-12', subjectSenior: 'computer-science', stage: 'prelims' };
+    const sel = cleanSelections(c, saved);
+    expect(sel).toEqual({ level: 'class-11-12', subjectSenior: 'computer-science' });
+    expect(missingFields(c, sel)).toEqual([]);
+    for (const old of ['General Studies (Prelims)', 'General Studies (Mains)']) expect(matchSubjects(c, sel, [old])).toEqual({ kept: ['General Studies'], dropped: [] });
+    expect(resolveSubjects(c, sel)[0].topics).toEqual(expect.arrayContaining(['Programming in C++', 'Operating Systems']));
   });
   it('IBPS PO and SBI PO differ where the exams differ', () => {
     expect(names('IBPS PO', { stage: 'prelims' })).toEqual(['English Language', 'Quantitative Aptitude', 'Reasoning Ability']);

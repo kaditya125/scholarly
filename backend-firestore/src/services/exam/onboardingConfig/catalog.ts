@@ -567,23 +567,24 @@ const BIHAR_STET: ExamConfiguration = {
 
 const TRE_GS = ['Elementary Mathematics', 'General Awareness', 'General Science', 'Indian National Movement', 'Geography'];
 const TRE_SUBJECT_LEVELS = ['class-6-8', 'class-9-10', 'class-11-12'];
+/** Advertisement 15/2026 has no Agriculture paper. Past Computer Science papers follow SCERT's C++ syllabus and go past it, so it has its own topics. */
+const TRE_SENIOR: TeachingSubject[] = SENIOR_TEACHING.filter(([l]) => l !== 'Agriculture')
+  .map(([l, d, topics]) => [l, d, l === 'Computer Science' ? T.TRE_COMPUTER : topics]);
 
 const BIHAR_TRE: ExamConfiguration = {
   examId: 'BPSC_TRE', goal: 'Bihar TRE', examName: 'Bihar School Teacher Recruitment Examination (TRE 4.0)', shortName: 'Bihar TRE', aliases: ['TRE Bihar', 'Bihar TRE PRT', 'Bihar TRE TGT', 'Bihar TRE PGT', 'BPSC TRE'],
   category: 'teaching', conductingAuthority: 'Bihar Public Service Commission (BPSC)', educationLevel: 'Teacher training plus CTET, BTET or STET',
-  syllabus: { version: 'tre-4.0-advt-14-2026', status: 'official', source: 'https://bpsc.bihar.gov.in (Advertisement 14/2026)', checkedOn: CHECKED, note: 'From the BPSC advertisement of 18 August 2026. A revised notice was reported in September, so check bpsc.bihar.gov.in for changes. BPSC links subject topics to SCERT and NCERT books.' },
+  syllabus: { version: 'tre-4.0-advt-15-2026', status: 'official', source: 'https://bpsc.bihar.gov.in (Advertisement 15/2026)', checkedOn: '2026-12-29', note: 'From the BPSC advertisement of 22 September 2026, which replaced 14/2026 and has no Prelims. BPSC lists no subject topics. It links them to SCERT and NCERT books, at the level of the qualification needed.' },
   structure: {
     fields: [
       { key: 'level', label: 'Which classes do you want to teach?', options: [{ id: 'class-1-5', label: 'Classes 1 to 5', description: 'Primary, no separate subject paper' }, { id: 'class-6-8', label: 'Classes 6 to 8', description: 'Middle school' }, { id: 'class-9-10', label: 'Classes 9 and 10', description: 'Secondary' }, { id: 'class-11-12', label: 'Classes 11 and 12', description: 'Higher secondary' }] },
       { key: 'subjectMiddle', label: 'Your subject', when: { level: ['class-6-8'] }, options: options(labelsOf(MIDDLE_TEACHING)) },
       { key: 'subjectSecondary', label: 'Your subject', when: { level: ['class-9-10'] }, options: options(labelsOf(SECONDARY_TEACHING)) },
-      { key: 'subjectSenior', label: 'Your subject', when: { level: ['class-11-12'] }, options: options(labelsOf(SENIOR_TEACHING)) },
-      { key: 'stage', label: 'What are you preparing for first?', defaultOption: 'both', options: [{ id: 'prelims', label: 'Prelims' }, { id: 'mains', label: 'Mains' }, { id: 'both', label: 'Prelims and Mains together' }] },
+      { key: 'subjectSenior', label: 'Your subject', when: { level: ['class-11-12'] }, options: options(labelsOf(TRE_SENIOR)) },
     ],
     stages: [
-      { id: 'prelims', name: 'Preliminary Examination', when: { stage: PRE }, note: 'Screening only, with one-third negative marking.', components: [{ name: 'General Studies', role: 'screening', detail: '150 questions, 2 hours' }] },
       {
-        id: 'mains', name: 'Main Examination', when: { stage: MAIN }, note: 'Objective, 150 marks, with one-third negative marking.', components: [
+        id: 'written', name: 'Written Examination', note: 'One objective paper: 150 questions, 150 marks, 2 hours 30 minutes. A wrong answer or a blank loses one-third of a mark. Mark option E to skip.', components: [
           { name: 'Part I: Language', role: 'qualifying', detail: '30 questions, 30% needed' },
           { name: 'Part II: General Studies', role: 'scored', detail: '120 questions', when: { level: ['class-1-5'] } },
           { name: 'Part II: General Studies', role: 'scored', detail: '40 questions', when: { level: TRE_SUBJECT_LEVELS } },
@@ -593,13 +594,12 @@ const BIHAR_TRE: ExamConfiguration = {
     ],
   },
   subjects: [
-    ...teachingSubjects('subjectMiddle', { level: ['class-6-8'], stage: MAIN }, MIDDLE_TEACHING, 'middle'),
-    ...teachingSubjects('subjectSecondary', { level: ['class-9-10'], stage: MAIN }, SECONDARY_TEACHING, 'secondary'),
-    ...teachingSubjects('subjectSenior', { level: ['class-11-12'], stage: MAIN }, SENIOR_TEACHING, 'senior'),
-    subj('gs-prelims', 'General Studies (Prelims)', 'Science, history, geography, polity and economy, with Bihar', ['General Science', 'History of India', 'History of Bihar', 'Geography of India', 'Geography of Bihar', 'Polity and Economy of Bihar', 'Economy After Independence', 'Indian National Movement and Bihar', 'General Mental Ability'], { bankSubjects: ['General Studies'], when: { stage: PRE } }),
-    subj('gs-primary', 'General Studies (Mains)', 'The main scoring part for Classes 1 to 5', ['Elementary Mathematics', 'Mental Ability', 'General Awareness', 'General Science', 'Social Science', 'Indian National Movement', 'Geography and Environment'], { bankSubjects: ['General Studies'], when: { stage: MAIN, level: ['class-1-5'] } }),
-    subj('gs-mains', 'General Studies (Mains)', 'Part II of the main paper', TRE_GS, { bankSubjects: ['General Studies'], when: { stage: MAIN, level: TRE_SUBJECT_LEVELS } }),
-    subj('language', 'Language', 'English with Hindi, Urdu or Bangla. Qualifying, 30% needed', ['English Grammar', 'English Vocabulary', 'Hindi Grammar', 'Hindi Vocabulary'], { role: 'qualifying', preselect: false, when: { stage: MAIN } }),
+    ...teachingSubjects('subjectMiddle', { level: ['class-6-8'] }, MIDDLE_TEACHING, 'middle'),
+    ...teachingSubjects('subjectSecondary', { level: ['class-9-10'] }, SECONDARY_TEACHING, 'secondary'),
+    ...teachingSubjects('subjectSenior', { level: ['class-11-12'] }, TRE_SENIOR, 'senior'),
+    subj('gs-primary', 'General Studies', 'The main scoring part for Classes 1 to 5', ['Elementary Mathematics', 'Mental Ability', 'General Awareness', 'General Science', 'Social Science', 'Indian National Movement', 'Geography and Environment'], { when: { level: ['class-1-5'] } }),
+    subj('gs-mains', 'General Studies', 'Part II of the paper', TRE_GS, { when: { level: TRE_SUBJECT_LEVELS } }),
+    subj('language', 'Language', 'English with Hindi, Urdu or Bangla. Qualifying, 30% needed', ['English Grammar', 'English Vocabulary', 'Hindi Grammar', 'Hindi Vocabulary'], { role: 'qualifying', preselect: false }),
   ],
   onboarding: COMPETITIVE, target: { kinds: ['qualify', 'score'], maxMarks: 150, cycleLabel: 'Exam cycle' },
   assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'official-key' },

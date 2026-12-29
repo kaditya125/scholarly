@@ -175,7 +175,6 @@ const tre = (classes: string, subject: string, ...exams: number[]) => exams.map(
  */
 const SUBJECT_SOURCES: Record<string, Record<string, readonly string[]>> = {
   BPSC_TRE: {
-    'gs-prelims': [...tre('1_5', 'general_studies', 2, 3), ...tre('6_8', 'general_studies', 2, 3), ...tre('9_10', 'general_studies', 1, 2, 3), ...tre('11_12', 'general_studies', 1, 2, 3)],
     'gs-primary': tre('1_5', 'general_studies', 2, 3),
     'gs-mains': [...tre('6_8', 'general_studies', 2, 3), ...tre('9_10', 'general_studies', 1, 2, 3), ...tre('11_12', 'general_studies', 1, 2, 3)],
     'middle-mathematics-and-science': tre('6_8', 'mathematics_and_science', 2, 3),

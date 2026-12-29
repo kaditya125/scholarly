@@ -1206,24 +1206,24 @@ export const EXAM_CATALOG: Record<string, ExamPersonalization> = {
     ],
     "subjectOptions": [
       {
-        "value": "Child Development & Pedagogy",
-        "label": "Child Development & Pedagogy"
+        "value": "General Studies",
+        "label": "General Studies"
       },
       {
-        "value": "Language - Hindi",
-        "label": "Hindi Language"
+        "value": "Elementary Mathematics",
+        "label": "Elementary Mathematics"
+      },
+      {
+        "value": "General Science",
+        "label": "General Science"
       },
       {
         "value": "Language - English",
         "label": "English Language"
       },
       {
-        "value": "Environmental Studies",
-        "label": "Environmental Studies"
-      },
-      {
-        "value": "Mathematics",
-        "label": "Mathematics"
+        "value": "Language - Hindi",
+        "label": "Hindi Language"
       }
     ],
     "categories": [
@@ -1235,53 +1235,53 @@ export const EXAM_CATALOG: Record<string, ExamPersonalization> = {
         "icon": "mocks"
       },
       {
-        "label": "Child Development",
-        "count": "CDP & Psychology",
+        "label": "General Studies",
+        "count": "Awareness & National Movement",
         "countNum": 30,
-        "topic": "Child Development & Pedagogy",
+        "topic": "General Studies",
         "icon": "subject"
       },
       {
-        "label": "Hindi Language",
-        "count": "Grammar & Comprehension",
+        "label": "Elementary Mathematics",
+        "count": "Arithmetic & Reasoning",
         "countNum": 30,
-        "topic": "Language - Hindi",
+        "topic": "Elementary Mathematics",
+        "icon": "subject"
+      },
+      {
+        "label": "General Science",
+        "count": "Physics, Chemistry & Biology",
+        "countNum": 30,
+        "topic": "General Science",
         "icon": "subject"
       },
       {
         "label": "English Language",
-        "count": "Grammar & Reading",
+        "count": "Qualifying part",
         "countNum": 30,
         "topic": "Language - English",
         "icon": "subject"
       },
       {
-        "label": "Environmental Studies",
-        "count": "EVS Practice",
+        "label": "Hindi Language",
+        "count": "Qualifying part",
         "countNum": 30,
-        "topic": "Environmental Studies",
-        "icon": "subject"
-      },
-      {
-        "label": "Mathematics",
-        "count": "Primary Math",
-        "countNum": 30,
-        "topic": "Mathematics",
+        "topic": "Language - Hindi",
         "icon": "subject"
       }
     ],
     "fallbackRecommendations": [
       {
-        "title": "Child Development & Pedagogy",
-        "topic": "Child Development & Pedagogy",
-        "reason": "CDP carries the highest weightage in TRE Bihar and is often the differentiator.",
+        "title": "General Studies Practice",
+        "topic": "General Studies",
+        "reason": "General Studies counts towards merit for every TRE level, whatever subject you teach.",
         "type": "Concept Focus",
         "count": 30
       },
       {
-        "title": "Hindi Grammar Drill",
-        "topic": "Language - Hindi",
-        "reason": "Hindi Vyakaran and comprehension passages are key scoring areas in TRE.",
+        "title": "General Science Drill",
+        "topic": "General Science",
+        "reason": "General Science is part of General Studies for every TRE level.",
         "type": "Speed Drill",
         "count": 30
       }

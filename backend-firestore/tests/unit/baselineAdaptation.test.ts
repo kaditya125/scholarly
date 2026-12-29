@@ -131,7 +131,7 @@ describe('past papers', () => {
   it('lists Bihar TRE papers only under subjects the catalog has', () => {
     const ids = EXAM_CONFIGURATIONS.find((c) => c.examId === 'BPSC_TRE')!.subjects.map((x) => x.id);
     const mapped = ids.filter((id) => baselineSources('BPSC_TRE', id).sources.length);
-    expect(mapped).toHaveLength(25);
+    expect(mapped).toHaveLength(24);
   });
   it('spots a machine-written paper by its key', () => {
     const paper = (key: (i: number) => string) => Array.from({ length: 30 }, (_, i) => ({ options: ['a', 'b', 'c', 'd'], correctAnswer: key(i) }));

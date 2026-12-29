@@ -151,6 +151,22 @@ describe('interruptions', () => {
     expect(resumed.answered).toBe(1);
     expect(mockStore.get(SESSION).responses[0]).toMatchObject({ userAnswer: 'right' });
   });
+  it('goes on when the exam has since dropped a subject', async () => {
+    const tre = { level: 'class-11-12', subjectSenior: 'computer-science' };
+    await onboard('BPSC_TRE', tre);
+    const first: any = await baseline.startOrResumeAssessment('u');
+    const old = { id: 'gs-prelims', name: 'General Studies (Prelims)', count: 5 };
+    // Answered one, then the Prelims was dropped: the rest of the test is still asked, and that subject isn't.
+    await baseline.answerQuestion('u', { questionId: first.question.id, ...right() });
+    const session = mockStore.get(SESSION);
+    mockStore.set(SESSION, { ...session, plan: [old, ...session.plan], currentQuestionId: null });
+    const asked = await sit(right);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.map((q) => q.subjectId)).not.toContain('gs-prelims');
+    // Nothing answered and nothing left to ask: it starts again on the new pattern.
+    mockStore.set(SESSION, { ...session, plan: [old], responses: [], questions: [], currentQuestionId: null });
+    expect((await baseline.startOrResumeAssessment('u') as any).question.subjectId).not.toBe('gs-prelims');
+  });
   it('counts a repeated answer once, and the first one stands', async () => {
     await onboard('NEET_UG');
     const { question }: any = await baseline.startOrResumeAssessment('u');

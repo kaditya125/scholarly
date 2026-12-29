@@ -61,6 +61,7 @@ export function resolveSubjects(config: ExamConfiguration, sel: ExamSelections):
 const OLD_NAMES: Array<[RegExp, RegExp]> = [
   [/^(quantitative aptitude|mathematics|maths)$/, /quantitative|mathematic/], [/^reasoning$/, /reasoning|mental ability/],
   [/^(general knowledge|general awareness)$/, /awareness/], [/^english$/, /english/], [/^political science$/, /polity/], [/^economics$/, /econom/],
+  [/^general studies (prelims|mains)$/, /^general studies$/], // Bihar TRE before its Prelims was dropped
   [/^history$/, /history/], [/^geography$/, /geography/], [/^computer science$/, /computer/], [/^biology$/, /biology/],
 ];
 
