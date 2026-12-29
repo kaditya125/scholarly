@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../../lib/firestore';
+import { useLiveUpdates } from '../../lib/live/useLiveUpdates';
 import { useAuth } from '../../lib/AuthContext';
 import {
   groupChannelsApi,
@@ -14,9 +13,8 @@ import {
 import { toggleReactionLocal } from '../../lib/reactions';
 
 /**
- * Channels in a group. A Firestore snapshot listener on the group's channels refetches the enriched
- * list on any change; a slow poll remains as a backstop (and covers the case where realtime rules
- * aren't deployed yet). Also exposes admin create / rename / delete + optimistic mark-read.
+ * Channels in a group. A live signal from the server refetches the enriched list on any
+ * change; a slow poll remains as a backstop. Also exposes admin create / rename / delete + optimistic mark-read.
  */
 export function useGroupChannels(groupId?: string) {
   const { user } = useAuth();
@@ -33,22 +31,10 @@ export function useGroupChannels(groupId?: string) {
     retry: false,
   });
 
-  useEffect(() => {
-    if (!enabled || !groupId) return;
-    let first = true;
-    const unsub = onSnapshot(
-      collection(db, 'studyGroups', groupId, 'channels'),
-      () => {
-        if (first) {
-          first = false;
-          return;
-        }
-        qc.invalidateQueries({ queryKey: ['groupChannels', groupId] });
-      },
-      (err) => console.warn('Group channels realtime unavailable (using polling):', err.message)
-    );
-    return () => unsub();
-  }, [enabled, groupId, qc]);
+  useLiveUpdates((e) => {
+    if (e.type !== 'ready' && !(e.type === 'channel' && e.groupId === groupId)) return;
+    qc.invalidateQueries({ queryKey: ['groupChannels', groupId] });
+  }, { enabled, uid: user?.uid, groupId });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: key });
 
@@ -102,25 +88,13 @@ export function useChannelMessages(groupId?: string, channelId?: string) {
     retry: false,
   });
 
-  // Realtime: listen to the channel doc (its lastMessageAt bumps on every send) and refetch.
-  useEffect(() => {
-    if (!enabled || !groupId || !channelId) return;
-    let first = true;
-    const unsub = onSnapshot(
-      doc(db, 'studyGroups', groupId, 'channels', channelId),
-      () => {
-        if (first) {
-          first = false;
-          return;
-        }
-        qc.invalidateQueries({ queryKey: ['channelMessages', groupId, channelId] });
-        qc.invalidateQueries({ queryKey: ['groupChannels', groupId] });
-        qc.invalidateQueries({ queryKey: ['channelPins', groupId, channelId] });
-      },
-      (err) => console.warn('Channel messages realtime unavailable (using polling):', err.message)
-    );
-    return () => unsub();
-  }, [enabled, groupId, channelId, qc]);
+  // Refetch as soon as the server says this channel changed.
+  useLiveUpdates((e) => {
+    if (e.type !== 'ready' && !(e.type === 'channel' && e.groupId === groupId && e.channelId === channelId)) return;
+    qc.invalidateQueries({ queryKey: ['channelMessages', groupId, channelId] });
+    qc.invalidateQueries({ queryKey: ['groupChannels', groupId] });
+    qc.invalidateQueries({ queryKey: ['channelPins', groupId, channelId] });
+  }, { enabled, uid: user?.uid, groupId });
 
   const send = useMutation({
     mutationFn: (payload: {

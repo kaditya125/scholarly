@@ -1,9 +1,5 @@
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { updateProfile } from 'firebase/auth';
-import { doc, updateDoc } from 'firebase/firestore';
 import { auth } from '../firebase';
-import { storage } from '../storage';
-import { db } from '../firestore';
+import { api } from './client';
 
 export interface UploadProgress {
   progress: number;
@@ -77,7 +73,7 @@ const processImage = (file: File, maxSize = 512): Promise<Blob> => {
 
 /**
  * Uploads an avatar image for the current user.
- * Handles compression, storage upload, auth profile update, and firestore update.
+ * Compresses it here; the API stores it and updates the account.
  */
 export const uploadAvatar = async (
   file: File,
@@ -93,57 +89,21 @@ export const uploadAvatar = async (
     onProgress({ progress: 0, status: 'processing' });
     const processedBlob = await processImage(file);
 
-    // 2. Upload to Firebase Storage
-    // Use a stable path per user so it overwrites
-    const storagePath = `public/avatars/${user.uid}/avatar.jpg`;
-    const storageRef = ref(storage, storagePath);
-
-    const uploadTask = uploadBytesResumable(storageRef, processedBlob, {
-      contentType: 'image/jpeg',
+    // 2. Upload through the API, which stores it and updates the account
+    const form = new FormData();
+    form.append('file', processedBlob, 'avatar.jpg');
+    const { data } = await api.post<{ avatarUrl: string }>(`/users/${user.uid}/avatar`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (e) => onProgress({ progress: e.total ? (e.loaded / e.total) * 100 : 0, status: 'uploading' }),
     });
 
-    return new Promise((resolve, reject) => {
-      uploadTask.on(
-        'state_changed',
-        (snapshot) => {
-          const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-          onProgress({ progress, status: 'uploading' });
-        },
-        (error) => {
-          console.error('Upload failed:', error);
-          onProgress({ progress: 0, status: 'error', error: error.message });
-          reject(error);
-        },
-        async () => {
-          try {
-            // 3. Get Download URL
-            onProgress({ progress: 100, status: 'done' });
-            
-            // Add a cache-busting token to the URL so that the browser forces a reload
-            const baseDownloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
-            const avatarUrl = `${baseDownloadUrl}&v=${Date.now()}`;
-
-            // 4. Update Firebase Auth Profile
-            await updateProfile(user, { photoURL: avatarUrl });
-
-            // 5. Update Firestore User Profile
-            const userRef = doc(db, 'users', user.uid);
-            await updateDoc(userRef, {
-              avatarUrl: avatarUrl,
-              avatarStoragePath: storagePath,
-              avatarUpdatedAt: new Date().toISOString(),
-            });
-
-            resolve(avatarUrl);
-          } catch (error) {
-            console.error('Failed to update profiles:', error);
-            reject(error);
-          }
-        }
-      );
-    });
+    // 3. Pick up the new photo in this tab
+    await user.reload();
+    onProgress({ progress: 100, status: 'done' });
+    return data.avatarUrl;
   } catch (error: any) {
-    onProgress({ progress: 0, status: 'error', error: error.message });
-    throw error;
+    const message = error?.response?.data?.error || error?.message || 'Upload failed';
+    onProgress({ progress: 0, status: 'error', error: message });
+    throw new Error(message);
   }
 };
