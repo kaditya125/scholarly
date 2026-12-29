@@ -167,7 +167,7 @@ const NEET: ExamConfiguration = {
     subj('chemistry', 'Chemistry', 'Physical, organic and inorganic', T.NTA_CHEMISTRY, { dropped: DROPPED.chemistry }),
   ],
   onboarding: COMPETITIVE, target: { kinds: ['score', 'rank'], maxMarks: 720, cycleLabel: 'Exam year' },
-  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'neet-secondary' },
+  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'neet' },
 };
 
 // ── Civil services ──────────────────────────────────────────────────────────────────────────────
@@ -252,7 +252,7 @@ const BPSC: ExamConfiguration = {
     subj('hindi', 'General Hindi', 'Mains, qualifying', ['Essay', 'Grammar', 'Syntax', 'Summarisation'], { role: 'qualifying', preselect: false, when: { stage: ['mains', 'both'] }, notAssessed: DESCRIPTIVE }),
   ],
   onboarding: COMPETITIVE, target: { kinds: ['qualify', 'rank'], cycleLabel: 'Attempt year' },
-  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'bpsc-official', style: 'BPSC Prelims style: direct, factual and Bihar-aware.' },
+  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'official-key', style: 'BPSC Prelims style: direct, factual and Bihar-aware.' },
 };
 
 const COMMISSIONS = [
@@ -510,7 +510,7 @@ const CTET: ExamConfiguration = {
     subj('language2-other', 'Language II', 'Comprehension and language teaching', T.LANGUAGE_PEDAGOGY, { when: { language2: otherThanEnglishHindi(CTET_LANGUAGES) }, notAssessed: OTHER_LANGUAGE }),
   ],
   onboarding: COMPETITIVE, target: { kinds: ['qualify', 'score'], maxMarks: 150, cycleLabel: 'Exam year' },
-  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'none', style: 'CTET style: about half the questions test classroom understanding rather than recall. Exactly one option must be clearly best.' },
+  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'official-key', style: 'CTET style: about half the questions test classroom understanding rather than recall. Exactly one option must be clearly best.' },
 };
 
 /** Subjects a teaching exam offers. A null topic list means no checked syllabus is held. */
@@ -596,13 +596,13 @@ const BIHAR_TRE: ExamConfiguration = {
     ...teachingSubjects('subjectMiddle', { level: ['class-6-8'], stage: MAIN }, MIDDLE_TEACHING, 'middle'),
     ...teachingSubjects('subjectSecondary', { level: ['class-9-10'], stage: MAIN }, SECONDARY_TEACHING, 'secondary'),
     ...teachingSubjects('subjectSenior', { level: ['class-11-12'], stage: MAIN }, SENIOR_TEACHING, 'senior'),
-    subj('gs-prelims', 'General Studies (Prelims)', 'Science, history, geography, polity and economy, with Bihar', ['General Science', 'History of India', 'History of Bihar', 'Geography of India', 'Geography of Bihar', 'Polity and Economy of Bihar', 'Economy After Independence', 'Indian National Movement and Bihar', 'General Mental Ability'], { when: { stage: PRE } }),
-    subj('gs-primary', 'General Studies (Mains)', 'The main scoring part for Classes 1 to 5', ['Elementary Mathematics', 'Mental Ability', 'General Awareness', 'General Science', 'Social Science', 'Indian National Movement', 'Geography and Environment'], { when: { stage: MAIN, level: ['class-1-5'] } }),
-    subj('gs-mains', 'General Studies (Mains)', 'Part II of the main paper', TRE_GS, { when: { stage: MAIN, level: TRE_SUBJECT_LEVELS } }),
+    subj('gs-prelims', 'General Studies (Prelims)', 'Science, history, geography, polity and economy, with Bihar', ['General Science', 'History of India', 'History of Bihar', 'Geography of India', 'Geography of Bihar', 'Polity and Economy of Bihar', 'Economy After Independence', 'Indian National Movement and Bihar', 'General Mental Ability'], { bankSubjects: ['General Studies'], when: { stage: PRE } }),
+    subj('gs-primary', 'General Studies (Mains)', 'The main scoring part for Classes 1 to 5', ['Elementary Mathematics', 'Mental Ability', 'General Awareness', 'General Science', 'Social Science', 'Indian National Movement', 'Geography and Environment'], { bankSubjects: ['General Studies'], when: { stage: MAIN, level: ['class-1-5'] } }),
+    subj('gs-mains', 'General Studies (Mains)', 'Part II of the main paper', TRE_GS, { bankSubjects: ['General Studies'], when: { stage: MAIN, level: TRE_SUBJECT_LEVELS } }),
     subj('language', 'Language', 'English with Hindi, Urdu or Bangla. Qualifying, 30% needed', ['English Grammar', 'English Vocabulary', 'Hindi Grammar', 'Hindi Vocabulary'], { role: 'qualifying', preselect: false, when: { stage: MAIN } }),
   ],
   onboarding: COMPETITIVE, target: { kinds: ['qualify', 'score'], maxMarks: 150, cycleLabel: 'Exam cycle' },
-  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'none' },
+  assessment: { enabled: true, questionTypes: MCQ, difficultyLevels: LEVELS, bank: 'official-key' },
 };
 
 const NET_SUBJECTS = [

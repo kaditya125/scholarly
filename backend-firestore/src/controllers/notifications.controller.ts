@@ -1,72 +1,12 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { db } from '../config/firebase';
-import { InAppNotification, notificationService } from '../services/notification/notification.service';
-import { sanitizePreferences } from '../services/notification/notificationPreferences';
+import { InAppNotification, isExpired, notificationService } from '../services/notification/notification.service';
+import { isMuteKey, sanitizePreferences } from '../services/notification/notificationPreferences';
+import { settleStarters, starterItems } from '../services/notification/starterItems';
+import { connectionService, ConnectionError } from '../services/connection.service';
+import { announceNotifications } from '../core/live/liveHub';
 import { logger } from '../utils/logger';
-
-const DEFAULT_NOTIFICATIONS = [
-  {
-    title: 'Welcome to Sadhya',
-    body: 'Your account has been created successfully. Welcome to your AI-powered learning journey!',
-    category: 'system',
-    type: 'welcome',
-    priority: 'high',
-    actionUrl: '/dashboard',
-    isRead: false,
-    read: false,
-    isArchived: false,
-    archived: false,
-  },
-  {
-    title: 'Complete Your Profile',
-    body: 'Finish your profile to unlock AI personalization and tailored study roadmaps.',
-    category: 'learning',
-    type: 'profile',
-    priority: 'medium',
-    actionUrl: '/onboarding',
-    isRead: false,
-    read: false,
-    isArchived: false,
-    archived: false,
-  },
-  {
-    title: 'AI Baseline Assessment',
-    body: 'Take the assessment to discover your academic level and build your Student Digital Twin.',
-    category: 'ai',
-    type: 'assessment',
-    priority: 'high',
-    actionUrl: '/baseline-assessment',
-    isRead: false,
-    read: false,
-    isArchived: false,
-    archived: false,
-  },
-  {
-    title: 'Create Your First Notebook',
-    body: 'Upload a PDF or add notes to build your first interactive study workspace.',
-    category: 'learning',
-    type: 'education',
-    priority: 'medium',
-    actionUrl: '/notebooks',
-    isRead: false,
-    read: false,
-    isArchived: false,
-    archived: false,
-  },
-  {
-    title: 'Chat with AI Tutor',
-    body: 'Ask any question and receive step-by-step explanations from your AI assistant.',
-    category: 'ai',
-    type: 'ai_message',
-    priority: 'medium',
-    actionUrl: '/chat',
-    isRead: false,
-    read: false,
-    isArchived: false,
-    archived: false,
-  }
-];
 
 const PAGE_MAX = 100;
 const BATCH_MAX = 400; // Firestore rejects batches above 500 writes
@@ -76,6 +16,14 @@ const inboxOf = (uid: string) => db.collection('users').doc(uid).collection('not
 
 function isValidId(raw: unknown): raw is string {
   return typeof raw === 'string' && VALID_ID_RE.test(raw) && !raw.includes('..');
+}
+
+/** Links written before a page moved. Everything else is passed through. */
+function currentLink(url: string, data: Record<string, any>): string {
+  if (/^\/messages\//.test(url)) return data.metadata?.senderId ? `/community?tab=chats&dm=${data.metadata.senderId}` : '/community?tab=chats';
+  if (/^\/podcast\//.test(url)) return '/podcasts';
+  const notebook = /^\/notebooks\/([A-Za-z0-9_-]+)$/.exec(url);
+  return notebook ? `/notebooks?open=${notebook[1]}` : url;
 }
 
 /** Normalizes legacy docs (Timestamps, read/archived/message aliases) into one consistent DTO. */
@@ -100,10 +48,11 @@ function toDto(id: string, userId: string, data: Record<string, any>) {
     message: body,
     priority: data.priority || 'medium',
     avatar: data.avatar,
+    actorName: data.actorName,
     targetBadge: data.targetBadge,
     quote: data.quote,
     targetId: data.targetId ?? null,
-    actionUrl: data.actionUrl || '',
+    actionUrl: currentLink(data.actionUrl || '', data),
     actions: Array.isArray(data.actions) ? data.actions : [],
     actionState: data.actionState ?? null,
     metadata: data.metadata && typeof data.metadata === 'object' ? data.metadata : {},
@@ -116,25 +65,8 @@ function toDto(id: string, userId: string, data: Record<string, any>) {
   };
 }
 
-/**
- * What a signed-in student may put in their OWN inbox. Anything addressed to somebody else
- * (friend_request, friend_accepted, dm.received, study_group_added, class_announcement, etc.)
- * is strictly server-authoritative and written only by the service that performed the action.
- */
-const SelfNotificationSchema = z.object({
-  type: z.enum(['welcome', 'podcast_ready', 'test_scheduled', 'quiz_completed', 'assessment', 'achievement', 'system']),
-  category: z.enum(['learning', 'ai', 'achievement', 'system']),
-  title: z.string().trim().min(1).max(100),
-  body: z.string().trim().min(1).max(500),
-  priority: z.enum(['high', 'medium', 'low']).default('medium'),
-  // In-app paths only: "//host" and "/\\host" are read by browsers as another site.
-  actionUrl: z.string().max(300).regex(/^\/(?![/\\])/).optional(),
-  actions: z.array(z.string().min(1).max(30)).max(2).optional(),
-  /** Same key = same notification, so a remounted page cannot announce one event twice. */
-  dedupeKey: z.string().regex(/^[A-Za-z0-9_.:-]{1,120}$/).optional(),
-});
-
-const ActionSchema = z.object({ actionState: z.enum(['accepted', 'declined', 'joined', 'ignored']) });
+const ActionSchema = z.object({ actionState: z.enum(['accepted', 'declined', 'ignored']) });
+const MuteSchema = z.object({ key: z.string().refine(isMuteKey), muted: z.boolean() });
 
 export class NotificationsController {
   private fail(res: Response, operation: string, error: any) {
@@ -168,31 +100,17 @@ export class NotificationsController {
 
       let snapshot = await q.limit(limit).get();
       if (snapshot.empty && !cursor) {
-        const batch = db.batch();
-        const now = Date.now();
-        DEFAULT_NOTIFICATIONS.forEach((item, index) => {
-          // Fixed ids: two tabs opening together must not seed the starter set twice.
-          const ref = inbox.doc(`starter-${index}`);
-          const at = new Date(now - (DEFAULT_NOTIFICATIONS.length - 1 - index) * 60000).toISOString();
-          batch.set(ref, {
-            id: ref.id,
-            userId,
-            recipientId: userId,
-            senderId: null,
-            message: item.body,
-            targetId: null,
-            actionState: null,
-            metadata: {},
-            ...item,
-            createdAt: at,
-            updatedAt: at,
-          });
-        });
-        await batch.commit();
+        // Fixed ids: two tabs opening together must not seed the starter set twice.
+        for (const item of await starterItems(userId)) {
+          await notificationService.createNotificationOnce({ ...item, userId }, item.id);
+        }
+        snapshot = await inbox.orderBy('createdAt', 'desc').limit(limit).get();
+      } else if (!cursor && (await settleStarters(userId, snapshot.docs.map((d: any) => ({ id: d.id, ...d.data() }))))) {
         snapshot = await inbox.orderBy('createdAt', 'desc').limit(limit).get();
       }
 
       const notifications = snapshot.docs
+        .filter((d: any) => !isExpired(d.data()))
         .map((d: any) => toDto(d.id, userId, d.data()))
         .sort((a: any, b: any) => b.createdAt.localeCompare(a.createdAt));
       const unreadCount = await notificationService.getUnreadCount(userId);
@@ -220,27 +138,6 @@ export class NotificationsController {
     }
   }
 
-  /** Adds a safe self-notification to the caller's OWN inbox (never another user's). */
-  async createForSelf(req: Request, res: Response) {
-    const parsed = SelfNotificationSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ error: 'Invalid notification' });
-    try {
-      const userId = (req as any).user.uid;
-      const { dedupeKey, ...fields } = parsed.data;
-      const id = dedupeKey ? `self-${dedupeKey}` : undefined;
-      const result = await notificationService.createNotificationOnce(
-        { ...fields, userId, recipientId: userId, senderId: null } as InAppNotification,
-        id,
-      );
-      if (result.duplicate) {
-        return res.status(200).json({ id: result.id, duplicate: true });
-      }
-      res.status(201).json({ id: result.id });
-    } catch (error: any) {
-      this.fail(res, 'create', error);
-    }
-  }
-
   /** Marks a single notification as read (idempotent; only in caller's own inbox). */
   async markAsRead(req: Request, res: Response) {
     if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid notification id' });
@@ -251,6 +148,7 @@ export class NotificationsController {
         read: true,
         updatedAt: new Date().toISOString(),
       });
+      announceNotifications(userId);
       const unreadCount = await notificationService.getUnreadCount(userId);
       res.status(200).json({ success: true, unreadCount });
     } catch (error: any) {
@@ -280,6 +178,7 @@ export class NotificationsController {
         );
         await batch.commit();
       }
+      if (docs.length) announceNotifications(userId);
       res.status(200).json({ success: true, count: docs.length, unreadCount: 0 });
     } catch (error: any) {
       this.fail(res, 'read-all', error);
@@ -294,8 +193,11 @@ export class NotificationsController {
       await inboxOf(userId).doc(req.params.id).update({
         isArchived: true,
         archived: true,
+        isRead: true,
+        read: true,
         updatedAt: new Date().toISOString(),
       });
+      announceNotifications(userId);
       const unreadCount = await notificationService.getUnreadCount(userId);
       res.status(200).json({ success: true, unreadCount });
     } catch (error: any) {
@@ -303,19 +205,40 @@ export class NotificationsController {
     }
   }
 
-  /** Records which button the student pressed. The domain action itself goes through its own API. */
+  /**
+   * Does what the button says and only then records it: "accepted" is never stored for a request
+   * that was not accepted. Requests answered elsewhere, or withdrawn, are closed instead.
+   */
   async setAction(req: Request, res: Response) {
     if (!isValidId(req.params.id)) return res.status(400).json({ error: 'Invalid notification id' });
     const parsed = ActionSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid action' });
     try {
       const userId = (req as any).user.uid;
-      await inboxOf(userId).doc(req.params.id).update({
-        actionState: parsed.data.actionState,
+      const ref = inboxOf(userId).doc(req.params.id);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ error: 'Notification not found' });
+      const item: any = snap.data();
+      const answer = parsed.data.actionState;
+      if (answer !== 'ignored' && item.actionState !== answer) {
+        const requesterId = item.type === 'friend_request' ? item.metadata?.requesterId || item.senderId : null;
+        if (!requesterId || item.actionState) return res.status(409).json({ error: 'This can no longer be answered.' });
+        try {
+          await connectionService.respond(userId, requesterId, answer === 'accepted');
+        } catch (error: any) {
+          if (!(error instanceof ConnectionError)) throw error;
+          await ref.update({ actionState: 'ignored', isRead: true, read: true, updatedAt: new Date().toISOString() });
+          announceNotifications(userId);
+          return res.status(409).json({ error: 'This request is no longer open.', actionState: 'ignored' });
+        }
+      }
+      await ref.update({
+        actionState: answer,
         isRead: true,
         read: true,
         updatedAt: new Date().toISOString(),
       });
+      announceNotifications(userId);
       const unreadCount = await notificationService.getUnreadCount(userId);
       res.status(200).json({ success: true, unreadCount });
     } catch (error: any) {
@@ -329,9 +252,24 @@ export class NotificationsController {
       const doc = await db
         .collection('users').doc((req as any).user.uid)
         .collection('notification_preferences').doc('config').get();
-      res.status(200).json({ preferences: sanitizePreferences(doc.data()) });
+      const muted = doc.data()?.mutedConversations;
+      res.status(200).json({
+        preferences: { ...sanitizePreferences(doc.data()), mutedConversations: Array.isArray(muted) ? muted.filter(isMuteKey) : [] },
+      });
     } catch (error: any) {
       this.fail(res, 'preferences read', error);
+    }
+  }
+
+  /** PUT /notifications/mutes { key, muted } — one conversation on or off. */
+  async setMuted(req: Request, res: Response) {
+    const parsed = MuteSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid conversation' });
+    try {
+      const mutedConversations = await notificationService.setConversationMuted((req as any).user.uid, parsed.data.key, parsed.data.muted);
+      res.status(200).json({ mutedConversations });
+    } catch (error: any) {
+      this.fail(res, 'mute', error);
     }
   }
 

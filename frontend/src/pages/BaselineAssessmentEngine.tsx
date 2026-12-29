@@ -7,7 +7,6 @@ import { useAuth } from '../lib/AuthContext';
 import { useSeo } from '../lib/useSeo';
 import { useBaselinePlan } from '../hooks/api/useBaseline';
 import { BaselineError, baselineAssessmentApi, type AnswerConfidence, type BaselineAnswer, type BaselinePlan, type BaselineTurn } from '../lib/api/studentDigitalTwin';
-import { sendRealNotification } from '../lib/api/realtimeNotifications';
 import { markOnboardingSkipped } from '../lib/authFlow';
 import { BrandMark } from '../components/auth/AuthShell';
 import { QuestionText } from '../components/assessment/QuestionText';
@@ -75,12 +74,6 @@ export default function BaselineAssessmentEngine() {
       queryClient.setQueryData(['baselineReport', uid], report);
       // Everything that reads the result: profile, stats, dashboard, plan.
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'baselineReport' && q.queryKey.includes(uid) });
-      sendRealNotification({
-        userId: uid, type: 'assessment', category: 'ai',
-        // One per result, so a retake is announced too.
-        dedupeKey: `baseline-${report.completedAt ?? 'complete'}`, title: 'Your starting check is marked', body: 'See what to work on first.',
-        actionUrl: '/baseline-assessment/report', actions: ['See the report'], priority: 'high',
-      }).catch(() => {});
       navigate('/baseline-assessment/report', { replace: true });
     } catch (e) { fail(e, () => void finish()); }
   };

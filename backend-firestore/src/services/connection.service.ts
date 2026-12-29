@@ -1,6 +1,7 @@
 import { auth, db } from '../config/firebase';
 import { connectionRepository, pairId } from '../repositories/connection.repository';
 import { notificationService } from './notification/notification.service';
+import { notifyFollow } from './notification/eventNotifications';
 import {
   Block,
   Connection,
@@ -493,6 +494,8 @@ export class ConnectionService {
         })());
 
     if (outcome.notify) {
+      // Asking back is accepting: the request waiting in their own inbox is answered.
+      if (outcome.notify === 'friend_accepted') await notificationService.settleRequests(uid, id, 'friend_request', 'accepted');
       await this.notifyPeer(uid, targetId, outcome.notify, outcome.connection);
     }
     return outcome.connection;
@@ -514,6 +517,7 @@ export class ConnectionService {
       userId: toUid,
       recipientId: toUid,
       senderId: fromUid,
+      actorName: name,
       targetId: connection.id,
       dedupeKey,
       category: 'social',
@@ -580,6 +584,7 @@ export class ConnectionService {
           return { connection: updated, shouldNotify: accept };
         })());
 
+    await notificationService.settleRequests(uid, id, 'friend_request', accept ? 'accepted' : 'declined');
     if (outcome.shouldNotify) {
       await this.notifyPeer(uid, otherId, 'friend_accepted', outcome.connection);
     }
@@ -592,6 +597,7 @@ export class ConnectionService {
     if (!conn || conn.status !== 'pending') throw new ConnectionError(404, 'No pending request found');
     if (conn.requesterId !== uid) throw new ConnectionError(403, 'You cannot cancel this request');
     await this.repo.deleteConnection(conn.id);
+    await notificationService.settleRequests(otherId, conn.id, 'friend_request', null);
   }
 
   /** Removes an existing connection (either party may remove). Idempotent. */
@@ -616,7 +622,9 @@ export class ConnectionService {
       followingId: targetId,
       createdAt: Date.now(),
     };
+    const already = await this.repo.isFollowing(uid, targetId);
     await this.repo.follow(follow);
+    if (!already) await notifyFollow(uid, targetId);
   }
 
   async unfollow(uid: string, targetId: string): Promise<void> {
@@ -643,6 +651,8 @@ export class ConnectionService {
       conn ? this.repo.deleteConnection(conn.id) : Promise.resolve(),
       this.repo.unfollow(uid, targetId),
       this.repo.unfollow(targetId, uid),
+      notificationService.settleRequests(uid, pairId(uid, targetId), 'friend_request', null),
+      notificationService.settleRequests(targetId, pairId(uid, targetId), 'friend_request', null),
     ]);
   }
 

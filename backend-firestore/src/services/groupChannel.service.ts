@@ -3,6 +3,8 @@ import { groupChannelRepository } from '../repositories/groupChannel.repository'
 import { studyGroupRepository } from '../repositories/studyGroup.repository';
 import { connectionRepository } from '../repositories/connection.repository';
 import { attachmentService } from './attachment.service';
+import { notificationService } from './notification/notification.service';
+import { channelThread, messagePreview, noteViewing, notifyChannelMessage } from './notification/messageNotifications';
 import { isAllowedReaction } from '../types/reactions';
 import { StudyGroup } from '../types';
 import {
@@ -163,7 +165,9 @@ export class GroupChannelService {
 
     // Opening (not paging) the channel marks it read for the caller.
     if (!opts.before) {
+      noteViewing(uid, channelThread(groupId, channelId));
       await groupChannelRepository.setRead(groupId, uid, channelId, Date.now());
+      await notificationService.clearThread(uid, channelThread(groupId, channelId));
     }
 
     const senderIds = [...new Set(messages.map((m) => m.senderId))];
@@ -199,7 +203,7 @@ export class GroupChannelService {
     attachments?: unknown,
     replyToId?: string
   ): Promise<GroupChannelMessage> {
-    await this.loadGroupForMember(groupId, uid);
+    const group = await this.loadGroupForMember(groupId, uid);
 
     const clean = (text || '').trim();
     const atts = attachmentService.sanitizeForMessage(attachments);
@@ -212,6 +216,7 @@ export class GroupChannelService {
     const replyTo = await this.resolveReply(groupId, channelId, replyToId);
     const message = await groupChannelRepository.addMessage(groupId, channelId, uid, clean, atts, replyTo);
     await groupChannelRepository.setRead(groupId, uid, channelId, message.createdAt);
+    void notifyChannelMessage(group, message);
     return message;
   }
 
@@ -227,12 +232,13 @@ export class GroupChannelService {
     if (!clean) throw new GroupChannelError(400, 'Message cannot be empty');
     if (clean.length > 4000) throw new GroupChannelError(400, 'Message is too long (max 4000 characters)');
 
-    await this.loadGroupForMember(groupId, uid);
+    const group = await this.loadGroupForMember(groupId, uid);
     const msg = await groupChannelRepository.getMessage(groupId, channelId, messageId);
     if (!msg || msg.deleted) throw new GroupChannelError(404, 'Message not found');
     if (msg.senderId !== uid) throw new GroupChannelError(403, 'You can only edit your own messages');
 
     await groupChannelRepository.editMessage(groupId, channelId, messageId, clean);
+    this.refreshPreviews(group, channelId, messageId, msg.senderId, messagePreview(clean));
     return { ...msg, text: clean, editedAt: Date.now() };
   }
 
@@ -246,11 +252,20 @@ export class GroupChannelService {
       throw new GroupChannelError(403, 'You can only delete your own messages');
     }
     await groupChannelRepository.deleteMessage(groupId, channelId, messageId);
+    this.refreshPreviews(group, channelId, messageId, msg.senderId, 'This message was deleted.');
+  }
+
+  /** Inbox previews of a message must not outlive its edit or deletion. */
+  private refreshPreviews(group: StudyGroup, channelId: string, messageId: string, senderId: string, body: string): void {
+    for (const member of group.memberIds) {
+      if (member !== senderId) void notificationService.updateThreadPreview(member, channelThread(group.id, channelId), messageId, body);
+    }
   }
 
   async markRead(uid: string, groupId: string, channelId: string): Promise<void> {
     await this.loadGroupForMember(groupId, uid);
     await groupChannelRepository.setRead(groupId, uid, channelId, Date.now());
+    await notificationService.clearThread(uid, channelThread(groupId, channelId));
   }
 
   /** Toggles the caller's emoji reaction on a channel message. */

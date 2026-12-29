@@ -1,188 +1,107 @@
-import React from 'react';
-import { motion } from 'motion/react';
-import { Check, ChevronRight } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { formatDistanceToNow } from 'date-fns';
+import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { NotificationPayload } from '../../lib/api/notifications';
+import { useQueryClient } from '@tanstack/react-query';
+import { Loader2, X } from 'lucide-react';
+import { cn } from '../../lib/utils';
+import type { NotificationPayload } from '../../lib/api/notifications';
 import { actionStateFor, safeInternalPath } from '../../lib/notificationActions';
-import { getNotificationVisual } from '../../lib/notificationMeta';
+import { notificationIcon, shortTime } from '../../lib/notificationMeta';
+import { useNotificationStore } from '../../lib/store/useNotificationStore';
+import { PeerAvatar } from '../social/PeerAvatar';
 
-interface NotificationItemProps {
-  notification: NotificationPayload;
-  onRead: (id: string) => void;
-  onArchive?: (id: string) => void;
-  onAction?: (id: string, actionState: 'accepted' | 'declined' | 'joined' | 'ignored') => void;
-  onSelectDetail?: (notification: NotificationPayload) => void;
-}
+const ANSWERED = { accepted: 'Accepted', declined: 'Declined', ignored: 'No longer open' } as const;
 
-export function NotificationItem({ notification, onRead, onArchive, onAction, onSelectDetail }: NotificationItemProps) {
+const BUTTON = 'inline-flex h-8 min-w-20 items-center justify-center rounded-lg px-3 text-[12.5px] font-semibold transition-colors disabled:cursor-default disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500';
+
+/** One line in the inbox. The text is the link; replies and dismissing are separate buttons beside it. */
+export function NotificationItem({ notification: n, onOpen }: { notification: NotificationPayload; onOpen?: () => void }) {
   const navigate = useNavigate();
-  const isUnread = !notification.isRead;
-  const config = getNotificationVisual(notification);
-  const Icon = config.icon;
+  const queryClient = useQueryClient();
+  const busy = useNotificationStore((s) => !!s.inFlightIds[n.id]);
+  const error = useNotificationStore((s) => s.itemErrors[n.id]);
+  const { markAsRead, archive, handleAction } = useNotificationStore.getState();
 
-  let timeAgo = 'Just now';
-  try {
-    if (notification.createdAt) {
-      const d = new Date(notification.createdAt);
-      if (!isNaN(d.getTime())) {
-        timeAgo = formatDistanceToNow(d, { addSuffix: false })
-          .replace('about ', '')
-          .replace('hours', 'h')
-          .replace('hour', 'h')
-          .replace('minutes', 'm')
-          .replace('minute', 'm')
-          .replace('days', 'd')
-          .replace('day', 'd');
-      }
-    }
-  } catch (e) {
-    timeAgo = 'Just now';
-  }
+  const text = useRef<HTMLButtonElement>(null);
+  const Icon = notificationIcon(n);
+  const unread = !n.isRead;
+  const path = safeInternalPath(n.actionUrl);
+  const replies = n.actionState ? [] : (n.actions ?? []).flatMap((label) => {
+    const state = actionStateFor(label);
+    return state ? [{ label, state }] : []; // the rest only repeated the link
+  });
 
-  const handleBtnClick = (e: React.MouseEvent, action: string) => {
-    e.stopPropagation();
-    const actionState = actionStateFor(action);
-    if (actionState) {
-      onAction?.(notification.id, actionState);
-      return;
-    }
-    if (isUnread) onRead(notification.id);
-    const path = safeInternalPath(notification.actionUrl);
-    if (path) navigate(path);
-  };
-
-  const handleCardClick = () => {
-    if (isUnread) onRead(notification.id);
-    if (onSelectDetail) {
-      onSelectDetail(notification);
-    }
+  const open = () => {
+    if (unread) void markAsRead(n.id);
+    if (!path) return;
+    onOpen?.();
+    navigate(path);
   };
 
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      onClick={handleCardClick}
-      className={cn(
-        "group relative rounded-2xl p-4 mb-2.5 cursor-pointer transition-all duration-200 font-sans",
-        "border bg-white dark:bg-[#141416]",
-        isUnread 
-          ? "border-slate-300 dark:border-white/20 shadow-2xs" 
-          : "border-slate-200/80 dark:border-white/5 hover:border-slate-300 dark:hover:border-white/15"
+    <li className={cn('group relative flex gap-3 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03]', unread && 'bg-primary-50/40 dark:bg-[#c8e558]/[0.04]')}>
+      {unread && <span aria-hidden="true" className="absolute left-1.5 top-7 size-1.5 rounded-full bg-primary-500 dark:bg-[#c8e558]" />}
+
+      {n.senderId ? (
+        <PeerAvatar name={n.actorName} photoURL={n.avatar} seed={n.senderId} className="size-9 text-[12px]" />
+      ) : (
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
+          <Icon className="size-[17px]" strokeWidth={1.75} />
+        </span>
       )}
-    >
-      <div className="flex items-start gap-3">
-        {/* Avatar or Icon */}
-        <div className="relative shrink-0">
-          {notification.avatar ? (
-            <div className="relative">
-              <img 
-                src={notification.avatar} 
-                alt="Avatar" 
-                className="w-10 h-10 rounded-full object-cover shadow-2xs border border-slate-200 dark:border-white/10" 
-              />
-              <span className={cn(
-                "absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full flex items-center justify-center border-2 border-white dark:border-[#141416]",
-                config.bg, config.text
-              )}>
-                <Icon className="w-2.5 h-2.5" strokeWidth={2.5} />
-              </span>
-            </div>
-          ) : (
-            <div className={cn(
-              "w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105 border border-slate-200/40 dark:border-white/5",
-              config.bg, config.text
-            )}>
-              <Icon className="w-5 h-5" strokeWidth={2} />
-            </div>
-          )}
-        </div>
 
-        {/* Content Body */}
-        <div className="flex-1 min-w-0 pr-2">
-          <div className="flex items-center gap-2 flex-wrap mb-0.5">
-            <h4 className={cn(
-              "text-[13.5px] tracking-tight text-slate-900 dark:text-white leading-snug",
-              isUnread ? "font-bold" : "font-semibold"
-            )}>
-              {notification.title}
-            </h4>
-
-            {notification.targetBadge && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full bg-slate-100 dark:bg-white/10 text-[10px] font-semibold text-slate-700 dark:text-gray-300">
-                {notification.targetBadge}
-              </span>
-            )}
-          </div>
-
-          <p className="text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300 line-clamp-2">
-            {notification.body}
-          </p>
-
-          {/* Quote Block */}
-          {notification.quote && (
-            <div className="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/60 dark:border-white/5 text-[12px] leading-relaxed text-slate-700 dark:text-slate-300 line-clamp-2">
-              {notification.quote}
-            </div>
-          )}
-
-          {/* Action Buttons (Accept / Decline / Join) */}
-          {notification.actions && notification.actions.length > 0 && !notification.actionState && (
-            <div className="mt-3 flex items-center gap-2">
-              {notification.actions.map((act) => {
-                const isPrimary = act.toLowerCase().includes('accept') || act.toLowerCase().includes('join') || act.toLowerCase().includes('start');
-                return (
-                  <button
-                    key={act}
-                    onClick={(e) => handleBtnClick(e, act)}
-                    className={cn(
-                      "px-4 py-1.5 rounded-full text-[11.5px] font-semibold transition-all duration-150 active:scale-98 shadow-2xs cursor-pointer",
-                      isPrimary
-                        ? "bg-slate-900 dark:bg-[#c8e558] text-white dark:text-slate-900 hover:opacity-90"
-                        : "bg-white dark:bg-[#1c1c1f] border border-slate-200/90 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5"
-                    )}
-                  >
-                    {act}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Action Feedback Badge */}
-          {notification.actionState && (
-            <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-              <Check className="w-3 h-3" strokeWidth={3} />
-              <span className="capitalize">{notification.actionState}</span>
-            </div>
-          )}
-
-          {/* Action URL link */}
-          {notification.actionUrl && (!notification.actions || notification.actions.length === 0) && (
-            <div className="mt-2">
-              <span
-                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#8ba32b] dark:text-[#c8e558] hover:underline"
-              >
-                View details <ChevronRight className="w-3 h-3" />
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Right Timestamp & Unread Dot */}
-        <div className="flex flex-col items-end shrink-0 gap-2">
-          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-            {timeAgo}
+      <div className="min-w-0 flex-1">
+        <button
+          ref={text}
+          type="button"
+          onClick={open}
+          className="block w-full cursor-pointer rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+        >
+          <span className="flex items-baseline gap-3">
+            <span className={cn('min-w-0 flex-1 text-[13.5px] leading-snug [overflow-wrap:anywhere] text-slate-900 dark:text-white', unread ? 'font-semibold' : 'font-medium')}>
+              {unread && <span className="sr-only">Unread. </span>}
+              {n.title}
+            </span>
+            <time dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString()} className="shrink-0 text-[11.5px] tabular-nums text-slate-500 dark:text-slate-400">
+              {shortTime(n.createdAt)}
+            </time>
           </span>
-          {isUnread && (
-            <span className="w-2 h-2 rounded-full bg-[#8ba32b] dark:bg-[#c8e558] shadow-[0_0_8px_rgba(200,229,88,0.6)]" />
-          )}
-        </div>
+          {n.body && <span className="mt-0.5 line-clamp-2 pr-6 text-[12.5px] leading-relaxed [overflow-wrap:anywhere] text-slate-600 dark:text-slate-400">{n.body}</span>}
+        </button>
+
+        {replies.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {replies.map(({ label, state }) => (
+              <button
+                key={label}
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  text.current?.focus({ preventScroll: true }); // this button is about to go away
+                  if (await handleAction(n.id, state)) void queryClient.invalidateQueries({ queryKey: ['connections'] });
+                }}
+                className={cn(BUTTON, state === 'accepted'
+                  ? 'bg-slate-900 text-white hover:bg-slate-700 dark:bg-[#c8e558] dark:text-slate-950 dark:hover:bg-[#d6ee7a]'
+                  : 'border border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/5')}
+              >
+                {busy ? <Loader2 className="size-3.5 animate-spin" aria-label={`${label}: working`} /> : label}
+              </button>
+            ))}
+          </div>
+        )}
+        {n.actionState && <p className="mt-1.5 text-[12px] font-medium text-slate-500 dark:text-slate-400">{ANSWERED[n.actionState]}</p>}
+        {error && <p role="alert" className="mt-1.5 text-[12px] text-rose-700 dark:text-rose-400">{error}</p>}
       </div>
-    </motion.div>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void archive(n.id)}
+        aria-label={`Dismiss: ${n.title}`}
+        title="Dismiss"
+        className="absolute bottom-2 right-3 flex size-7 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 focus-visible:opacity-100 dark:hover:bg-white/10 dark:hover:text-white [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+      >
+        <X className="size-3.5" aria-hidden="true" />
+      </button>
+    </li>
   );
 }

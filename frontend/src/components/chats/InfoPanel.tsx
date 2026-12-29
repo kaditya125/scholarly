@@ -22,6 +22,7 @@ import {
   Archive,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { useNotificationStore } from "../../lib/store/useNotificationStore";
 import { useAuth } from "../../lib/AuthContext";
 import { useOnlineStatuses } from "../../hooks/usePresence";
 import { useStudyGroup } from "../../hooks/api/useStudyGroups";
@@ -157,6 +158,7 @@ function GeneralInfoPanel({
   messages,
   resolveSender,
   about,
+  muteKey,
   onClose,
   onOpenInvite,
 }: {
@@ -166,6 +168,8 @@ function GeneralInfoPanel({
   messages: ThreadMessage[];
   resolveSender: (uid: string) => Sender;
   about?: React.ReactNode;
+  /** `dm:{uid}` or `group:{groupId}` */
+  muteKey: string;
   onClose?: () => void;
   onOpenInvite?: () => void;
 }) {
@@ -173,7 +177,15 @@ function GeneralInfoPanel({
   const [mediaAll, setMediaAll] = useState(false);
   const [filesAll, setFilesAll] = useState(false);
   const [linksAll, setLinksAll] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
+  const isMuted = useNotificationStore((s) => (s.preferences.mutedConversations ?? []).includes(muteKey));
+  const setMuted = useNotificationStore((s) => s.setMuted);
+  const [muting, setMuting] = useState(false);
+  const [muteFailed, setMuteFailed] = useState(false);
+  const toggleMute = async () => {
+    setMuting(true);
+    setMuteFailed(!(await setMuted(muteKey, !isMuted)));
+    setMuting(false);
+  };
 
   const shownMedia = mediaAll ? media : media.slice(0, 6);
   const shownFiles = filesAll ? files : files.slice(0, 4);
@@ -207,7 +219,10 @@ function GeneralInfoPanel({
         {/* Quick Action Pills matching Reference UI */}
         <div className="grid grid-cols-3 gap-2.5">
           <button
-            onClick={() => setIsMuted(!isMuted)}
+            onClick={toggleMute}
+            disabled={muting}
+            aria-pressed={isMuted}
+            title={isMuted ? "Turn notifications back on" : "Stop notifications from this chat"}
             className={cn(
               "flex flex-col items-center gap-1.5 p-3 rounded-2xl border transition-all cursor-pointer shadow-2xs hover:shadow-xs",
               isMuted
@@ -216,7 +231,7 @@ function GeneralInfoPanel({
             )}
           >
             {isMuted ? <BellOff className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
-            <span className="text-[11px] font-bold">{isMuted ? "Muted" : "Mute"}</span>
+            <span className="text-[11px] font-bold">{muteFailed ? "Try again" : isMuted ? "Muted" : "Mute"}</span>
           </button>
 
           <button
@@ -420,6 +435,7 @@ export function ChannelInfoPanel({
   return (
     <>
       <GeneralInfoPanel
+        muteKey={`group:${groupId}`}
         title={group?.name || "Study Group"}
         subtitle={channel ? `#${channel.name}` : undefined}
         icon={<Users className="w-4 h-4 text-[#186a52]" />}
@@ -532,6 +548,7 @@ export function DmInfoPanel({ otherId, onClose }: { otherId: string; onClose?: (
 
   return (
     <GeneralInfoPanel
+      muteKey={`dm:${otherId}`}
       title={peerName}
       subtitle={isOnline ? "Online" : "Offline"}
       icon={<PeerAvatar name={peerName} photoURL={peer?.photoURL} seed={otherId} className="w-5 h-5 text-[10px]" />}

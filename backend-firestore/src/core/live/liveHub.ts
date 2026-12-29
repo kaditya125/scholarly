@@ -1,5 +1,5 @@
 /**
- * In-process "something changed" signals for chat screens. Events carry ids only, never message
+ * In-process "something changed" signals for chat screens and the bell. Events carry ids only, never message
  * text: the browser refetches through the normal, permission-checked API.
  *
  * In-process is enough because one API process serves all traffic and every chat write goes through
@@ -9,6 +9,7 @@
 export type LiveEvent =
   | { type: 'dm'; conversationId: string }
   | { type: 'channel'; groupId: string; channelId: string }
+  | { type: 'notification' }
   | { type: 'typing'; scope: string; uid: string; name: string; typing: boolean };
 
 export type LiveListener = (event: LiveEvent) => void;
@@ -44,6 +45,11 @@ export const liveHub = new LiveHub();
 /** Conversation ids are `{uidA}__{uidB}`. */
 export function announceDm(conversationId: string): void {
   for (const uid of conversationId.split('__')) liveHub.publish(userTopic(uid), { type: 'dm', conversationId });
+}
+
+/** The person's own inbox changed: something new, or read on another device. */
+export function announceNotifications(uid: string): void {
+  liveHub.publish(userTopic(uid), { type: 'notification' });
 }
 
 export function announceChannel(groupId: string, channelId: string): void {

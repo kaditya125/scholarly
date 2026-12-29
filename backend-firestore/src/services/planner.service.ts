@@ -2,6 +2,7 @@ import { PlannerRepository } from '../repositories/planner.repository';
 import { StudyGoal, Timetable, DailyTask } from '../types';
 import { PlannerAgent } from '../core/agents/PlannerAgent';
 import { userProfileService } from './userProfile.service';
+import { notifyPlanReady } from './notification/eventNotifications';
 
 export class PlannerService {
   private repository = new PlannerRepository();
@@ -81,6 +82,7 @@ export class PlannerService {
     } as any;
 
     const savedTimetable = await this.repository.upsertTimetable(userId, timetableData as any, false);
+    if (goal.id) void notifyPlanReady(userId, goal.id, canonicalExam, Object.values(schedule).reduce((n, tasks) => n + tasks.filter((t) => (t.type as string) !== 'break').length, 0));
 
     return { goal, timetable: savedTimetable };
   }

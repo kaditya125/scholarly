@@ -1,4 +1,4 @@
-export type NotificationActionState = 'accepted' | 'declined' | 'joined' | 'ignored';
+export type NotificationActionState = 'accepted' | 'declined' | 'ignored';
 
 /**
  * What a notification button means. `null` means it is a link ("View Results", "Listen Now"),
@@ -8,7 +8,6 @@ export function actionStateFor(label: string): NotificationActionState | null {
   const l = label.toLowerCase();
   if (l.includes('accept')) return 'accepted';
   if (l.includes('decline')) return 'declined';
-  if (l.includes('join')) return 'joined';
   if (l.includes('later') || l.includes('ignore') || l.includes('dismiss')) return 'ignored';
   return null;
 }

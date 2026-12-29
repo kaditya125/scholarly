@@ -29,6 +29,7 @@ jest.mock('../../src/repositories/studyGroup.repository', () => ({
 jest.mock('../../src/repositories/connection.repository', () => ({
   connectionRepository: {
     getConnection: jest.fn(async (a: string, b: string) => (connections.has(pair(a, b)) ? { status: 'accepted' } : null)),
+    getDirectory: jest.fn(async (uid: string) => ({ uid, displayName: `Name ${uid}` })),
     getDirectoryMany: jest.fn(async (uids: string[]) => uids.map((uid) => ({ uid, displayName: `Name ${uid}`, photoURL: `https://p/${uid}`, email: `${uid}@mail` }))),
   },
 }));

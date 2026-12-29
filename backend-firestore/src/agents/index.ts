@@ -47,7 +47,11 @@ export function getAgentRuntime(): AgentRuntime {
           await usageService.consumeQuota(userId, 'agentRuns', 1);
         },
       },
-      onRunFinished: postRunSummaryToChat,
+      onRunFinished: async (run) => {
+        await postRunSummaryToChat(run);
+        const { notifyAgentRun } = await import('../services/notification/eventNotifications');
+        await notifyAgentRun(run);
+      },
     });
   }
   return runtime;

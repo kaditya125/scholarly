@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { notifyEnrollment } from './notification/eventNotifications';
 import { db } from '../config/firebase';
 import { classResourceService } from './classResource.service';
 import { ClassRecord, isDiscoverable } from '../types/class';
@@ -294,7 +295,9 @@ export class EnrollmentService {
     const classRef = db.collection(CLASSES).doc(classId);
     const edgeRef = this.enrollmentRef(classId, studentUid);
 
-    return db.runTransaction(async (tx) => {
+    let asked: string | null = null; // the class title, once a new request is really stored
+    const record = await db.runTransaction(async (tx) => {
+      asked = null;
       const classSnap = await tx.get(classRef);
       if (!classSnap.exists) fail('NOT_FOUND', 'Class not found');
       const c = classSnap.data() as ClassRecord;
@@ -324,8 +327,11 @@ export class EnrollmentService {
         updatedAt: now,
       };
       tx.set(edgeRef, record, { merge: true });
+      asked = c.title;
       return record as EnrollmentRecord;
     });
+    if (asked) void notifyEnrollment('requested', { classId, title: asked, studentUid, teacherUid: record.teacherUid }, Date.now());
+    return record;
   }
 
   /* ── Generic transition, used by every teacher/student action ───────────────────── */
@@ -351,6 +357,7 @@ export class EnrollmentService {
     // run more than once under contention, but by the time `runTransaction` resolves it has run
     // to completion exactly once, so the last assignment is always the one that actually committed.
     let syncGrant: boolean | null = null;
+    let news: { event: 'accepted' | 'rejected' | 'removed'; title: string; teacherUid: string } | null = null;
 
     const result = await db.runTransaction(async (tx) => {
       const edgeSnap = await tx.get(edgeRef);
@@ -409,6 +416,8 @@ export class EnrollmentService {
       if (!wasActive && nowActive) tx.update(classRef, { 'counts.enrolled': enrolled + 1, updatedAt: now });
       if (wasActive && !nowActive) tx.update(classRef, { 'counts.enrolled': Math.max(0, enrolled - 1), updatedAt: now });
 
+      const event = to === 'ACTIVE' && edge.state === 'REQUESTED' ? 'accepted' : to === 'REJECTED' ? 'rejected' : to === 'REMOVED' ? 'removed' : null;
+      news = event && { event, title: c.title, teacherUid: c.ownerUid };
       logger.info('[Enrollment] Transition', { classId, studentUid, from: edge.state, to, actorUid });
       return { ...edge, ...patch, state: to } as EnrollmentRecord;
     });
@@ -418,6 +427,8 @@ export class EnrollmentService {
     if (syncGrant !== null) {
       await classResourceService.syncAccessForEnrollment(classId, studentUid, syncGrant);
     }
+    const told = news as { event: 'accepted' | 'rejected' | 'removed'; title: string; teacherUid: string } | null;
+    if (told) void notifyEnrollment(told.event, { classId, studentUid, title: told.title, teacherUid: told.teacherUid }, Date.now());
 
     return result;
   }

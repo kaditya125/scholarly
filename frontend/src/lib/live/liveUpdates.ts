@@ -1,12 +1,13 @@
 /**
- * One shared streaming connection that says "this conversation or channel changed" or "someone is
- * typing". It carries no message text: screens refetch through the API. Screens also poll slowly,
+ * One shared streaming connection that says "this conversation, channel or inbox changed" or
+ * "someone is typing". It carries no message text: screens refetch through the API. Screens also poll slowly,
  * so losing the connection only makes updates slower.
  */
 export type LiveEvent =
   | { type: 'ready' } // connected or reconnected: anything may have changed meanwhile
   | { type: 'dm'; conversationId: string }
   | { type: 'channel'; groupId: string; channelId: string }
+  | { type: 'notification' } // something in the person's own inbox changed
   | { type: 'typing'; scope: string; uid: string; name: string; typing: boolean };
 
 export interface LiveDeps {

@@ -1,12 +1,12 @@
 /**
  * Past papers the baseline may draw from, as sourceId values in pyq_questions.
  *
- * Measured read-only on 28 December 2026: a paper is listed when at least 12 of its sampled
+ * Measured read-only on 28 December 2026 (CTET, Bihar TRE and NEET 2020 on 29 December): a paper is listed when at least 12 of its sampled
  * questions carry a lettered answer and no letter holds 60% or more of them. Machine-written sets
  * labelled as official papers answer A almost every time, so they fail this test. Each paper is
  * checked again in full when it is loaded (baselineBank.ts).
  */
-export const BASELINE_SOURCES: Record<string, readonly string[]> = {
+const BASELINE_SOURCES: Record<string, readonly string[]> = {
   SSC_CGL: [
     'src_examsaathi_ssc_bank_2025', 'src_rankupvocab_ssc_pyq_2024', 'src_satvik_ssc_cgl_2021_2022-04-11_1', 'src_satvik_ssc_cgl_2021_2022-04-11_3',
     'src_satvik_ssc_cgl_2021_2022-04-12_1', 'src_satvik_ssc_cgl_2021_2022-04-13_1', 'src_satvik_ssc_cgl_2021_2022-04-13_2',
@@ -150,6 +150,7 @@ export const BASELINE_SOURCES: Record<string, readonly string[]> = {
     'src_jee_main_2024_9_april_shift_2_official',
   ],
   NEET_UG: [
+    'src_neet_ug_2020_h6_official',
     'src_neet_ug_2025_benchmark_neet2025-code45', 'src_neet_ug_2026_benchmark_neet2026-code13', 'src_neet_ug_2026_benchmark_reneet2026-code50',
   ],
   UPSC_CSE: [
@@ -162,4 +163,36 @@ export const BASELINE_SOURCES: Record<string, readonly string[]> = {
     'src_bpsc_66th_prelims_official', 'src_bpsc_67th_prelims_re_exam_official_series_b', 'src_bpsc_68th_prelims_official_series_a',
     'src_bpsc_69th_prelims_official_series_a', 'src_bpsc_70th_prelims_dec13_official_series_e', 'src_bpsc_71st_prelims_official',
   ],
+  CTET: ['src_ctet_december_2019_paper1_official', 'src_ctet_december_2019_paper2_official', 'src_ctet_january_2021_paper1_official', 'src_ctet_january_2021_paper2_official'],
 };
+
+const tre = (classes: string, subject: string, ...exams: number[]) => exams.map((n) => `src_bpsc_tre${n}_c${classes}_${subject}_official`);
+
+/**
+ * Bihar TRE has its own booklet for every class level and subject, so picking three at random would
+ * almost never hold the student's subject. Each subject names its own papers instead.
+ * Two thin papers (under 20 usable questions) are left out, because their keys can't be checked as a whole.
+ */
+const SUBJECT_SOURCES: Record<string, Record<string, readonly string[]>> = {
+  BPSC_TRE: {
+    'gs-prelims': [...tre('1_5', 'general_studies', 2, 3), ...tre('6_8', 'general_studies', 2, 3), ...tre('9_10', 'general_studies', 1, 2, 3), ...tre('11_12', 'general_studies', 1, 2, 3)],
+    'gs-primary': tre('1_5', 'general_studies', 2, 3),
+    'gs-mains': [...tre('6_8', 'general_studies', 2, 3), ...tre('9_10', 'general_studies', 1, 2, 3), ...tre('11_12', 'general_studies', 1, 2, 3)],
+    'middle-mathematics-and-science': tre('6_8', 'mathematics_and_science', 2, 3),
+    'middle-social-science': tre('6_8', 'social_science', 2, 3),
+    'middle-english': tre('6_8', 'english', 2),
+    'secondary-mathematics': tre('9_10', 'mathematics', 1, 2, 3),
+    'secondary-science': tre('9_10', 'science', 1, 2, 3),
+    'secondary-social-science': tre('9_10', 'social_science', 1, 2, 3),
+    'secondary-english': tre('9_10', 'english', 3),
+    ...Object.fromEntries(['physics', 'chemistry', 'botany', 'zoology', 'history', 'political-science', 'geography', 'economics', 'sociology', 'psychology',
+      'computer-science', 'accountancy', 'business-studies', 'english'].map((s) => [`senior-${s}`, tre('11_12', s.replace(/-/g, '_'), 1, 2, 3)])),
+    'senior-mathematics': tre('11_12', 'mathematics', 2, 3),
+  },
+};
+
+/** The papers to draw from, and the name they are cached under. Exams without a per-subject list share one set. */
+export function baselineSources(examId: string, subjectId: string): { key: string; sources: readonly string[] } {
+  const bySubject = SUBJECT_SOURCES[examId];
+  return bySubject ? { key: `${examId}:${subjectId}`, sources: bySubject[subjectId] ?? [] } : { key: examId, sources: BASELINE_SOURCES[examId] ?? [] };
+}

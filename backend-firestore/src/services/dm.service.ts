@@ -1,7 +1,8 @@
 import { dmRepository, conversationId } from '../repositories/dm.repository';
 import { connectionRepository } from '../repositories/connection.repository';
 import { attachmentService } from './attachment.service';
-import { eventBus } from '../core/events/EventBus';
+import { notificationService } from './notification/notification.service';
+import { dmThread, messagePreview, noteViewing, notifyDirectMessage } from './notification/messageNotifications';
 import { isAllowedReaction } from '../types/reactions';
 import {
   ConversationSummary,
@@ -84,9 +85,13 @@ export class DmService {
 
     const { messages, hasMore } = await dmRepository.listMessages(id, opts);
 
-    // Opening (not paging) the thread clears the caller's unread badge.
-    if (!opts.before && (conversation.unread?.[uid] || 0) > 0) {
-      await dmRepository.markRead(id, uid);
+    // Opening (not paging) the thread clears the caller's unread badge and its notification.
+    if (!opts.before) {
+      noteViewing(uid, dmThread(id));
+      if ((conversation.unread?.[uid] || 0) > 0) {
+        await dmRepository.markRead(id, uid);
+        await notificationService.clearThread(uid, dmThread(id));
+      }
     }
 
     const entry = await connectionRepository.getDirectory(otherId);
@@ -155,38 +160,8 @@ export class DmService {
     const replyTo = await this.resolveReply(id, replyToId);
     const msg = await dmRepository.addMessage(id, uid, otherId, clean, atts, replyTo);
 
-    // Never notify sender about their own message; resilient directory lookup so message send succeeds even if directory read fails.
-    if (otherId !== uid) {
-      const sender = await connectionRepository.getDirectory(uid).catch(() => null);
-      const senderName = sender?.displayName || 'Someone';
-
-      const isEncrypted = clean.startsWith('e2ee:v1:');
-      const notificationBody = isEncrypted
-        ? (atts.length ? 'Sent an encrypted attachment' : 'Sent an encrypted message')
-        : clean || (atts.length ? 'Sent an attachment' : 'New message');
-
-      eventBus.publish(
-        'notification.created',
-        {
-          id: `dm-${msg.id}`,
-          dedupeKey: `dm-${msg.id}`,
-          userId: otherId,
-          recipientId: otherId,
-          senderId: uid,
-          targetId: id,
-          category: 'social',
-          type: 'dm.received',
-          title: `New Message from ${senderName}`.slice(0, 100),
-          body: notificationBody.slice(0, 500),
-          avatar: sender?.photoURL,
-          actionUrl: `/community?tab=chats&dm=${uid}`,
-          priority: 'high',
-          metadata: { senderId: uid, conversationId: id, messageId: msg.id },
-        },
-        { eventId: `dm.received:${msg.id}` },
-      );
-    }
-
+    // Not awaited: the message is saved, and telling the other person must not slow the sender down.
+    void notifyDirectMessage(uid, otherId, msg);
     return msg;
   }
 
@@ -202,6 +177,7 @@ export class DmService {
     if (msg.senderId !== uid) throw new DmError(403, 'You can only edit your own messages');
 
     await dmRepository.editMessage(id, messageId, clean);
+    void notificationService.updateThreadPreview(otherId, dmThread(id), messageId, messagePreview(clean));
     return { ...msg, text: clean, editedAt: Date.now() };
   }
 
@@ -212,6 +188,7 @@ export class DmService {
     if (!msg) throw new DmError(404, 'Message not found');
     if (msg.senderId !== uid) throw new DmError(403, 'You can only delete your own messages');
     await dmRepository.deleteMessage(id, messageId);
+    void notificationService.updateThreadPreview(otherId, dmThread(id), messageId, 'This message was deleted.');
   }
 
   /** Pins/unpins a message in the conversation (either participant may pin). */
@@ -237,6 +214,7 @@ export class DmService {
   async markRead(uid: string, otherId: string): Promise<void> {
     const id = conversationId(uid, otherId);
     if (await dmRepository.getById(id)) await dmRepository.markRead(id, uid);
+    await notificationService.clearThread(uid, dmThread(id));
   }
 
   /** Total unread across all conversations — for the nav badge. */

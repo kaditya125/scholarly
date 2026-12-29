@@ -1,7 +1,6 @@
 import create from 'zustand';
 import { auth } from '../firebase';
 import { NotificationPayload, NotificationPreferences, notificationsApi } from '../api/notifications';
-import { connectionsApi } from '../api/connections';
 import type { NotificationActionState } from '../notificationActions';
 
 const PAGE = 20;
@@ -18,15 +17,21 @@ interface NotificationState {
   hasLoaded: boolean;
   error: string | null;
   inFlightIds: Record<string, boolean>;
+  /** Why the last button press on an item did not work. */
+  itemErrors: Record<string, string>;
+  preferencesError: string | null;
 
   refresh: () => Promise<void>;
   reset: () => void;
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   archive: (id: string) => Promise<void>;
-  handleAction: (id: string, actionState: NotificationActionState) => Promise<void>;
+  /** True once the server has done it. */
+  handleAction: (id: string, actionState: NotificationActionState) => Promise<boolean>;
   loadPreferences: () => Promise<void>;
   updatePreferences: (prefs: NotificationPreferences) => Promise<void>;
+  /** Stops or restarts notifications from one conversation; false if it could not be saved. */
+  setMuted: (key: string, muted: boolean) => Promise<boolean>;
   loadMore: () => Promise<void>;
 }
 
@@ -104,6 +109,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => {
     hasLoaded: false,
     error: null,
     inFlightIds: {},
+    itemErrors: {},
+    preferencesError: null,
 
     refresh: async () => {
       const uid = auth.currentUser?.uid;
@@ -152,6 +159,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => {
         hasLoaded: false,
         error: null,
         inFlightIds: {},
+        itemErrors: {},
+        preferencesError: null,
       });
     },
 
@@ -161,7 +170,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => {
       return change(id, { isRead: true, read: true }, () => notificationsApi.markAsRead(id));
     },
 
-    archive: (id) => change(id, { isArchived: true, archived: true }, () => notificationsApi.archive(id)),
+    archive: (id) => change(id, { isArchived: true, archived: true, isRead: true, read: true }, () => notificationsApi.archive(id)),
 
     markAllAsRead: async () => {
       const prevNotifications = get().notifications;
@@ -186,15 +195,42 @@ export const useNotificationStore = create<NotificationState>((set, get) => {
       }
     },
 
-    handleAction: (id, actionState) => {
-      const n = get().notifications.find((x) => x.id === id);
-      return change(id, { actionState, isRead: true, read: true }, async () => {
-        // The domain action itself runs first: a card must never say "accepted" when the connection failed.
-        const requesterId = n?.type === 'friend_request' ? n.metadata?.requesterId : undefined;
-        if (requesterId && actionState === 'accepted') await connectionsApi.accept(requesterId);
-        if (requesterId && actionState === 'declined') await connectionsApi.decline(requesterId);
-        return notificationsApi.setAction(id, actionState);
-      });
+    // Unlike reading or dismissing, this is not shown before the server confirms it: a card must
+    // never say "accepted" when the connection was not made.
+    handleAction: async (id, actionState) => {
+      if (get().inFlightIds[id]) return false; // pressed twice
+      const without = (s: Record<string, any>) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== id));
+      const finish = (updates: Partial<NotificationPayload>, unreadCount?: number) => {
+        revision++;
+        set((s) => ({
+          inFlightIds: without(s.inFlightIds),
+          notifications: s.notifications.map((n) => (n.id === id ? { ...n, ...updates } : n)),
+          ...(typeof unreadCount === 'number' ? { unreadCount } : {}),
+        }));
+      };
+      set((s) => ({ inFlightIds: { ...s.inFlightIds, [id]: true }, itemErrors: without(s.itemErrors) }));
+      try {
+        const result = await notificationsApi.setAction(id, actionState);
+        finish({ actionState, isRead: true, read: true }, result.unreadCount);
+        return true;
+      } catch (error: any) {
+        const answer = error?.response?.data;
+        const closed = answer?.actionState === 'ignored'; // withdrawn, or answered somewhere else
+        finish(closed ? { actionState: 'ignored', isRead: true, read: true } : {});
+        set((s) => ({ itemErrors: { ...s.itemErrors, [id]: closed ? answer.error : 'That didn’t work. Please try again.' } }));
+        return false;
+      }
+    },
+
+    setMuted: async (key, muted) => {
+      try {
+        const mutedConversations = await notificationsApi.setMuted(key, muted);
+        set((s) => ({ preferences: { ...s.preferences, mutedConversations } }));
+        return true;
+      } catch (error) {
+        console.warn('Could not change the mute setting:', error);
+        return false;
+      }
     },
 
     loadPreferences: async () => {
@@ -207,12 +243,16 @@ export const useNotificationStore = create<NotificationState>((set, get) => {
 
     updatePreferences: async (prefs) => {
       const prev = get().preferences;
-      set({ preferences: { ...prev, ...prefs } });
+      set({ preferences: { ...prev, ...prefs }, preferencesError: null });
       try {
         await notificationsApi.updatePreferences(prefs);
       } catch (error) {
         console.error('Failed to update preferences:', error);
-        set({ preferences: prev });
+        // Only this change is undone: another one may have been saved meanwhile.
+        set((s) => ({
+          preferences: { ...s.preferences, ...Object.fromEntries(Object.keys(prefs).map((k) => [k, prev[k]])) },
+          preferencesError: 'That change was not saved. Please try again.',
+        }));
       }
     },
 
