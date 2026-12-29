@@ -799,16 +799,26 @@ function buildStudentContextBlock(ctx: StudentContext | undefined): string {
   // Profile
   if (ctx.profile) {
     block += `- **Target Exam**: ${ctx.profile.targetExam}\n`;
+    if (ctx.profile.examDetail) block += `- **Stage / Paper**: ${ctx.profile.examDetail}\n`;
     if (ctx.profile.targetYear) block += `- **Target Year**: ${ctx.profile.targetYear}\n`;
-    if (ctx.profile.preparationLevel) block += `- **Preparation Level**: ${ctx.profile.preparationLevel}\n`;
+    if (ctx.profile.target) block += `- **Their Goal**: ${ctx.profile.target}\n`;
+    if (ctx.profile.preparationLevel) block += `- **Self-reported Level (their own view, not measured)**: ${ctx.profile.preparationLevel}\n`;
     // Stated at onboarding — a fallback preference, NOT a standing instruction to
     // answer in this language. The LANGUAGE RULE below is what actually decides.
     if (ctx.profile.preferredLanguage) block += `- **Language comfort (fallback only)**: ${ctx.profile.preferredLanguage}\n`;
     if (ctx.profile.subjects && ctx.profile.subjects.length > 0) {
       block += `- **Subjects**: ${ctx.profile.subjects.join(', ')}\n`;
     }
-    if (ctx.profile.baselineCompleted && ctx.profile.baselineSummary) {
+    if (ctx.profile.learningStyles?.length) {
+      block += `- **How they like explanations**: ${ctx.profile.learningStyles.slice(0, 6).join(', ')}. Follow this when it suits the question.\n`;
+    }
+    // A result for another exam says nothing about this one.
+    const otherExam = Boolean(ctx.profile.baselineSummary?.examId && ctx.profile.examId && ctx.profile.baselineSummary.examId !== ctx.profile.examId);
+    if (ctx.profile.baselineCompleted && ctx.profile.baselineSummary && !otherExam) {
       const bs = ctx.profile.baselineSummary;
+      if (bs.assessedLevel) {
+        block += `- **Assessed Level (from the baseline, ${bs.evidence} evidence)**: ${bs.assessedLevel}\n`;
+      }
       if (typeof bs.accuracyPct === 'number') {
         block += `- **Baseline Diagnostic**: ${bs.correctCount}/${bs.attempted} (${bs.accuracyPct}% accuracy across ${bs.attempted} attempted / ${bs.totalQuestions} total questions)\n`;
       }
@@ -824,6 +834,10 @@ function buildStudentContextBlock(ctx: StudentContext | undefined): string {
       }
       if (bs.strongTopics && bs.strongTopics.length > 0) {
         block += `- **Strong Topics (from baseline)**: ${bs.strongTopics.join(', ')}\n`;
+      }
+      const check = (bs.priorities ?? []).filter((p) => p.kind === 'check').map((p) => p.topic);
+      if (check.length > 0) {
+        block += `- **Worth checking (one missed question each, not proven weak)**: ${check.join(', ')}\n`;
       }
     } else if (ctx.profile.weakAreas && ctx.profile.weakAreas.length > 0) {
       block += `- **Focus / Weak Areas**: ${ctx.profile.weakAreas.join(', ')}\n`;

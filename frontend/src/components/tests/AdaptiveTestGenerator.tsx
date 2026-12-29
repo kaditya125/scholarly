@@ -4,7 +4,7 @@ import { Sparkles, Loader2, Crosshair, GraduationCap, Timer, BookOpen } from 'lu
 import { cn } from '../../lib/utils';
 import { useTheme } from '../../lib/ThemeContext';
 import { useLaunchTest } from '../../hooks/ai/useLaunchTest';
-import { getExamConfig } from '../../lib/examPersonalization';
+import { useExamPersonalization } from '../../hooks/useExamPersonalization';
 import type { QuizMode } from '../../lib/api/quiz';
 
 const COUNTS = [5, 10, 15, 20];
@@ -180,7 +180,7 @@ export function AdaptiveTestGenerator({ selectedExam }: AdaptiveTestGeneratorPro
   const isDarkMode = theme === 'dark';
   const navigate = useNavigate();
   const launch = useLaunchTest();
-  const { examId, subjectOptions } = getExamConfig(selectedExam);
+  const { examId, subjectOptions } = useExamPersonalization(selectedExam);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [subject, setSubject] = useState(subjectOptions[0]?.value || 'Mathematics');
@@ -195,7 +195,7 @@ export function AdaptiveTestGenerator({ selectedExam }: AdaptiveTestGeneratorPro
     setSubject(subjectOptions[0]?.value || 'Mathematics');
     setCustomTopic('');
     setIsCustomMode(false);
-  }, [selectedExam]);
+  }, [selectedExam, subjectOptions[0]?.value]);
 
   const handleSubjectChange = (newSubject: string) => {
     setSubject(newSubject);
@@ -217,6 +217,12 @@ export function AdaptiveTestGenerator({ selectedExam }: AdaptiveTestGeneratorPro
 
   const handleReviseWithTutor = () => {
     const focusTopic = customTopic.trim() || subject;
+    // The long brief below is written for one exam. Everyone else gets their own exam's name.
+    if (examId !== 'SSC_IMD_CS') {
+      const prompt = `Help me revise ${focusTopic}${focusTopic === subject ? '' : ` (${subject})`} for ${selectedExam || 'my exam'}. Explain the main ideas simply, point out common mistakes, then ask me one practice question.`;
+      navigate(`/chat?${new URLSearchParams({ prompt }).toString()}`);
+      return;
+    }
     const promptText = `Target Exam: SSC Scientific Assistant in IMD / SSC JE CS & IT (CBT Exam Window: Nov 2 - Nov 6).
 Subject: ${subject}
 Topic: ${focusTopic}

@@ -65,17 +65,22 @@ export class StudentGoalService {
     const now = Date.now();
     const existing = await this.getGoal(userId);
 
-    const goal: StudentGoal = {
+    // One target at a time: a new rank target must not leave last month's score target beside it.
+    const { targetScore, targetScoreUnit, targetRank, targetPercentile, ...rest } = existing ?? ({} as Partial<StudentGoal>);
+    const given = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+    const namesTarget = input.targetScore !== undefined || input.targetRank !== undefined || input.targetPercentile !== undefined;
+
+    const goal = {
+      ...(namesTarget ? rest : existing),
       studentId: userId,
-      status: 'ACTIVE',
       source,
-      ...existing,
-      ...input,
+      ...given,
+      status: 'ACTIVE',
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
-    };
+    } as StudentGoal;
 
-    await this.ref(userId).set(goal, { merge: true });
+    await this.ref(userId).set(goal);
     return goal;
   }
 

@@ -17,17 +17,15 @@
 import fs from 'fs';
 import path from 'path';
 
-jest.mock('../../src/services/userProfile.service', () => ({
-  UserProfileService: jest.fn().mockImplementation(() => ({ getProfile: mockGetProfile })),
+jest.mock('../../src/services/ai/gemini.provider', () => ({
+  GeminiProvider: class { async generateResponse() { throw new Error('no model in this suite'); } },
 }));
-const mockGetProfile = jest.fn();
+jest.mock('../../src/services/assessment/baseline/baselineBank', () => ({ bankCandidates: async () => [] }));
 
 import { AdaptiveCatService } from '../../src/services/adaptiveCat.service';
+import { getExamConfig } from '../../src/services/exam/onboardingConfig';
 
 const svc = new AdaptiveCatService();
-const DEMO = ['Physics', 'Chemistry', 'Mathematics'];
-
-beforeEach(() => jest.clearAllMocks());
 
 /*
  * ── THIS BLOCK WAS REWRITTEN, AND WHY ─────────────────────────────────────────────────────
@@ -62,20 +60,12 @@ describe('J.7.2 — no static question source survives', () => {
     }
   });
 
-  it('a failure to generate throws instead of serving anything', async () => {
-    // No LLM is reachable in this suite, so generation genuinely fails — which is the point.
-    mockGetProfile.mockResolvedValue({ subjects: ['Reasoning', 'General Knowledge'] });
-    await expect(svc.generateAdaptiveBatch('u1', 0, [])).rejects.toMatchObject({
-      name: 'AdaptiveGenerationError',
-      status: 503,
+  it.each(['SSC CGL', 'UPSC CSE', 'CTET'])('a failure to generate throws instead of serving anything (%s)', async (exam) => {
+    const config = getExamConfig(exam)!;
+    const subject = config.subjects.find((x) => !x.notAssessed)!;
+    await expect(svc.prepareQuestions({ userId: 'u1', config, subject, want: { Medium: 2 }, useBank: true })).rejects.toMatchObject({
+      name: 'AdaptiveGenerationError', status: 503, message: expect.stringMatching(/try again/i),
     });
-  });
-
-  it('the same holds for an exam with no mapped subjects — no PCM substitute appears', async () => {
-    mockGetProfile.mockResolvedValue({ targetExam: 'SSC', subjects: [] });
-    await expect(svc.generateAdaptiveBatch('u1', 0, [])).rejects.toThrow(/try again/i);
-    // The old behaviour: DEMO subjects served to an SSC candidate. It cannot happen now.
-    expect(DEMO).toEqual(['Physics', 'Chemistry', 'Mathematics']);   // fixture intact
   });
 
   it('AdaptiveCat resolves no DI provider — its only source is the injected LLM', () => {
@@ -89,23 +79,22 @@ describe('J.7.2 — no static question source survives', () => {
   });
 });
 
-describe('J.7.2 — exam claims require canonical evidence', () => {
+describe('J.7.2 — a baseline makes no exam claims', () => {
   const read = (rel: string) =>
     fs.readFileSync(path.join(__dirname, '../../src', rel), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-  it('readiness and predictions are gated on evidenceIsCanonical', () => {
+  /*
+   * This used to check that readiness and predictions were gated on `evidenceIsCanonical`. Since
+   * December 2026 the baseline never writes them at all, and no model writes any part of the twin.
+   */
+  it('the twin holds no readiness, prediction or persona, and no model writes it', () => {
     const src = read('services/studentDigitalTwin.service.ts');
-    expect(src).toMatch(/predictions:\s*submission\.evidenceIsCanonical/);
-    expect(src).toMatch(/overallReadinessScore:\s*submission\.evidenceIsCanonical/);
-  });
-
-  it('the baseline computes evidenceIsCanonical from the questions actually served', () => {
-    const src = read('services/baselineAssessment.service.ts');
-    // Computed, not hardcoded false — so it becomes true on its own once this flow is canonical.
-    expect(src).toMatch(/evidenceIsCanonical:\s*sessionQuestions\.length > 0/);
-    expect(src).toContain(`q?.identityStatus === 'CANONICAL'`);
-    expect(src).not.toContain('evidenceIsCanonical: false');
+    for (const f of ['overallReadinessScore', 'predictions', 'learnerPersona', 'behavioralProfile', 'confidenceProfile']) {
+      expect(src).toMatch(new RegExp(`${f}: null`));
+    }
+    expect(src).not.toMatch(/generateResponse|IAIProvider/);
+    expect(src).not.toMatch(/'CBSE'|'Class 10'|'95%'/);
   });
 
   it('the legacy bank cannot satisfy that gate — it is UNANCHORED by construction', () => {

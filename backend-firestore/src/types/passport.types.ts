@@ -257,6 +257,8 @@ export interface StudentPassportData {
     learnedTopics: PassportLearnedTopic[];
     syllabusCoverageStatus?: PassportMetricStatus;
     baselineReadinessScore?: number | null;
+    /** Level from the starting check, with how much evidence is behind it. */
+    baselineLevel?: { level: string; evidence: string } | null;
   };
 
   knowledge: {

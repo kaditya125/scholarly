@@ -2,7 +2,8 @@ import { Layout, FileText, Bookmark, Calendar, Zap, List, ArrowRight } from 'luc
 import { cn } from '../../lib/utils';
 import { useTheme } from '../../lib/ThemeContext';
 import { useLaunchTest } from '../../hooks/ai/useLaunchTest';
-import { getExamConfig, type CategoryConfig } from '../../lib/examPersonalization';
+import type { CategoryConfig } from '../../lib/examPersonalization';
+import { useExamPersonalization } from '../../hooks/useExamPersonalization';
 
 interface CategoryGridProps {
   selectedExam: string;
@@ -21,7 +22,9 @@ export function CategoryGrid({ selectedExam }: CategoryGridProps) {
   const { theme } = useTheme();
   const isDarkMode = theme === 'dark';
   const launch = useLaunchTest();
-  const { examId, categories } = getExamConfig(selectedExam);
+  const { examId, categories } = useExamPersonalization(selectedExam);
+
+  if (!categories.length) return null;
 
   return (
     <div className="space-y-3">

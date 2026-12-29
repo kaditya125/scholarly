@@ -38,7 +38,10 @@ export class PlannerService {
       ? Number(goalData.weeklyHours)
       : Math.max(7, Math.round((Number(profile?.dailyStudyHours) || 3) * 7));
 
-    const weakTopics = Array.isArray(profile?.weakAreas) ? profile!.weakAreas : [];
+    // Measured gaps from the baseline come first, but only when it was taken for this profile's exam.
+    const baseline = profile?.baselineSummary;
+    const baselineGaps = baseline?.examId && baseline.examId === profile?.examId ? (baseline.priorities ?? []).map((p) => p.topic) : [];
+    const weakTopics = [...new Set([...baselineGaps, ...(Array.isArray(profile?.weakAreas) ? profile!.weakAreas : [])])];
 
     const nowMs = Date.now();
     const fallbackExamDate = (() => {

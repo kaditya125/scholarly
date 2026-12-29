@@ -1,161 +1,373 @@
 import { db } from '../config/firebase';
-import { adaptiveCatService, AdaptiveQuestion } from './adaptiveCat.service';
+import { adaptiveCatService, AdaptiveGenerationError, type AdaptiveQuestion } from './adaptiveCat.service';
 import { gradeBaselineSubmission } from './baselineGrading';
 import { logger } from '../utils/logger';
 import { studentDigitalTwinService } from './studentDigitalTwin.service';
-import { StudentDigitalTwin } from '../types/studentDigitalTwin.types';
+import { userProfileService } from './userProfile.service';
+import { mergeWeakTopics } from './assessment/baseline/weakTopics';
+import { levelsAhead,
+  chooseQuestion, nextStep, questionsPerSubject, startingLevel, LEVELS,
+  type AnsweredItem, type Confidence, type Level, type PlannedSubject,
+} from './assessment/baseline/adaptation';
+import { analyseBaseline, type BaselineAnalysis } from './assessment/baseline/analysis';
+import {
+  chosenSubjects, configForProfile, getExamConfig, missingFields, selectionLabels, selectionsForProfile, withDefaults,
+  type ExamConfiguration, type ExamSelections, type ResolvedSubject,
+} from './exam/onboardingConfig';
 
-export type PublicAdaptiveQuestion = Omit<AdaptiveQuestion, 'correctAnswer' | 'explanation'>;
+const ENGINE_VERSION = 2;
+const CONFIDENCES: readonly Confidence[] = ['very_confident', 'confident', 'not_sure', 'guess'];
 
-function stripAnswerKeys(questions: AdaptiveQuestion[]): PublicAdaptiveQuestion[] {
-  return (questions || []).map(({ correctAnswer: _c, explanation: _e, ...safe }) => safe);
+/** A request the student's app got wrong or made too late. Carries its HTTP status. */
+export class BaselineRequestError extends Error {
+  constructor(public readonly status: number, public readonly code: string, message: string) {
+    super(message);
+    this.name = 'BaselineRequestError';
+  }
 }
 
-export function computePreparationLevel(accuracyPct: number | null): 'Foundation' | 'Intermediate' | 'Advanced Mastery' | null {
-  if (typeof accuracyPct !== 'number' || !Number.isFinite(accuracyPct)) return null;
-  if (accuracyPct >= 75) return 'Advanced Mastery';
-  if (accuracyPct >= 45) return 'Intermediate';
-  return 'Foundation';
+export type PublicQuestion = Pick<AdaptiveQuestion, 'id' | 'subjectId' | 'subject' | 'topic' | 'difficulty' | 'question' | 'options' | 'sourceLabel'>;
+
+/** What the browser gets. Listed field by field, so an answer key can't slip through. */
+export function publicQuestion(q: AdaptiveQuestion): PublicQuestion {
+  return { id: q.id, subjectId: q.subjectId, subject: q.subject, topic: q.topic, difficulty: q.difficulty, question: q.question, options: q.options, sourceLabel: q.sourceLabel };
 }
+
+interface StoredResponse {
+  questionId: string;
+  userAnswer: string | null;
+  dontKnow: boolean;
+  confidence: Confidence | null;
+  timeTakenSeconds: number;
+  answeredAt: number;
+}
+
+interface Session {
+  engineVersion: number;
+  userId: string;
+  examId: string;
+  examName: string;
+  examDetail: string;
+  selections: ExamSelections;
+  syllabusVersion: string;
+  targetYear: string | null;
+  language: string;
+  selfReportedLevel: string | null;
+  startLevel: Level;
+  plan: PlannedSubject[];
+  notCovered: Array<{ name: string; reason: string }>;
+  pools: Record<string, AdaptiveQuestion[]>;
+  /** Subjects that ran out of trustworthy questions before their share was asked. */
+  closed: Record<string, boolean>;
+  questions: AdaptiveQuestion[];
+  responses: StoredResponse[];
+  currentQuestionId: string | null;
+  startedAt: number;
+  isSubmitted: boolean;
+  submissionState?: string;
+  [k: string]: any;
+}
+
+type Setup =
+  | { status: 'ready'; config: ExamConfiguration; selections: ExamSelections; subjects: ResolvedSubject[]; plan: PlannedSubject[]; notCovered: Session['notCovered'] }
+  | { status: 'unavailable' | 'needs_details'; examName: string | null; reason: string };
+
+/** Which subjects a baseline would cover for this profile, or why there can't be one. Pure. */
+export function planFor(profile: any): Setup {
+  const config = configForProfile(profile);
+  if (!config) {
+    return { status: 'needs_details', examName: profile?.targetExam || profile?.goal || null, reason: 'Choose your exam first, so the questions match it.' };
+  }
+  if (!config.assessment.enabled) {
+    return { status: 'unavailable', examName: config.shortName, reason: config.assessment.reason ?? 'There is no starting check for this goal yet.' };
+  }
+  const selections = withDefaults(config, selectionsForProfile(config, profile));
+  const missing = missingFields(config, selections);
+  if (missing.length) {
+    return { status: 'needs_details', examName: config.shortName, reason: `We need one more detail first. ${missing[0].label}` };
+  }
+  const subjects = chosenSubjects(config, selections, profile?.subjects);
+  const assessable = subjects.filter((s) => s.assessable);
+  const notCovered = subjects.filter((s) => !s.assessable).map((s) => ({ name: s.name, reason: s.notAssessed ?? 'We don’t have checked topics for this yet.' }));
+  if (!assessable.length) {
+    return subjects.length
+      ? { status: 'unavailable', examName: config.shortName, reason: notCovered[0].reason }
+      : { status: 'needs_details', examName: config.shortName, reason: 'Choose at least one subject first.' };
+  }
+  const count = questionsPerSubject(assessable.length);
+  return { status: 'ready', config, selections, subjects: assessable, plan: assessable.map((s) => ({ id: s.id, name: s.name, count })), notCovered };
+}
+
+const sessionRef = (userId: string) => db.collection('users').doc(userId).collection('assessments').doc('baselineSession');
+const isDone = (s: any) => Boolean(s?.isSubmitted) || s?.submissionState === 'COMPLETED';
+const isCurrent = (s: any, examId: string) => s?.engineVersion === ENGINE_VERSION && s.examId === examId && !isDone(s);
+
+/** The answers so far, marked against the session's own stored keys. */
+function answeredItems(session: Pick<Session, 'questions' | 'responses'>): AnsweredItem[] {
+  const graded = gradeBaselineSubmission(session.responses as any[], session.questions as any[]).graded;
+  return session.responses.flatMap((r, i) => {
+    const q = session.questions.find((x) => x.id === r.questionId);
+    return q ? [{ subjectId: q.subjectId, topic: q.topic, difficulty: q.difficulty, correct: graded[i].correct, dontKnow: r.dontKnow, confidence: r.confidence }] : [];
+  });
+}
+
+const total = (s: Session) => s.plan.reduce((n, p) => n + (s.closed?.[p.id] ? s.questions.filter((q) => q.subjectId === p.id).length : p.count), 0);
+
+/** Prepared questions needed before the first is shown. */
+const ENOUGH_TO_START = 3;
 
 export class BaselineAssessmentService {
-  /**
-   * Starts or resumes a baseline assessment for a student.
-   * Never overwrites a completed/submitted session and never exposes answer keys before submission.
-   */
-  async startOrResumeAssessment(userId: string): Promise<{
-    sessionState: any;
-    currentBatch: PublicAdaptiveQuestion[];
-    isComplete: boolean;
-    alreadySubmitted?: boolean;
-  }> {
-    const docRef = db.collection('users').doc(userId).collection('assessments').doc('baselineSession');
-    const docSnap = await docRef.get();
+  /** Question preparation in flight, so two requests never prepare the same subject twice. */
+  private preparing = new Map<string, Promise<AdaptiveQuestion[]>>();
+  /** Subjects with questions being written right now, so the same gap isn't filled twice. */
+  private filling = new Set<string>();
 
-    if (docSnap.exists) {
-      const data = docSnap.data();
-      if (data && (data.isSubmitted || data.submissionState === 'COMPLETED')) {
-        return {
-          sessionState: {
-            ...data,
-            questions: stripAnswerKeys(data.questions || []),
-            currentBatch: [],
-          },
-          currentBatch: [],
-          isComplete: true,
-          alreadySubmitted: true,
-        };
-      }
-      if (data && !data.isSubmitted && data.questions && data.questions.length > 0) {
-        return {
-          sessionState: {
-            ...data,
-            questions: stripAnswerKeys(data.questions || []),
-            currentBatch: stripAnswerKeys(data.currentBatch || data.questions || []),
-          },
-          currentBatch: stripAnswerKeys(data.currentBatch || data.questions || []),
-          isComplete: !!data.isComplete,
-          alreadySubmitted: false,
-        };
-      }
-    }
+  // ── Before it starts ─────────────────────────────────────────────────────────────────────
 
-    // Generate initial batch (Batch #0)
-    const { questions, isComplete } = await adaptiveCatService.generateAdaptiveBatch(userId, 0, []);
-
-    const sessionState = {
-      userId,
-      batchIndex: 0,
-      startedAt: Date.now(),
-      responses: [],
-      questions,
-      currentBatch: questions,
-      isComplete: false,
-      isSubmitted: false,
-    };
-
-    await docRef.set(sessionState);
+  /** What the intro screen shows. Reads only, and prepares nothing. */
+  async getPlan(userId: string) {
+    const [profile, snap] = await Promise.all([userProfileService.getProfile(userId), sessionRef(userId).get()]);
+    const setup = planFor(profile);
+    const session = snap.exists ? (snap.data() as Session) : null;
+    if (setup.status !== 'ready') return { status: setup.status, examName: setup.examName, reason: setup.reason };
+    // A result saved before exams were recorded is taken as this exam's.
+    if (isDone(session) && (!session!.examId || session!.examId === setup.config.examId)) return { status: 'completed' as const, examName: setup.config.shortName };
+    const started = isCurrent(session, setup.config.examId) ? session! : null;
     return {
-      sessionState: {
-        ...sessionState,
-        questions: stripAnswerKeys(questions),
-        currentBatch: stripAnswerKeys(questions),
-      },
-      currentBatch: stripAnswerKeys(questions),
-      isComplete,
-      alreadySubmitted: false,
+      status: started && started.responses.length ? ('in_progress' as const) : ('ready' as const),
+      examName: setup.config.shortName,
+      examDetail: selectionLabels(setup.config, setup.selections).join(' · '),
+      selfReportedLevel: profile?.preparationLevel ?? null,
+      subjects: started ? started.plan : setup.plan,
+      notCovered: started ? started.notCovered : setup.notCovered,
+      totalQuestions: started ? total(started) : setup.plan.reduce((n, p) => n + p.count, 0),
+      answered: started ? started.responses.length : 0,
+      usesPastPapers: setup.config.assessment.bank !== 'none' && !/hindi|bilingual/i.test(String(profile?.preferredLanguage ?? '')),
+      syllabusNote: setup.config.syllabus.note ?? null,
     };
   }
 
+  // ── Asking ───────────────────────────────────────────────────────────────────────────────
+
+  /** Starts a baseline, or resumes at the exact question the student left. */
+  async startOrResumeAssessment(userId: string) {
+    const profile = await userProfileService.getProfile(userId);
+    const setup = planFor(profile);
+    if (setup.status !== 'ready') throw new BaselineRequestError(409, setup.status.toUpperCase(), setup.reason);
+
+    const ref = sessionRef(userId);
+    const outcome = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const existing = snap.exists ? (snap.data() as Session) : null;
+      if (isDone(existing) && (!existing!.examId || existing!.examId === setup.config.examId)) return 'completed' as const;
+      if (existing?.submissionState === 'PROCESSING') return 'processing' as const;
+      if (isCurrent(existing, setup.config.examId)) return 'resumed' as const;
+      // Another exam's result is kept under its own id, never overwritten.
+      if (isDone(existing)) tx.set(ref.parent.doc(existing!.attemptId || `baseline_${userId}_${existing!.startedAt}`), existing!);
+      const session: Session = {
+        engineVersion: ENGINE_VERSION, userId, examId: setup.config.examId, examName: setup.config.shortName,
+        examDetail: selectionLabels(setup.config, setup.selections).join(' · '), selections: setup.selections,
+        syllabusVersion: setup.config.syllabus.version, targetYear: profile?.targetYear ?? null, language: profile?.preferredLanguage || 'English',
+        selfReportedLevel: profile?.preparationLevel ?? null, startLevel: startingLevel(profile?.preparationLevel),
+        plan: setup.plan, notCovered: setup.notCovered, pools: {}, closed: {}, questions: [], responses: [], currentQuestionId: null,
+        startedAt: Date.now(), isSubmitted: false,
+      };
+      tx.set(ref, session);
+      return 'created' as const;
+    });
+    if (outcome === 'completed') return { status: 'completed' as const, question: null, answered: 0, total: 0 };
+    if (outcome === 'processing') throw new BaselineRequestError(409, 'PROCESSING', 'Your answers are being marked. Please check back in a moment.');
+    return this.serve(userId);
+  }
+
   /**
-   * Resets an active baseline assessment session.
+   * Saves one answer and returns the next question. Saving comes first and is final: sending the
+   * same answer again changes nothing, and if the next question can't be prepared the answer stays.
    */
+  async answerQuestion(userId: string, body: any) {
+    const ref = sessionRef(userId);
+    const questionId = String(body?.questionId ?? '');
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const s = snap.exists ? (snap.data() as Session) : null;
+      if (!s || s.engineVersion !== ENGINE_VERSION) throw new BaselineRequestError(409, 'NO_SESSION', 'This check has expired. Please start it again.');
+      if (isDone(s) || s.submissionState === 'PROCESSING') throw new BaselineRequestError(409, 'ALREADY_SUBMITTED', 'You have already finished this check.');
+      if (s.responses.some((r) => r.questionId === questionId)) return;
+      const q = s.questions.find((x) => x.id === questionId);
+      if (!q || s.currentQuestionId !== questionId) throw new BaselineRequestError(409, 'NOT_CURRENT_QUESTION', 'That question is no longer open. Reload to continue.');
+      const dontKnow = body?.dontKnow === true;
+      const userAnswer = dontKnow ? null : String(body?.userAnswer ?? '');
+      if (!dontKnow && !q.options.includes(userAnswer!)) throw new BaselineRequestError(400, 'INVALID_ANSWER', 'Choose one of the options, or say you don’t know it yet.');
+      const seconds = Number(body?.timeTakenSeconds);
+      const response: StoredResponse = {
+        questionId, userAnswer, dontKnow,
+        confidence: !dontKnow && CONFIDENCES.includes(body?.confidence) ? body.confidence : null,
+        timeTakenSeconds: Number.isFinite(seconds) ? Math.max(0, Math.min(1800, Math.round(seconds))) : 0,
+        answeredAt: Date.now(),
+      };
+      tx.set(ref, { responses: [...s.responses, response], currentQuestionId: null, updatedAt: Date.now() }, { merge: true });
+    });
+    return this.serve(userId);
+  }
+
+  /** The open question, or the next one the answers so far call for. */
+  private async serve(userId: string): Promise<{ status: 'in_progress' | 'finished'; examName: string; question: PublicQuestion | null; answered: number; total: number; subjects: PlannedSubject[] }> {
+    const ref = sessionRef(userId);
+    // Each pass serves a question or closes a subject, so this ends. Two subjects failing in a row
+    // means the question service is down, not that the subjects are hard, so nothing is closed for it.
+    const failed: string[] = [];
+    for (;;) {
+      const session = (await ref.get()).data() as Session;
+      const reply = (question: AdaptiveQuestion | null) => ({
+        status: question ? ('in_progress' as const) : ('finished' as const), examName: session.examName, question: question && publicQuestion(question),
+        answered: session.responses.length, total: total(session), subjects: session.plan,
+      });
+      const open = session.questions.find((q) => q.id === session.currentQuestionId);
+      if (open) return reply(open);
+
+      const answers = answeredItems(session);
+      const remaining = session.plan.filter((p) => !session.closed?.[p.id] && answers.filter((a) => a.subjectId === p.id).length < p.count);
+      if (!remaining.length) {
+        if (session.responses.length) return reply(null);
+        // Nothing could be prepared at all. Reopen every subject so a retry really tries again.
+        await ref.set({ closed: Object.fromEntries(session.plan.map((p) => [p.id, false])) }, { merge: true });
+        throw new AdaptiveGenerationError('We could not prepare your questions just now. Please try again in a moment.');
+      }
+
+      const subject = remaining[0];
+      const mine = answers.filter((a) => a.subjectId === subject.id);
+      const step = nextStep(mine, session.startLevel, subject.count);
+      let next: AdaptiveQuestion | null = null;
+      try {
+        const pool = await this.pool(userId, session, subject);
+        const served = new Set(session.questions.map((q) => q.id));
+        next = chooseQuestion(pool, served, mine.map((a) => a.topic), step) ?? (await this.topUp(userId, session, subject, step.level, mine.map((a) => a.topic)));
+      } catch (e: any) {
+        if (!(e instanceof AdaptiveGenerationError)) throw e;
+      }
+      if (!next) {
+        logger.warn('[Baseline] no trustworthy question left for a subject', { userId, examId: session.examId, subject: subject.id, answered: mine.length });
+        failed.push(subject.id);
+        await ref.set({ closed: Object.fromEntries(failed.map((id) => [id, failed.length < 2])) }, { merge: true });
+        if (failed.length >= 2) throw new AdaptiveGenerationError('We could not prepare your next question just now. Your answers are saved. Please try again in a moment.');
+        continue;
+      }
+
+      const chosen = next;
+      await db.runTransaction(async (tx) => {
+        const now = (await tx.get(ref)).data() as Session;
+        // A parallel request may have served one, or saved another answer, first. Then this choice is stale.
+        if (now.currentQuestionId || now.responses.length !== session.responses.length || isDone(now)) return;
+        tx.set(ref, { questions: [...now.questions, chosen], currentQuestionId: chosen.id, updatedAt: Date.now() }, { merge: true });
+      });
+      if (mine.length + 1 < subject.count) void this.lookAhead(userId, session, subject, chosen).catch(() => {});
+      const after = remaining[1];
+      if (after) void this.pool(userId, session, after).catch(() => {});
+    }
+  }
+
+  private request(session: Session, subject: PlannedSubject) {
+    const config = getExamConfig(session.examId)!;
+    return { userId: session.userId, config, subject: config.subjects.find((s) => s.id === subject.id)!, examDetail: session.examDetail, language: session.language };
+  }
+
+  /** A subject's prepared questions, made on first use and kept in the session. */
+  private pool(userId: string, session: Session, subject: PlannedSubject): Promise<AdaptiveQuestion[]> {
+    const stored = session.pools?.[subject.id];
+    if (stored?.length) return Promise.resolve(stored);
+    const key = `${userId}:${session.startedAt}:${subject.id}`;
+    const running = this.preparing.get(key);
+    if (running) return running;
+    const each = Math.min(5, Math.ceil(subject.count / 2));
+    const kept: AdaptiveQuestion[] = [];
+    const store = async (questions: AdaptiveQuestion[]) => {
+      await this.keep(userId, session, subject.id, questions);
+      kept.push(...questions);
+    };
+    // The student gets a question as soon as there are a few to choose from. The rest join the pool behind it.
+    const job = new Promise<AdaptiveQuestion[]>((resolve, reject) => {
+      adaptiveCatService.prepareQuestions({
+        ...this.request(session, subject), want: Object.fromEntries(LEVELS.map((l) => [l, each])), useBank: true,
+        onBatch: async (batch) => { await store(batch); if (kept.length >= ENOUGH_TO_START) resolve([...kept]); },
+      }).then(async (all) => {
+        const rest = all.filter((q) => !kept.includes(q));
+        if (rest.length) await store(rest);
+        resolve(all);
+      }).catch(reject).finally(() => this.filling.delete(key));
+    });
+    this.preparing.set(key, job);
+    this.filling.add(key);
+    // Kept a little longer than the write, because a request may still hold a copy of the session from before it.
+    const forget = () => this.preparing.delete(key);
+    job.then(() => setTimeout(forget, 60_000).unref?.(), forget);
+    return job;
+  }
+
+  /**
+   * While the student reads a question, makes sure a harder and an easier one are ready to follow it.
+   * Real papers lean heavily to the middle, so without this a run of right answers never meets a hard one.
+   */
+  private async lookAhead(userId: string, session: Session, subject: PlannedSubject, open: AdaptiveQuestion): Promise<void> {
+    const key = `${userId}:${session.startedAt}:${subject.id}`;
+    if (this.filling.has(key)) return;
+    this.filling.add(key);
+    try {
+      const now = (await sessionRef(userId).get()).data() as Session | undefined;
+      const served = new Set([...(now?.questions ?? []), open].map((q) => q.id));
+      const spare = (now?.pools?.[subject.id] ?? []).filter((q) => !served.has(q.id));
+      const lacking = levelsAhead(open.difficulty).filter((l) => !spare.some((q) => q.difficulty === l));
+      if (!lacking.length) return;
+      const made = await adaptiveCatService.prepareQuestions({
+        ...this.request(session, subject), 
+        // Many questions written as Hard turn out to need fewer steps when they are checked.
+        want: Object.fromEntries(lacking.map((l) => [l, l === 'Hard' ? 6 : 3])), tries: 1,
+        avoid: [...(now?.questions ?? []), ...(now?.pools?.[subject.id] ?? []), open].map((q) => q.question),
+      });
+      await this.keep(userId, session, subject.id, made);
+    } finally {
+      this.filling.delete(key);
+    }
+  }
+
+  /**
+   * Adds prepared questions to the session they were made for. Preparing takes seconds, so the student
+   * may have moved to another exam meanwhile, and one exam's questions must never reach another's.
+   */
+  private async keep(userId: string, session: Session, subjectId: string, made: AdaptiveQuestion[]) {
+    const ref = sessionRef(userId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const now = snap.exists ? (snap.data() as Session) : null;
+      if (!now || now.startedAt !== session.startedAt || now.examId !== session.examId || isDone(now)) return;
+      tx.set(ref, { pools: { [subjectId]: [...(now.pools?.[subjectId] ?? []), ...made] } }, { merge: true });
+    });
+  }
+
+  private async topUp(userId: string, session: Session, subject: PlannedSubject, level: Level, seen: string[]): Promise<AdaptiveQuestion | null> {
+    const base = this.request(session, subject);
+    const fresh = base.subject.topics.filter((t) => !seen.includes(t));
+    const made = await adaptiveCatService.prepareQuestions({
+      ...base, want: { [level]: 3 }, topics: fresh.length ? fresh : undefined, avoid: session.questions.map((q) => q.question),
+    });
+    await this.keep(userId, session, subject.id, made);
+    return chooseQuestion(made, new Set(), seen, { level, followUpTopic: null }) ?? made[0] ?? null;
+  }
+
+  /** Puts the session aside so the student can start again. A finished one is kept under its own id. */
   async resetAssessment(userId: string): Promise<{ success: boolean }> {
-    const docRef = db.collection('users').doc(userId).collection('assessments').doc('baselineSession');
-    await docRef.delete().catch(() => {});
+    const ref = sessionRef(userId);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return;
+      const s = snap.data() as Session;
+      if (s.submissionState === 'PROCESSING') throw new BaselineRequestError(409, 'PROCESSING', 'Your answers are being marked. Please try again in a moment.');
+      if (isDone(s)) tx.set(ref.parent.doc(s.attemptId || `baseline_${userId}_${s.startedAt}`), s);
+      tx.delete(ref);
+    });
     return { success: true };
   }
 
-  /**
-   * Evaluates responses from current batch SERVER-SIDE and fetches next dynamic CAT batch.
-   * Client-supplied `isCorrect` is ignored. Answer keys are stripped from the response.
-   */
-  async getNextBatch(
-    userId: string,
-    batchIndex: number,
-    responses: any[]
-  ): Promise<{ questions: PublicAdaptiveQuestion[]; isComplete: boolean }> {
-    const docRef = db.collection('users').doc(userId).collection('assessments').doc('baselineSession');
-    const docSnap = await docRef.get();
-    const docData = docSnap.exists ? docSnap.data() : null;
-    if (docData && (docData.isSubmitted || docData.submissionState === 'COMPLETED')) {
-      return { questions: [], isComplete: true };
-    }
-
-    const existingQuestions: AdaptiveQuestion[] = docData?.questions || [];
-    const byId = new Map(existingQuestions.map((q) => [q.id, q]));
-
-    // Server-authoritative adaptivity: recompute correctness against persisted questions.
-    const verifiedResponses = (Array.isArray(responses) ? responses : []).map((r: any) => {
-      const q = byId.get(r?.questionId);
-      const selected = typeof r?.selectedOption === 'string' ? r.selectedOption.trim() : '';
-      const serverCorrect = q ? Boolean(selected && selected === q.correctAnswer) : false;
-      return {
-        questionId: r?.questionId,
-        selectedOption: r?.selectedOption ?? null,
-        skipped: Boolean(r?.skipped || !selected),
-        timeTakenSeconds: typeof r?.timeTakenSeconds === 'number' ? r.timeTakenSeconds : 0,
-        confidence: r?.confidence ?? null,
-        isCorrect: serverCorrect,
-      };
-    });
-
-    // Save server-verified responses
-    await docRef.set({ responses: verifiedResponses, batchIndex }, { merge: true });
-
-    // Fetch next adaptive question batch
-    const { questions, isComplete } = await adaptiveCatService.generateAdaptiveBatch(
-      userId,
-      batchIndex + 1,
-      verifiedResponses
-    );
-
-    const updatedQuestions = [...existingQuestions, ...questions];
-
-    await docRef.set(
-      {
-        batchIndex: batchIndex + 1,
-        questions: updatedQuestions,
-        currentBatch: questions,
-        isComplete,
-        updatedAt: Date.now(),
-      },
-      { merge: true }
-    );
-
-    return { questions: stripAnswerKeys(questions), isComplete };
-  }
-
+  // ── Marking ──────────────────────────────────────────────────────────────────────────────
 
   /**
    * ── Baseline submission state machine ──────────────────────────────────────────────────────
@@ -230,306 +442,119 @@ export class BaselineAssessmentService {
     return `baseline_${userId}_${sessionData?.startedAt || 'nosession'}`;
   }
 
-  /**
-   * Finalizes assessment submission, generates Student Digital Twin, and returns diagnostic report.
-   */
-  async submitAssessment(
-    userId: string,
-    payload: {
-      responses: any[];
-      behavioralSignals?: any;
-      confidenceSummary?: any;
+  /** Marks the stored answers, saves the result, and passes it on to the rest of Sadhya. */
+  async submitAssessment(userId: string) {
+    const ref = sessionRef(userId);
+    const before = (await ref.get()).data() as Session | undefined;
+    if (!before) throw new BaselineRequestError(409, 'NO_SESSION', 'There is nothing to mark yet. Please start the check first.');
+    if (!isDone(before)) {
+      if (before.engineVersion !== ENGINE_VERSION) throw new BaselineRequestError(409, 'NO_SESSION', 'This check has expired. Please start it again.');
+      if (!before.responses.length) throw new BaselineRequestError(400, 'NO_ANSWERS', 'Answer at least one question first.');
     }
-  ): Promise<{ digitalTwin: StudentDigitalTwin }> {
-    const responses = payload.responses || [];
-    const docRef = db.collection('users').doc(userId).collection('assessments').doc('baselineSession');
 
-    // Atomically establish ownership BEFORE any grading or LLM work. A loser must not grade,
-    // must not write, and must never overwrite the winner's measured result — otherwise a client
-    // could race a second submission and replace the student's real outcome.
+    // Ownership comes before any marking, so two racing requests can't both write a result.
     const claim = await this.claimSubmission(userId);
-    if (claim.outcome === 'ALREADY_PROCESSING') {
-      throw new Error('Baseline submission already in progress');
-    }
-    if (claim.outcome === 'ALREADY_COMPLETED') {
-      const existingTwin = await studentDigitalTwinService.getDigitalTwin(userId);
-      if (existingTwin) return { digitalTwin: existingTwin };
-      throw new Error('Baseline already submitted');
-    }
+    if (claim.outcome === 'ALREADY_PROCESSING') throw new BaselineRequestError(409, 'PROCESSING', 'Your answers are being marked. Please check back in a moment.');
+    if (claim.outcome === 'ALREADY_COMPLETED') return this.getReport(userId);
 
-    // ── SERVER-AUTHORITATIVE GRADING ────────────────────────────────────────────────────────
-    // Correctness was previously taken from the client: the browser computed `isCorrect` and the
-    // server counted `responses.filter(r => r.isCorrect)`. That is an assertion, not a
-    // measurement, and it must never reach the evidence pipeline. The authoritative answer key is
-    // the question set THIS user's session already persisted when the batch was served, scoped to
-    // that session so a client cannot submit an arbitrary questionId whose answer it knows.
-    const sessionSnap = await docRef.get();
-    const sessionQuestions: any[] = (sessionSnap.data() as any)?.questions || [];
-
-    const summary = gradeBaselineSubmission(responses as any[], sessionQuestions);
-
-    // Denominator is the assessment that actually existed. The previous `responses.length || 20`
-    // invented 20 questions for an empty submission, producing a real-looking score for a student
-    // who answered nothing.
-    const totalQuestions = summary.totalQuestions;
-    const correctCount = summary.correctCount;
-    const accuracyPct = summary.accuracyPct; // null when nothing was gradeable — never faked
-
-    const totalTimeSec = responses.reduce((sum: number, r: any) => sum + (r.timeTakenSeconds || 0), 0);
-    const avgTimePerQSec = summary.attempted > 0 ? Math.round(totalTimeSec / summary.attempted) : null;
-
-    logger.info('[Baseline] submission graded server-side', {
-      userId,
-      totalQuestions,
-      attempted: summary.attempted,
-      skipped: summary.skipped,
-      ungradable: summary.ungradable,
-      correctCount,
-      accuracyPct,
-    });
-
-    // Grading result is persisted BEFORE the twin is generated. The twin is an LLM artifact and
-    // must never gate measured evidence: if that call fails, the student's demonstrated result
-    // still has to survive.
-    await docRef.set(
-      {
-        isSubmitted: true,
-        submittedAt: Date.now(),
-        // COMPLETED is written together with the durable result AND the per-question evidence:
-        // the state must never claim completion while either is absent, because mastery is
-        // reconstructed from them and a COMPLETED submission with no evidence would be
-        // permanently unreconcilable.
-        submissionState: 'COMPLETED',
-        completedAt: Date.now(),
-        attemptId: claim.attemptId,
-        // PENDING until the mastery projection actually succeeds. This is operational projection
-        // state ONLY — it never overrides or modifies the authoritative graded result, and
-        // COMPLETED + PENDING is a valid, correct state meaning "safely graded, projection owed".
-        projectionStatus: 'PENDING',
-        /**
-         * Per-question server-derived verdicts — the durable evidence mastery is rebuilt from.
-         * Previously computed and then discarded, which left baseline unreconcilable at topic
-         * level. Deliberately minimal: identity and verdict, not question content.
-         *
-         * `topic` is descriptive metadata for display/grouping and must NEVER be resolved to a
-         * canonical syllabus node. identityStatus stays UNANCHORED because production has no
-         * syllabus graph — see #91/#92.
-         */
-        gradedQuestions: summary.graded.map((g: any) => ({
-          questionId: g.questionId,
-          correct: g.correct,
-          skipped: g.skipped,
-          graded: g.graded,
-          reason: g.reason,
-          subject: g.subject ?? null,
-          topic: g.topic ?? null,
-          identityStatus: 'UNANCHORED',
-        })),
-        gradedResult: {
-          attemptId: claim.attemptId,
-          totalQuestions,
-          attempted: summary.attempted,
-          skipped: summary.skipped,
-          ungradable: summary.ungradable,
-          correctCount,
-          accuracyPct,
-          gradedAt: Date.now(),
-          gradedBy: 'SERVER',
-        },
-      },
-      { merge: true }
+    // Read again: an answer may have landed between the first read and the claim.
+    const session = (await ref.get()).data() as Session;
+    const summary = gradeBaselineSubmission(session.responses as any[], session.questions as any[]);
+    const config = getExamConfig(session.examId)!;
+    const analysis = analyseBaseline(
+      answeredItems(session),
+      session.plan.map((p) => ({ ...p, topics: config.subjects.find((s) => s.id === p.id)?.topics ?? [] })),
+      session.selfReportedLevel,
     );
+    const now = Date.now();
+    // The result and the per-question evidence are written together, before anything that can fail.
+    await ref.set({
+      isSubmitted: true, submittedAt: now, submissionState: 'COMPLETED', completedAt: now, attemptId: claim.attemptId,
+      // Owed until mastery has read the evidence. It never changes the result itself.
+      projectionStatus: 'PENDING', resultApplied: false, analysis,
+      notCovered: [
+        ...session.notCovered,
+        ...analysis.subjects.filter((s) => !s.asked).map((s) => ({ name: s.subject, reason: 'You finished before we reached this subject, or we couldn’t prepare questions we trust.' })),
+      ],
+      gradedQuestions: summary.graded.map((g) => ({
+        questionId: g.questionId, correct: g.correct, skipped: g.skipped, graded: g.graded, reason: g.reason,
+        subject: g.subject ?? null, topic: g.topic ?? null, identityStatus: 'UNANCHORED',
+      })),
+      gradedResult: {
+        attemptId: claim.attemptId, totalQuestions: session.questions.length, attempted: summary.attempted, skipped: summary.skipped,
+        ungradable: summary.ungradable, correctCount: summary.correctCount, accuracyPct: summary.accuracyPct, gradedAt: now, gradedBy: 'SERVER',
+      },
+    }, { merge: true });
 
-    // ── Inline projection attempt (happy path) ──────────────────────────────────────────────
-    // Deliberately AFTER the durable write above and OUTSIDE any transaction: evidence is already
-    // authoritative, so this is pure acceleration. Delegates to the SAME reconcileUser path used
-    // for recovery, so there is exactly one projection implementation rather than two that could
-    // drift. A failure here is expected and safe — projectionStatus simply stays PENDING and a
-    // later reconciliation picks it up. It must never surface as a grading failure.
     try {
       const { baselineReconciliationService } = await import('./baselineReconciliation.service');
-      const projection = await baselineReconciliationService.reconcileUser(userId);
-      if (!projection.projected) {
-        logger.warn('[Baseline] inline projection did not complete; left PENDING for reconciliation', {
-          userId, attemptId: claim.attemptId, reason: projection.reason,
-        });
-      }
+      await baselineReconciliationService.reconcileUser(userId);
     } catch (err: any) {
-      logger.error('[Baseline] inline projection threw; evidence intact, left PENDING', {
-        userId, attemptId: claim.attemptId, error: err?.message,
-      });
+      logger.error('[Baseline] mastery projection failed; the result is safe and stays PENDING', { userId, attemptId: claim.attemptId, error: err?.message });
     }
+    return this.getReport(userId);
+  }
 
-    const submissionSummary = {
-      totalQuestions,
-      correctCount,
-      accuracyPct,
-      totalTimeSec,
-      avgTimePerQSec,
-      attempted: summary.attempted,
-      skipped: summary.skipped,
-      behavioralSignals: payload.behavioralSignals || {},
-      confidenceSummary: payload.confidenceSummary || {},
-      // Server-graded verdicts, not the client's claims.
-      responses: summary.graded,
-      /**
-       * Whether this evidence can support EXAM-SPECIFIC claims.
-       *
-       * Read from the QUESTIONS the student was actually served, not from the graded rows: the
-       * graded rows describe verdicts and carry no identity, so testing them would return false
-       * for the right outcome by accident rather than by measurement.
-       *
-       * Today this is always false — the baseline is served by the legacy demo bank and every
-       * question it emits is stamped UNANCHORED at source. It is computed rather than hardcoded so
-       * that it becomes true on its own the moment this flow is routed through the canonical
-       * contract, instead of needing someone to remember to flip it.
-       */
-      evidenceIsCanonical: sessionQuestions.length > 0
-        && sessionQuestions.every((q: any) => q?.identityStatus === 'CANONICAL'),
+  /** The finished result with every question reviewed. Finishes any step an earlier crash left undone. */
+  async getReport(userId: string) {
+    const session = (await sessionRef(userId).get()).data() as Session | undefined;
+    if (!session || !isDone(session)) throw new BaselineRequestError(404, 'NO_RESULT', 'There is no finished check yet.');
+    // Finished before this version: the old numbers can't be turned into this analysis, so say so.
+    if (!session.analysis) return { status: 'completed' as const, legacy: true as const, examName: session.examName ?? null, completedAt: session.completedAt ?? session.submittedAt ?? null };
+    if (!session.resultApplied) await this.applyResult(userId, session);
+    return {
+      status: 'completed' as const, legacy: false as const, attemptId: session.attemptId, examId: session.examId, examName: session.examName, examDetail: session.examDetail,
+      syllabusVersion: session.syllabusVersion, completedAt: session.completedAt, analysis: session.analysis as BaselineAnalysis, notCovered: session.notCovered,
+      review: session.responses.flatMap((r) => {
+        const q = session.questions.find((x) => x.id === r.questionId);
+        return q ? [{ ...publicQuestion(q), correctAnswer: q.correctAnswer, explanation: q.explanation, yourAnswer: r.userAnswer, dontKnow: r.dontKnow, confidence: r.confidence, correct: r.userAnswer === q.correctAnswer }] : [];
+      }),
     };
+  }
 
-    // Compute deterministic subject-wise breakdown, weak/strong topics, and preparation level
-    // strictly from server-graded verdicts (independent of LLM digital twin generation).
-    const subjectAgg = new Map<string, { subject: string; total: number; attempted: number; correct: number }>();
-    const topicAgg = new Map<string, { subject: string; topic: string; attempted: number; correct: number }>();
-    for (const g of summary.graded as any[]) {
-      const subj = String(g.subject || 'General').trim();
-      const top = String(g.topic || subj).trim();
-      const sEntry = subjectAgg.get(subj) || { subject: subj, total: 0, attempted: 0, correct: 0 };
-      sEntry.total += 1;
-      if (g.graded && !g.skipped) {
-        sEntry.attempted += 1;
-        if (g.correct) sEntry.correct += 1;
-      }
-      subjectAgg.set(subj, sEntry);
+  /**
+   * Hands the result to the profile, stats and digital twin, which the tutor, practice, planner,
+   * dashboard and passport read. Safe to repeat: each write replaces its own part, and stats
+   * remember which attempt they already counted.
+   */
+  private async applyResult(userId: string, session: Session): Promise<void> {
+    const a = session.analysis as BaselineAnalysis;
+    const attemptId = String(session.attemptId);
+    const completedAt = Number(session.completedAt);
+    const weak = a.topics.filter((t) => t.status === 'weak');
+    const strong = a.topics.filter((t) => t.status === 'strong');
+    const profile: any = (await userProfileService.getProfile(userId)) ?? {};
 
-      if (g.graded && !g.skipped) {
-        const tKey = `${subj}::${top}`;
-        const tEntry = topicAgg.get(tKey) || { subject: subj, topic: top, attempted: 0, correct: 0 };
-        tEntry.attempted += 1;
-        if (g.correct) tEntry.correct += 1;
-        topicAgg.set(tKey, tEntry);
-      }
-    }
-
-    const subjectBreakdown = Array.from(subjectAgg.values()).map((s) => ({
-      subject: s.subject,
-      total: s.total,
-      attempted: s.attempted,
-      correct: s.correct,
-      accuracyPct: s.attempted > 0 ? Math.round((s.correct / s.attempted) * 100) : null,
-    }));
-
-    const topicRows = Array.from(topicAgg.values()).map((t) => ({
-      subject: t.subject,
-      topic: t.topic,
-      attempted: t.attempted,
-      correct: t.correct,
-      accuracyPct: t.attempted > 0 ? Math.round((t.correct / t.attempted) * 100) : 0,
-    }));
-
-    const weakTopicDetails = topicRows
-      .filter((t) => t.accuracyPct < 60)
-      .sort((a, b) => a.accuracyPct - b.accuracyPct)
-      .slice(0, 8);
-    const strongTopics = topicRows
-      .filter((t) => t.accuracyPct >= 75)
-      .map((t) => t.topic)
-      .slice(0, 8);
-    const weakTopics = weakTopicDetails.map((t) => t.topic);
-    const preparationLevel = computePreparationLevel(accuracyPct);
-    const completedAt = Date.now();
-
-    // Persist baseline summary into canonical student profile + user_stats so Dashboard,
-    // OnboardingChecklist, Focus Areas, Chat, Planner, and Passport all stay synchronized.
-    const profileRef = db.collection('users').doc(userId).collection('profile').doc('onboarding');
-    const existingProfileSnap = await profileRef.get().catch(() => null);
-    const existingWeakAreas: string[] = Array.isArray(existingProfileSnap?.data()?.weakAreas)
-      ? existingProfileSnap!.data()!.weakAreas
-      : [];
-    const mergedWeakAreas = Array.from(new Set([...weakTopics, ...existingWeakAreas])).slice(0, 12);
-
-    await Promise.all([
-      profileRef.set(
-        {
-          isComplete: true,
-          ...(preparationLevel ? { preparationLevel } : {}),
-          weakAreas: mergedWeakAreas,
-          baselineCompleted: true,
-          baselineCompletedAt: completedAt,
-          baselineSummary: {
-            attemptId: claim.attemptId,
-            totalQuestions,
-            attempted: summary.attempted,
-            skipped: summary.skipped,
-            ungradable: summary.ungradable,
-            correctCount,
-            accuracyPct,
-            preparationLevel,
-            subjectBreakdown,
-            strongTopics,
-            weakTopics,
-            weakTopicDetails,
-            completedAt,
-          },
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      ),
-      db.collection('user_stats').doc(userId).set(
-        {
-          baselineCompleted: true,
-          baselineCompletedAt: completedAt,
-          baselineAccuracyPct: accuracyPct,
-          baselinePreparationLevel: preparationLevel,
-          weakTopics,
-          weakTopicDetails,
-          strongTopics,
-          updatedAt: completedAt,
-        },
-        { merge: true }
-      ),
-    ]);
-
-    // Personalization artifact, downstream of the measured result and non-blocking.
-    let digitalTwin: StudentDigitalTwin;
-    try {
-      digitalTwin = await studentDigitalTwinService.generateInitialDigitalTwin(userId, submissionSummary);
-    } catch (err: any) {
-      logger.error('[Baseline] digital twin generation failed; graded evidence retained', {
-        userId, error: err?.message,
-      });
-      throw err;
-    }
-
-    await docRef.set(
+    const baselineSummary = {
+      attemptId, examId: session.examId, examName: session.examName, examDetail: session.examDetail, syllabusVersion: session.syllabusVersion, targetYear: session.targetYear,
+      totalQuestions: a.asked, attempted: a.attempted, skipped: a.dontKnow, correctCount: a.correct, accuracyPct: a.accuracyPct,
+      selfReportedLevel: a.selfReportedLevel, assessedLevel: a.assessedLevel, estimate: a.estimate, evidence: a.evidence,
+      subjectBreakdown: a.subjects.map((s) => ({ subject: s.subject, total: s.asked, attempted: s.attempted, correct: s.correct, accuracyPct: s.accuracyPct, estimate: s.estimate, band: s.band, evidence: s.evidence })),
+      testedTopics: a.topics.filter((t) => t.answers > 0).map((t) => ({ subject: t.subject, topic: t.topic, answers: t.answers, correct: t.correct, status: t.status })),
+      strongTopics: strong.map((t) => t.topic), weakTopics: weak.map((t) => t.topic), priorities: a.priorities, completedAt,
+    };
+    await db.collection('users').doc(userId).collection('profile').doc('onboarding').set(
       {
-        readinessScore: digitalTwin.overallReadinessScore,
-        preparationLevel,
-        subjectBreakdown,
-        strongTopics,
-        weakTopics,
+        // preparationLevel stays what the student said. The measured level lives in baselineSummary.
+        weakAreas: [...new Set([...weak.map((t) => t.topic), ...(Array.isArray(profile.weakAreas) ? profile.weakAreas : [])])].slice(0, 12),
+        baselineCompleted: true, baselineCompletedAt: completedAt, baselineSummary, updatedAt: new Date().toISOString(),
       },
-      { merge: true }
+      { mergeFields: ['weakAreas', 'baselineCompleted', 'baselineCompletedAt', 'baselineSummary', 'updatedAt'] },
     );
 
-    return {
-      digitalTwin,
-      baselineSummary: {
-        totalQuestions,
-        attempted: summary.attempted,
-        skipped: summary.skipped,
-        correctCount,
-        accuracyPct,
-        preparationLevel,
-        subjectBreakdown,
-        strongTopics,
-        weakTopics,
-        weakTopicDetails,
-        completedAt,
-      },
-      gradedQuestions: summary.graded,
-    } as { digitalTwin: StudentDigitalTwin; baselineSummary: any; gradedQuestions: any[] };
+    const statsRef = db.collection('user_stats').doc(userId);
+    await db.runTransaction(async (tx) => {
+      const stats: any = (await tx.get(statsRef)).data() ?? {};
+      if (stats.baselineAttemptId === attemptId) return;
+      tx.set(statsRef, {
+        baselineAttemptId: attemptId, baselineCompleted: true, baselineCompletedAt: completedAt, baselineAccuracyPct: a.accuracyPct, baselineAssessedLevel: a.assessedLevel,
+        ...mergeWeakTopics(stats, session.examId, weak, strong, new Date(completedAt).toISOString()),
+        updatedAt: completedAt,
+      }, { merge: true });
+    });
+
+    await studentDigitalTwinService.saveMeasuredTwin(userId, profile, { ...session, analysis: a, completedAt });
+    await sessionRef(userId).set({ resultApplied: true }, { merge: true });
   }
 }
 

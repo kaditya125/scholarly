@@ -46,6 +46,7 @@ import webhooksRoutes from './webhooks.routes';
 import helpRoutes from './help.routes';
 import srijyaRoutes from './srijya.routes';
 import examRoutes from './exam.routes';
+import examConfigRoutes from './examConfig.routes';
 import coverageRoutes from './coverage.routes';
 import learningStateRoutes from './learningState.routes';
 import studyPlanRoutes from './studyPlan.routes';
@@ -119,6 +120,7 @@ router.use('/help', helpRoutes);
 // serves Sadhya's helpdesk.
 router.use('/srijya', srijyaRoutes);
 router.use('/exams', examRoutes);
+router.use('/exam-config', examConfigRoutes);
 router.use('/pyq', pyqRoutes);
 // J.7.1 — the only syllabus-backed assessment surface. See canonicalAssessment.routes.
 router.use('/assessment', canonicalAssessmentRoutes);

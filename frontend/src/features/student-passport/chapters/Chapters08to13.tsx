@@ -522,7 +522,16 @@ export const Ch11Progress: React.FC<{ snapshot: StudentPassportSnapshot; compact
             )}
           </div>
 
-          {learning.baselineReadinessScore != null && (
+          {learning.baselineLevel ? (
+            <div className="mt-3 rounded-lg border border-[#17264b]/12 bg-[#fcfaf4]/85 px-3 py-2">
+              <div className="sp-font-mono text-[8.5px] font-bold uppercase tracking-[0.08em] text-[#17264b]/78">
+                Starting check: {{ foundation: 'Building foundations', developing: 'Developing', strong: 'Strong' }[learning.baselineLevel.level] ?? learning.baselineLevel.level}
+              </div>
+              <p className="sp-font-sans mt-0.5 text-[10px] leading-snug text-[#17264b]/68">
+                {{ low: 'An early hint', moderate: 'A fair indication', high: 'A good indication' }[learning.baselineLevel.evidence] ?? 'An indication'} from a short check. It is separate from the graded tests plotted here.
+              </p>
+            </div>
+          ) : learning.baselineReadinessScore != null && (
             <div className="mt-3 rounded-lg border border-[#17264b]/12 bg-[#fcfaf4]/85 px-3 py-2">
               <div className="sp-font-mono text-[8.5px] font-bold uppercase tracking-[0.08em] text-[#17264b]/78">
                 Diagnostic Baseline: {learning.baselineReadinessScore}%

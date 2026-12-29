@@ -43,7 +43,6 @@ import { useUserStats } from "../hooks/api/useUserStats";
 import { useLaunchTest } from "../hooks/ai/useLaunchTest";
 import { useTheme } from "../lib/ThemeContext";
 import { api } from "../lib/api/client";
-import { useAdaptiveAssessment } from "../hooks/api/useAdaptiveAssessment";
 import { OnboardingChecklist } from "../components/dashboard/OnboardingChecklist";
 import QuickLaunchCards from "../components/dashboard/QuickLaunchCards";
 import { LearningVelocityWidget } from "../components/dashboard/LearningVelocityWidget";
@@ -179,7 +178,6 @@ export default function StudentDashboard() {
   const examAvatar = useMemo(() => getExamAvatar(profile?.targetExam || profile?.goal), [profile?.targetExam, profile?.goal]);
   const examDoubts = useMemo(() => getExamDoubts(profile?.targetExam || profile?.goal), [profile?.targetExam, profile?.goal]);
 
-  const { digitalTwin } = useAdaptiveAssessment();
 
   const [recentSessions, setRecentSessions] = useState<any[]>([]);
   useEffect(() => {
@@ -199,9 +197,7 @@ export default function StudentDashboard() {
   const latestSession = recentSessions.length > 0 ? recentSessions[0] : null;
 
   // Real assessment readiness & level
-  const realReadiness = digitalTwin?.overallReadinessScore != null
-    ? Math.round(digitalTwin.overallReadinessScore)
-    : (typeof stats?.examReadiness === 'number' && stats.examReadiness > 0)
+  const realReadiness = (typeof stats?.examReadiness === 'number' && stats.examReadiness > 0)
     ? Math.round(stats.examReadiness)
     : (typeof stats?.averageAccuracy === 'number' && stats.averageAccuracy > 0)
     ? Math.round(stats.averageAccuracy)
@@ -211,6 +207,12 @@ export default function StudentDashboard() {
     ? (realReadiness >= 75 ? 'Advanced Mastery' : realReadiness >= 45 ? 'Intermediate' : 'Foundation Level')
     : (stats?.totalTestsAttempted && stats.totalTestsAttempted > 0)
     ? `${stats.totalTestsAttempted} Test${stats.totalTestsAttempted > 1 ? 's' : ''} Practiced`
+    : null;
+
+  // The starting check's level, for the exam it was taken for. It is not a readiness score.
+  const baseline = profile?.baselineSummary;
+  const baselineLevel = baseline?.assessedLevel && (!profile?.examId || baseline.examId === profile.examId)
+    ? { foundation: 'Building foundations', developing: 'Developing', strong: 'Strong' }[baseline.assessedLevel]
     : null;
 
   const handleGlobalChatSubmit = () => {
@@ -391,13 +393,17 @@ export default function StudentDashboard() {
                     ({realReadiness}% Readiness)
                   </span>
                 </>
+              ) : baselineLevel ? (
+                <Link to="/baseline-assessment/report" className="font-medium text-slate-800 dark:text-slate-200 hover:underline">
+                  {baselineLevel} <span className="font-normal text-slate-500 dark:text-gray-400">from your starting check</span>
+                </Link>
               ) : (
                 <Link
                   to="/baseline-assessment"
                   className="text-slate-700 dark:text-slate-300 hover:text-[#6ca855] dark:hover:text-[#c8e558] hover:underline inline-flex items-center gap-1"
                 >
-                  <span>Diagnostic pending</span>
-                  <span className="text-[12px] text-[#6ca855] dark:text-[#c8e558] font-semibold">(Take Assessment &rarr;)</span>
+                  <span>Not checked yet</span>
+                  <span className="text-[12px] text-[#6ca855] dark:text-[#c8e558] font-semibold">(Take the starting check &rarr;)</span>
                 </Link>
               )}
             </div>

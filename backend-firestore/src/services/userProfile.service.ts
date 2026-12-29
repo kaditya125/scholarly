@@ -1,6 +1,10 @@
 import { db } from '../config/firebase';
 import { StudentProfile } from '../types/studentContext.types';
 import { GeminiProvider } from './ai/gemini.provider';
+import { studentGoalService } from './studentGoal.service';
+import {
+  chosenSubjects, configForProfile, getExamConfig, matchSubjects, missingFields, selectionLabels, selectionsForProfile, withDefaults,
+} from './exam/onboardingConfig';
 
 export class ProfileValidationError extends Error {
   public readonly statusCode = 400;
@@ -11,6 +15,66 @@ export class ProfileValidationError extends Error {
     this.name = 'ProfileValidationError';
     this.field = field;
   }
+}
+
+const EXAM_KEYS = ['examId', 'goal', 'targetExam', 'examSelections', 'subjects', 'classLevel', 'board', 'stream'] as const;
+
+/**
+ * Makes the exam part of a profile agree with the central exam configuration: the exam's own
+ * structure answers, its own subjects, and no school board on a recruitment exam.
+ *
+ * `strict` is for finishing onboarding. It reports what is missing. Autosaves drop what doesn't fit.
+ * An exam the configuration doesn't know is left exactly as it is, so older profiles keep working.
+ */
+export function alignWithExam(existing: Partial<StudentProfile>, patch: Partial<StudentProfile>, strict: boolean): Partial<StudentProfile> {
+  const examChoice = patch.examId ?? patch.goal ?? patch.targetExam;
+  const config = getExamConfig(examChoice) ?? (examChoice === undefined ? configForProfile(existing) : null);
+  if (!config) return examChoice === undefined ? patch : { ...patch, examId: '', examSelections: {}, examDetail: '', syllabusVersion: '' };
+
+  const sameExam = configForProfile(existing)?.examId === config.examId;
+  const before: Record<string, string> = { ...(sameExam ? existing.examSelections : {}) };
+  const newClass = /class\s*\d+/i.test(`${patch.classLevel ?? ''} ${patch.goal ?? ''}`);
+  // The flat fields are older names for the same answers. When one is sent, it is the newer answer.
+  if (newClass) delete before.classLevel;
+  if (patch.board) delete before.board;
+  if (patch.stream) delete before.stream;
+  const merged = {
+    ...(sameExam ? existing : {}), ...(newClass && !patch.classLevel ? { classLevel: '' } : {}), ...patch,
+    examSelections: { ...before, ...patch.examSelections },
+  };
+  const answered = selectionsForProfile(config, merged as any);
+  const selections = withDefaults(config, answered);
+  const missing = missingFields(config, selections);
+  // Only an app that knows the configuration can be asked for its answers.
+  const knowsConfig = Boolean(patch.examId || existing.examId);
+  if (strict && knowsConfig && missing.length) throw new ProfileValidationError(`${missing[0].label} Please choose one to continue.`, `examSelections.${missing[0].key}`);
+  if (strict && selections.language1 && selections.language1 === selections.language2) {
+    throw new ProfileValidationError('Language I and Language II must be different.', 'examSelections.language2');
+  }
+
+  const names = patch.subjects ?? existing.subjects;
+  const { kept, dropped } = matchSubjects(config, selections, names);
+  if (strict && patch.subjects && knowsConfig && dropped.length) {
+    throw new ProfileValidationError(`${dropped[0]} isn’t part of ${config.shortName} for the choices you made.`, 'subjects');
+  }
+  if (config.maxSubjects && kept.length > config.maxSubjects) {
+    throw new ProfileValidationError(`${config.shortName} allows up to ${config.maxSubjects} subjects.`, 'subjects');
+  }
+  // An older app can't answer a new structure question, so its subjects are kept as sent.
+  const subjects = missing.length && !knowsConfig ? (names ?? [])
+    : kept.length || !missing.length ? chosenSubjects(config, selections, kept).map((s) => s.name) : [];
+  if (strict && knowsConfig && config.subjects.length && !subjects.length) throw new ProfileValidationError('Choose at least one subject.', 'subjects');
+
+  const label = (key: string) => config.structure.fields.find((f) => f.key === key)?.options.find((o) => o.id === selections[key])?.label ?? '';
+  // "Class 10" says more than "School" to everything that reads the goal as text.
+  const goal = config.examId === 'SCHOOL' ? label('classLevel') || String(patch.goal || existing.goal || config.goal) : config.goal;
+  return {
+    ...patch,
+    examId: config.examId, goal, targetExam: goal as StudentProfile['targetExam'], examSelections: selections,
+    examDetail: selectionLabels(config, selections).join(' · '), syllabusVersion: config.syllabus.version, subjects,
+    board: label('board'), classLevel: label('classLevel'), stream: label('stream'),
+    ...(sameExam ? {} : { target: patch.target ?? '', targetKind: patch.targetKind ?? '' }),
+  };
 }
 
 /**
@@ -45,9 +109,11 @@ export class UserProfileService {
   /**
    * Update the student's onboarding profile.
    */
-  async updateProfile(userId: string, patch: Partial<StudentProfile>, markComplete = false): Promise<StudentProfile | null> {
+  async updateProfile(userId: string, requested: Partial<StudentProfile>, markComplete = false): Promise<StudentProfile | null> {
     try {
       const existing = (await this.getProfile(userId)) || ({} as Partial<StudentProfile>);
+      const touchesExam = markComplete || EXAM_KEYS.some((k) => requested[k] !== undefined);
+      const patch = touchesExam ? alignWithExam(existing, requested, markComplete) : requested;
       const merged: Partial<StudentProfile> = {
         ...existing,
         ...patch,
@@ -68,7 +134,8 @@ export class UserProfileService {
       }
       await db.collection('users').doc(userId).collection('profile').doc('onboarding').set(
         merged,
-        { merge: true }
+        // Whole fields, so an answer that no longer applies doesn't linger inside examSelections.
+        { mergeFields: Object.keys(merged).filter((k) => (merged as any)[k] !== undefined && (merged as any)[k] !== (existing as any)[k]) }
       );
 
       // Only invalidate an UNSUBMITTED baseline session when exam/goal/subjects actually changed.
@@ -77,7 +144,9 @@ export class UserProfileService {
         (patch.targetExam !== undefined && patch.targetExam !== existing.targetExam) ||
         (patch.goal !== undefined && patch.goal !== existing.goal) ||
         (patch.subjects !== undefined &&
-          JSON.stringify(patch.subjects) !== JSON.stringify(existing.subjects));
+          JSON.stringify(patch.subjects) !== JSON.stringify(existing.subjects)) ||
+        (patch.examSelections !== undefined && existing.examSelections !== undefined &&
+          JSON.stringify(Object.entries(patch.examSelections).sort()) !== JSON.stringify(Object.entries(existing.examSelections).sort()));
 
       if (examChanged) {
         const sessionRef = db
@@ -92,6 +161,12 @@ export class UserProfileService {
         if (sessionSnap?.exists && !isAlreadySubmitted) {
           await sessionRef.delete().catch(() => {});
         }
+      }
+
+      // A rank or score meant for another exam, or replaced by "just qualify", is no longer the target.
+      const movedExam = Boolean(existing.examId && patch.examId !== undefined && patch.examId !== existing.examId);
+      if ((movedExam || patch.targetKind === 'qualify') && (await studentGoalService.getGoal(userId))) {
+        await studentGoalService.closeGoal(userId, 'ABANDONED');
       }
 
       return merged as StudentProfile;

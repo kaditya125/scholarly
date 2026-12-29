@@ -1,464 +1,284 @@
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowRight, ShieldAlert, Loader2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { useAdaptiveAssessment } from '../hooks/api/useAdaptiveAssessment';
-import { PreAssessmentScreen } from '../components/assessment/PreAssessmentScreen';
-
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
-import { markOnboardingSkipped } from '../lib/authFlow';
+import { useSeo } from '../lib/useSeo';
+import { useBaselinePlan } from '../hooks/api/useBaseline';
+import { BaselineError, baselineAssessmentApi, type AnswerConfidence, type BaselineAnswer, type BaselinePlan, type BaselineTurn } from '../lib/api/studentDigitalTwin';
 import { sendRealNotification } from '../lib/api/realtimeNotifications';
+import { markOnboardingSkipped } from '../lib/authFlow';
+import { BrandMark } from '../components/auth/AuthShell';
+import { QuestionText } from '../components/assessment/QuestionText';
+import { LEVELS } from '../lib/onboardingOptions';
+import { cn } from '../lib/utils';
+
+/**
+ * The starting check: an introduction, then one question at a time, then the report.
+ *
+ * The server holds the answers, picks each question from the ones before it and saves every answer as
+ * it arrives. This page only shows the current question, so closing the tab loses nothing.
+ */
+
+const CONFIDENCE: Array<{ value: AnswerConfidence; label: string }> = [
+  { value: 'very_confident', label: 'Certain' }, { value: 'confident', label: 'Fairly sure' }, { value: 'not_sure', label: 'Not sure' }, { value: 'guess', label: 'Guessing' },
+];
+
+type Failure = { message: string; retry: () => void };
 
 export default function BaselineAssessmentEngine() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const {
-    questions,
-    currentQuestion,
-    currentQIndex,
-    totalQuestions,
-    selectedAnswer,
-    isAssessmentFinished,
-    isStarting,
-    isSubmitting,
-    isFetchingBatch,
-    startAssessment,
-    handleSelectOption,
-    clearResponse,
-    handleAnswerQuestion,
-    trackHover,
-    loadError,
-    retry,
-  } = useAdaptiveAssessment({ autoStart: false });
+  const queryClient = useQueryClient();
+  const plan = useBaselinePlan();
+  const [turn, setTurn] = useState<BaselineTurn | null>(null);
+  const [waiting, setWaiting] = useState<'question' | 'marking' | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const uid = user?.uid;
+  useSeo({ title: 'Starting check | Sadhya', description: 'A short check that finds where to begin.' });
 
-  const [showPreModal, setShowPreModal] = useState(true);
-  const [showConfidencePrompt, setShowConfidencePrompt] = useState(false);
-
-  /*
-   * Session clock. Counts UP, and is labelled "Time elapsed" rather than "Time left" — see the
-   * note above the render. Started when the first question actually arrives, not on mount, so the
-   * generation wait (which can be ~13 s) is not charged to the candidate.
-   */
-  const startedAtRef = useRef<number | null>(null);
-  const [elapsedSec, setElapsedSec] = useState(0);
-
-  useEffect(() => {
-    if (!questions?.length) return;
-    if (startedAtRef.current === null) startedAtRef.current = Date.now();
-    const id = window.setInterval(() => {
-      setElapsedSec(Math.floor((Date.now() - (startedAtRef.current as number)) / 1000));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [questions?.length]);
-
-  useEffect(() => {
-    if (isAssessmentFinished) {
-      if (user?.uid) {
-        sendRealNotification({
-          userId: user.uid,
-          type: 'assessment',
-          category: 'ai',
-          title: '🧠 AI Baseline Assessment Complete!',
-          body: 'Your academic calibration is finished. Your Student Digital Twin and personalized roadmap are active.',
-          actionUrl: '/baseline-assessment/report',
-          actions: ['View AI Report'],
-          priority: 'high',
-        }).catch(() => {});
-      }
-      navigate('/baseline-assessment/report');
-    }
-  }, [isAssessmentFinished, navigate, user?.uid]);
-
-  useEffect(() => {
-    if (questions && questions.length > 0) {
-      setShowPreModal(false);
-    }
-  }, [questions]);
-
-  const handleStart = async () => {
-    setShowPreModal(false);
-    await startAssessment();
+  const take = (t: BaselineTurn) => {
+    setTurn(t);
+    setWaiting(null);
+    if (t.status === 'finished') void finish();
+    else if (t.status === 'completed') navigate('/baseline-assessment/report', { replace: true });
   };
 
-  const handleSkip = () => {
-    markOnboardingSkipped(user?.uid);
+  const fail = (e: unknown, again: () => void) => {
+    setWaiting(null);
+    // With a code, the server answered: ask it where things stand. Without one, the request was lost, so send it again.
+    const known = e instanceof BaselineError && e.code;
+    setFailure({ message: e instanceof Error ? e.message : 'Something went wrong. Please try again.', retry: known && known !== 'PROCESSING' ? () => void start() : again });
+  };
+
+  const start = async () => {
+    if (!uid) return;
+    setFailure(null);
+    setWaiting('question');
+    try { take(await baselineAssessmentApi.startOrResume(uid)); } catch (e) { fail(e, () => void start()); }
+  };
+
+  const answer = async (a: BaselineAnswer) => {
+    if (!uid) return;
+    setFailure(null);
+    setWaiting('question');
+    try { take(await baselineAssessmentApi.answer(uid, a)); } catch (e) { fail(e, () => void answer(a)); }
+  };
+
+  const finish = async () => {
+    if (!uid) return;
+    setFailure(null);
+    setWaiting('marking');
+    try {
+      const report = await baselineAssessmentApi.submit(uid);
+      queryClient.setQueryData(['baselineReport', uid], report);
+      // Everything that reads the result: profile, stats, dashboard, plan.
+      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'baselineReport' && q.queryKey.includes(uid) });
+      sendRealNotification({
+        userId: uid, type: 'assessment', category: 'ai', title: 'Your starting check is marked', body: 'See what to work on first.',
+        actionUrl: '/baseline-assessment/report', actions: ['See the report'], priority: 'high',
+      }).catch(() => {});
+      navigate('/baseline-assessment/report', { replace: true });
+    } catch (e) { fail(e, () => void finish()); }
+  };
+
+  const later = () => {
+    markOnboardingSkipped(uid);
     navigate('/dashboard', { replace: true });
   };
 
-  /*
-   * Selecting an option no longer pops the confidence prompt. In a CBT you choose, you may change
-   * your mind, and only then commit with Save & Next — interrupting at the moment of selection
-   * both broke that rhythm and made changing an answer feel like a mistake. The prompt now fires
-   * from Save & Next, which is also where the commit genuinely happens.
-   */
-  const handleOptionClick = (opt: string | number) => {
-    handleSelectOption(opt);
-  };
-
-  /** mm:ss, or h:mm:ss once an hour has passed. */
-  const formatClock = (total: number) => {
-    const h = Math.floor(total / 3600);
-    const m = Math.floor((total % 3600) / 60);
-    const s = total % 60;
-    const mm = String(m).padStart(2, '0');
-    const ss = String(s).padStart(2, '0');
-    return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-  };
-
-  const handleConfidenceSelect = async (rating: 'Very Confident' | 'Confident' | 'Not Sure' | 'Pure Guess') => {
-    setShowConfidencePrompt(false);
-    await handleAnswerQuestion(rating);
-  };
-
-  /*
-   * An honest failure state. Previously a failed load was invisible: the API substituted four
-   * hardcoded questions and the student sat a fabricated assessment believing it was theirs.
-   * Showing the error costs a moment; the alternative silently calibrated their Digital Twin on
-   * questions from an exam they may not even be taking.
-   */
-  if (loadError && (!questions || questions.length === 0)) {
+  if (failure) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 dark:bg-[#0b0b0c] text-slate-900 dark:text-white p-6">
-        <div className="w-full max-w-sm bg-white dark:bg-white/[0.03] border border-slate-300 dark:border-white/10 rounded-lg p-7 text-center">
-          <ShieldAlert className="w-7 h-7 mx-auto text-amber-600 dark:text-amber-400" aria-hidden />
-          <h2 className="mt-4 text-[16px] font-semibold">We couldn&rsquo;t load your paper</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-slate-600 dark:text-gray-300">{loadError}</p>
-          <p className="mt-3 text-[12px] leading-relaxed text-slate-500 dark:text-gray-400">
-            We&rsquo;d rather show you this than a generic test. Your questions are set for your
-            exam, and the result isn&rsquo;t worth having if they came from someone else&rsquo;s.
-          </p>
-          <div className="mt-5 flex items-center justify-center gap-2.5">
-            <button
-              onClick={() => retry()}
-              disabled={isStarting}
-              className="inline-flex items-center gap-2 h-11 px-5 rounded-md bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[13px] font-semibold hover:opacity-90 disabled:opacity-40 transition-opacity"
-            >
-              {isStarting ? 'Trying again…' : 'Try again'}
-              <ArrowRight className="w-4 h-4" strokeWidth={2.25} aria-hidden />
-            </button>
-            <button
-              onClick={handleSkip}
-              className="h-11 px-5 rounded-md border border-slate-300 dark:border-white/15 text-[13px] font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
-            >
-              Skip for now
-            </button>
+      <Page>
+        <h1 className={TITLE}>That didn&rsquo;t go through</h1>
+        <p className={LEAD} role="alert">{failure.message}</p>
+        <p className={cn(LEAD, 'mt-2')}>{turn?.answered ? `Your ${turn.answered} earlier ${turn.answered === 1 ? 'answer is' : 'answers are'} saved.` : 'We don’t fill the gap with general questions, because the result would tell you nothing about your exam.'}</p>
+        <Actions><Primary onClick={failure.retry}>Try again</Primary><Quiet onClick={later}>Come back later</Quiet></Actions>
+      </Page>
+    );
+  }
+  if (waiting === 'marking') return <Page><Waiting>Marking your answers</Waiting></Page>;
+  if (turn?.question) return <Asking key={turn.question.id} turn={turn} loading={waiting === 'question'} onAnswer={(a) => void answer(a)} onLater={later} />;
+  if (waiting === 'question' || turn) {
+    return (
+      <Page>
+        <Waiting>Preparing your questions</Waiting>
+        <p className={LEAD}>The first one usually takes under a minute. Every question is solved a second time, without seeing its answer key, before it reaches you.</p>
+      </Page>
+    );
+  }
+  if (plan.isError) {
+    return (
+      <Page>
+        <h1 className={TITLE}>We couldn&rsquo;t load your check</h1>
+        <p className={LEAD}>Check your connection and try again.</p>
+        <Actions><Primary onClick={() => void plan.refetch()}>Try again</Primary><Quiet onClick={later}>Go to dashboard</Quiet></Actions>
+      </Page>
+    );
+  }
+  if (!plan.data || (plan.isFetching && plan.data.status === 'completed')) return <Page><Waiting>Loading</Waiting></Page>;
+  if (plan.data.status === 'completed') return <Navigate to="/baseline-assessment/report" replace />;
+  if (plan.data.status === 'needs_details') {
+    return (
+      <Page>
+        <h1 className={TITLE}>One thing before we start</h1>
+        <p className={LEAD}>{plan.data.reason}</p>
+        <Actions><PrimaryLink to="/onboarding?edit=1">Complete your setup</PrimaryLink><Quiet onClick={later}>Go to dashboard</Quiet></Actions>
+      </Page>
+    );
+  }
+  if (plan.data.status === 'unavailable') {
+    return (
+      <Page>
+        <h1 className={TITLE}>You&rsquo;re all set</h1>
+        <p className={LEAD}>There is no starting check for {plan.data.examName ?? 'this goal'}. {plan.data.reason}</p>
+        <Actions><PrimaryLink to="/dashboard">Go to dashboard</PrimaryLink></Actions>
+      </Page>
+    );
+  }
+  return <Intro plan={plan.data as Extract<BaselinePlan, { status: 'ready' | 'in_progress' }>} onStart={() => void start()} onLater={later} />;
+}
+
+// ─── Before it starts ────────────────────────────────────────────────────────
+
+function Intro({ plan, onStart, onLater }: { plan: Extract<BaselinePlan, { status: 'ready' | 'in_progress' }>; onStart: () => void; onLater: () => void }) {
+  const level = LEVELS.find((l) => l.value === plan.selfReportedLevel)?.label.toLowerCase();
+  const left = plan.totalQuestions - plan.answered;
+  const facts: Array<[string, ReactNode]> = [
+    ['What it is for', 'It finds where to begin, so your plan starts with what you need. It is not an exam. There are no marks to pass and no rank.'],
+    ['What it covers', <>
+      <ul className="space-y-1">{plan.subjects.map((s) => <li key={s.id} className="flex justify-between gap-6"><span>{s.name}</span><span className="tabular-nums text-slate-500 dark:text-gray-400">{s.count} questions</span></li>)}</ul>
+      {plan.notCovered.map((n) => <p key={n.name} className="mt-2 text-slate-500 dark:text-gray-400">{n.name} is left out. {n.reason}</p>)}
+    </>],
+    ['Where questions come from', `${plan.usesPastPapers ? 'Past papers where we have ones we trust, and AI-written questions for the rest.' : 'They are written by AI for this syllabus, because we have no past papers for it that we trust enough.'} Each one is solved twice to check its answer, and labelled with its source.`],
+    ['How it adapts', `${level ? `You said you are ${/^[aeiou]/.test(level) ? 'an' : 'a'} ${level === 'intermediate' ? 'intermediate learner' : level === 'advanced' ? 'advanced learner' : level}, so it starts there.` : 'It starts in the middle.'} A right answer brings a harder question, a wrong one an easier question.`],
+    ['Time', 'There is no limit. Each answer is saved as you go, so you can stop and come back.'],
+    ['What happens next', `You get a report by subject and topic, and your tutor, practice and plan use it. ${plan.totalQuestions} questions can’t cover a whole syllabus, so the report says how sure it is.`],
+  ];
+  return (
+    <Page wide>
+      <h1 className={TITLE}>{plan.answered ? 'Pick up where you left off' : 'A short check to find your starting point'}</h1>
+      <p className={LEAD}>
+        {plan.examName}{plan.examDetail && `, ${plan.examDetail}`}. {plan.answered ? `${plan.answered} of ${plan.totalQuestions} answered, ${left} to go.` : `${plan.totalQuestions} questions, one at a time.`}
+      </p>
+      <Actions><Primary onClick={onStart}>{plan.answered ? 'Continue' : 'Start'}</Primary><Quiet onClick={onLater}>Do it later</Quiet></Actions>
+      <dl className="mt-11 border-t border-slate-200 dark:border-white/10 divide-y divide-slate-200 dark:divide-white/10">
+        {facts.map(([term, text]) => (
+          <div key={term} className="py-4 grid sm:grid-cols-[190px_minmax(0,1fr)] gap-x-8 gap-y-1">
+            <dt className="text-[14.5px] font-semibold">{term}</dt>
+            <dd className="text-[14.5px] leading-relaxed text-slate-700 dark:text-gray-300">{text}</dd>
           </div>
-        </div>
-      </div>
-    );
-  }
+        ))}
+      </dl>
+      {plan.syllabusNote && <p className="mt-4 text-[13px] leading-relaxed text-slate-500 dark:text-gray-400">{plan.syllabusNote}</p>}
+    </Page>
+  );
+}
 
-  if (showPreModal && (!questions || questions.length === 0)) {
-    return (
-      <PreAssessmentScreen
-        isOpen={showPreModal}
-        onStart={handleStart}
-        onSkip={handleSkip}
-        onClose={handleSkip}
-        isLoading={isStarting}
-      />
-    );
-  }
+// ─── One question ────────────────────────────────────────────────────────────
 
-  /*
-   * The waiting states share the exam's own chrome rather than a separate "app" styling. A student
-   * mid-test should not watch the interface change character underneath them — and the previous
-   * copy ("Load Questions Instantly", "Synthesizing Your Student Digital Twin") described the
-   * machinery rather than telling the candidate what is happening to their paper.
-   */
-  if (isSubmitting) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 dark:bg-[#0b0b0c] text-slate-900 dark:text-white p-6">
-        <div className="w-full max-w-sm text-center bg-white dark:bg-white/[0.03] border border-slate-300 dark:border-white/10 rounded-lg p-7">
-          <Loader2 className="w-7 h-7 mx-auto animate-spin text-slate-500 dark:text-gray-400" aria-hidden />
-          <h2 className="mt-4 text-[16px] font-semibold">Submitting your responses</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-slate-500 dark:text-gray-400">
-            Your answers are being graded and your starting profile built. Please don&rsquo;t close
-            this tab.
-          </p>
-        </div>
-      </div>
-    );
-  }
+function Asking({ turn, loading, onAnswer, onLater }: { turn: BaselineTurn; loading: boolean; onAnswer: (a: BaselineAnswer) => void; onLater: () => void }) {
+  const q = turn.question!;
+  const [picked, setPicked] = useState<string | null>(null);
+  const [confidence, setConfidence] = useState<AnswerConfidence | null>(null);
+  const shownAt = useRef(Date.now());
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }, []);
 
-  if (!currentQuestion) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-100 dark:bg-[#0b0b0c] text-slate-900 dark:text-white p-6">
-        <div className="w-full max-w-sm text-center bg-white dark:bg-white/[0.03] border border-slate-300 dark:border-white/10 rounded-lg p-7">
-          <Loader2 className="w-7 h-7 mx-auto animate-spin text-slate-500 dark:text-gray-400" aria-hidden />
-          <h2 className="mt-4 text-[16px] font-semibold">Preparing your paper</h2>
-          <p className="mt-2 text-[13px] leading-relaxed text-slate-500 dark:text-gray-400">
-            Questions are being set for your exam and subjects. This usually takes a few seconds.
-          </p>
-          <div className="mt-5 flex items-center justify-center gap-2.5">
-            <button
-              onClick={() => startAssessment()}
-              disabled={isStarting}
-              className="h-11 px-5 rounded-md border border-slate-300 dark:border-white/15 text-[13px] font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.06] disabled:opacity-40 transition-colors"
-            >
-              {isStarting ? 'Preparing…' : 'Retry'}
-            </button>
-            <button
-              onClick={handleSkip}
-              className="h-11 px-5 rounded-md border border-slate-300 dark:border-white/15 text-[13px] font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
-            >
-              Skip for now
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  /*
-   * ── WHY THIS LOOKS LIKE A CBT AND NOT A QUIZ ──────────────────────────────────────────────
-   * Every student using this sits a computer-based test for real — NTA, SSC, IBPS and BPSC all
-   * use the same interface conventions. A diagnostic dressed as a consumer quiz (gradients,
-   * glows, "Load Questions Instantly") measures something subtly different from one that looks
-   * like the exam: posture, pacing and care are all calibrated by what the screen resembles. So
-   * the chrome follows the conventions students already know — palette on the right, Save & Next
-   * at the bottom, colour-coded status, plain high-contrast question type.
-   *
-   * WHAT IS DELIBERATELY NOT IMITATED. A real CBT lets you jump to any question and counts down
-   * to auto-submit. Neither is true here and neither is faked. The assessment is ADAPTIVE: the
-   * next batch is chosen from the answers already given, so later questions genuinely do not
-   * exist yet, and a clickable palette would be a costume over a flow that cannot honour it. The
-   * palette therefore reports status without accepting clicks, and the clock counts UP under the
-   * label "Time elapsed" — no limit is enforced, and showing "time left" would apply pressure the
-   * system would never act on.
-   */
-  const answeredCount = currentQIndex;
-  const paletteSize = Math.max(questions.length, currentQIndex + 1);
-  const optionLetter = (i: number) => String.fromCharCode(65 + i);
+  const send = (a: Partial<BaselineAnswer>) => onAnswer({ questionId: q.id, timeTakenSeconds: Math.max(1, Math.round((Date.now() - shownAt.current) / 1000)), ...a });
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-[#0b0b0c] text-slate-900 dark:text-white flex flex-col">
-      {/* ── Exam chrome: who is sitting what, and for how long ───────────────────────── */}
-      <header className="shrink-0 bg-white dark:bg-white/[0.04] border-b border-slate-300 dark:border-white/10">
-        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-[15px] sm:text-[17px] font-semibold tracking-[-0.01em] truncate">
-              Baseline Diagnostic Test
-            </h1>
-            <p className="mt-0.5 text-[12px] text-slate-500 dark:text-gray-400 truncate">
-              {user?.displayName || user?.email || 'Candidate'}
-            </p>
-          </div>
-          <div className="flex items-center gap-3 sm:gap-5 shrink-0">
-            <div className="text-right">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-gray-400">
-                Time elapsed
-              </p>
-              <p className="text-[16px] sm:text-[18px] font-semibold tabular-nums">
-                {formatClock(elapsedSec)}
-              </p>
-            </div>
-            <span className="hidden sm:inline-flex items-center h-7 px-3 rounded-md border border-slate-300 dark:border-white/15 text-[12px] font-semibold text-slate-600 dark:text-gray-300">
-              {currentQuestion.subject}
-            </span>
-          </div>
+    <div className="min-h-screen bg-white dark:bg-[#0b0b0c] text-slate-900 dark:text-white antialiased flex flex-col">
+      <header className="border-b border-slate-100 dark:border-white/[0.07]">
+        <div className="max-w-[760px] mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4 text-[13.5px]">
+          <span className="font-semibold truncate">{turn.examName} starting check</span>
+          <button type="button" onClick={onLater} className="shrink-0 font-medium text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors">Save and leave</button>
+        </div>
+        <div className="h-[3px] bg-slate-100 dark:bg-white/[0.07]" role="progressbar" aria-label="Questions answered" aria-valuemin={0} aria-valuemax={turn.total} aria-valuenow={turn.answered}>
+          <div className="h-full bg-[#c8e558] transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${(turn.answered / Math.max(1, turn.total)) * 100}%` }} />
         </div>
       </header>
 
-      <div className="flex-1 max-w-[1240px] w-full mx-auto px-4 sm:px-6 py-5 grid lg:grid-cols-[minmax(0,1fr)_248px] gap-5">
-        {/* ── The question ──────────────────────────────────────────────────────────── */}
-        <section className="flex flex-col bg-white dark:bg-white/[0.03] border border-slate-300 dark:border-white/10 rounded-lg overflow-hidden">
-          <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02]">
-            <h2 className="text-[14px] font-semibold">Question {currentQIndex + 1}</h2>
-            <div className="flex items-center gap-2 text-[11.5px] text-slate-500 dark:text-gray-400">
-              <span className="inline-flex items-center h-6 px-2 rounded border border-slate-300 dark:border-white/15 font-semibold">
-                {currentQuestion.type || 'MCQ'}
-              </span>
-              <span className="inline-flex items-center h-6 px-2 rounded border border-slate-300 dark:border-white/15 font-semibold">
-                {currentQuestion.difficulty}
-              </span>
-            </div>
+      <main className="flex-1 w-full max-w-[760px] mx-auto px-5 sm:px-8 pt-8 sm:pt-12 flex flex-col">
+        <p className="text-[13.5px] text-slate-500 dark:text-gray-400">
+          <span className="font-semibold text-slate-900 dark:text-white tabular-nums">Question {turn.answered + 1} of {turn.total}</span>
+          <span className="mx-2" aria-hidden>·</span>{q.subject}<span className="mx-2" aria-hidden>·</span>{q.difficulty}
+        </p>
+        <h1 ref={heading} tabIndex={-1} className="mt-4 text-[18px] sm:text-[20px] leading-[1.6] font-medium outline-none select-text"><QuestionText text={q.question} /></h1>
+
+        <fieldset className="mt-7" disabled={loading}>
+          <legend className="sr-only">Choose one answer</legend>
+          <div className="space-y-2.5">
+            {q.options.map((opt, i) => (
+              <label
+                key={i}
+                className={cn(
+                  'flex items-start gap-3.5 px-4 py-3.5 rounded-xl border cursor-pointer transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#8FAE2B] dark:has-[:focus-visible]:ring-[#c8e558]',
+                  picked === opt ? 'border-[#a9c53d] dark:border-[#c8e558] bg-[#c8e558]/[0.16] dark:bg-[#c8e558]/[0.09]' : 'border-slate-200 dark:border-white/10 hover:border-slate-400 dark:hover:border-white/25',
+                )}
+              >
+                <input type="radio" name="answer" className="sr-only" checked={picked === opt} onChange={() => setPicked(opt)} />
+                <span aria-hidden className={cn('w-5 text-[15px] leading-relaxed font-semibold', picked === opt ? 'text-slate-900 dark:text-[#c8e558]' : 'text-slate-400 dark:text-gray-500')}>{String.fromCharCode(65 + i)}</span>
+                <span className="min-w-0 flex-1 text-[15.5px] leading-relaxed text-slate-800 dark:text-gray-100"><QuestionText text={opt} /></span>
+              </label>
+            ))}
           </div>
+        </fieldset>
 
-          <div className="flex-1 px-4 sm:px-6 py-6">
-            {/* Plain, high-contrast and selectable — read the way a paper would be. */}
-            <p className="text-[16px] sm:text-[17.5px] leading-[1.65] text-slate-900 dark:text-gray-100 select-text break-words">
-              {currentQuestion.question}
-            </p>
-
-            {currentQuestion.options && currentQuestion.options.length > 0 ? (
-              <ul className="mt-6 space-y-2.5">
-                {currentQuestion.options.map((opt, idx) => {
-                  const isSelected = selectedAnswer === opt;
-                  return (
-                    <li key={idx}>
-                      {/* A real radio input, so keyboard and screen readers behave as in a CBT. */}
-                      <label
-                        onMouseEnter={trackHover}
-                        className={
-                          'flex items-start gap-3 p-3 sm:p-3.5 rounded-md border cursor-pointer transition-colors ' +
-                          (isSelected
-                            ? 'border-slate-900 dark:border-white bg-slate-900/[0.04] dark:bg-white/[0.08]'
-                            : 'border-slate-300 dark:border-white/12 hover:bg-slate-50 dark:hover:bg-white/[0.05]')
-                        }
-                      >
-                        <input
-                          type="radio"
-                          name="answer"
-                          className="sr-only"
-                          checked={isSelected}
-                          onChange={() => handleOptionClick(opt)}
-                        />
-                        <span
-                          aria-hidden
-                          className={
-                            'mt-0.5 w-6 h-6 rounded-full border flex items-center justify-center text-[12px] font-semibold shrink-0 ' +
-                            (isSelected
-                              ? 'border-slate-900 dark:border-white bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                              : 'border-slate-400 dark:border-white/25 text-slate-600 dark:text-gray-300')
-                          }
-                        >
-                          {optionLetter(idx)}
-                        </span>
-                        <span className="text-[15px] leading-relaxed text-slate-800 dark:text-gray-200 break-words min-w-0">{opt}</span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <div className="mt-6">
-                <label className="block text-[12.5px] font-semibold text-slate-600 dark:text-gray-300 mb-2">
-                  Enter your answer
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={selectedAnswer ?? ''}
-                  onChange={(e) => handleOptionClick(e.target.value)}
-                  className="w-full max-w-xs px-4 py-3 rounded-md bg-white dark:bg-white/[0.05] border border-slate-300 dark:border-white/15 text-[16px] tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-400 dark:focus:ring-white/40"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* ── The action bar, in the order a CBT puts it ───────────────────────────── */}
-          <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={clearResponse}
-              disabled={selectedAnswer === null}
-              className="h-11 px-4 rounded-md border border-slate-300 dark:border-white/15 text-[13px] font-semibold text-slate-700 dark:text-gray-200 hover:bg-white dark:hover:bg-white/[0.06] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            >
-              Clear Response
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowConfidencePrompt(true)}
-              disabled={selectedAnswer === null || isFetchingBatch || isSubmitting}
-              className="h-11 px-5 rounded-md bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[13px] font-semibold hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity ml-auto inline-flex items-center gap-2"
-            >
-              {isFetchingBatch ? 'Loading next…' : 'Save & Next'}
-              <ArrowRight className="w-4 h-4" strokeWidth={2.25} aria-hidden />
-            </button>
-          </div>
-        </section>
-
-        {/* ── Question palette. Status only — see the note above on why it is not clickable. ── */}
-        <aside className="lg:sticky lg:top-5 self-start bg-white dark:bg-white/[0.03] border border-slate-300 dark:border-white/10 rounded-lg p-4">
-          <h2 className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-gray-400">
-            Question palette
-          </h2>
-
-          <div className="mt-3 grid grid-cols-6 lg:grid-cols-5 gap-1.5">
-            {Array.from({ length: paletteSize }, (_, i) => {
-              const state = i < answeredCount ? 'answered' : i === currentQIndex ? 'current' : 'pending';
-              return (
-                <span
-                  key={i}
-                  title={`Question ${i + 1}`}
-                  className={
-                    'h-8 rounded flex items-center justify-center text-[12px] font-semibold tabular-nums border ' +
-                    (state === 'answered'
-                      ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : state === 'current'
-                        ? 'bg-slate-900 dark:bg-white border-slate-900 dark:border-white text-white dark:text-slate-900'
-                        : 'bg-slate-100 dark:bg-white/[0.05] border-slate-300 dark:border-white/12 text-slate-500 dark:text-gray-400')
-                  }
+        {picked !== null && (
+          <fieldset className="mt-7" disabled={loading}>
+            <legend className="text-[14px] text-slate-600 dark:text-gray-300">How sure are you? <span className="text-slate-500 dark:text-gray-400">Optional. A lucky guess then counts for less.</span></legend>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {CONFIDENCE.map((c) => (
+                <button
+                  key={c.value} type="button" aria-pressed={confidence === c.value} onClick={() => setConfidence(confidence === c.value ? null : c.value)}
+                  className={cn('h-10 px-3.5 rounded-xl border text-[13.5px] font-medium transition-colors', confidence === c.value ? 'border-[#a9c53d] dark:border-[#c8e558] bg-[#c8e558]/[0.16] dark:bg-[#c8e558]/[0.09]' : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-gray-300 hover:border-slate-400 dark:hover:border-white/25')}
                 >
-                  {i + 1}
-                </span>
-              );
-            })}
-          </div>
-
-          <dl className="mt-4 space-y-1.5 text-[12px] text-slate-600 dark:text-gray-400">
-            <div className="flex items-center gap-2">
-              <span aria-hidden className="w-3.5 h-3.5 rounded border bg-emerald-600 border-emerald-600 shrink-0" />
-              <dt className="flex-1">Answered</dt>
-              <dd className="tabular-nums font-semibold text-slate-800 dark:text-gray-200">{answeredCount}</dd>
+                  {c.label}
+                </button>
+              ))}
             </div>
-            <div className="flex items-center gap-2">
-              <span
-                aria-hidden
-                className="w-3.5 h-3.5 rounded border bg-slate-900 dark:bg-white border-slate-900 dark:border-white shrink-0"
-              />
-              <dt className="flex-1">Current</dt>
-              <dd className="tabular-nums font-semibold text-slate-800 dark:text-gray-200">1</dd>
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                aria-hidden
-                className="w-3.5 h-3.5 rounded border bg-slate-100 dark:bg-white/[0.05] border-slate-300 dark:border-white/12 shrink-0"
-              />
-              <dt className="flex-1">Not reached</dt>
-              <dd className="tabular-nums font-semibold text-slate-800 dark:text-gray-200">
-                {Math.max(paletteSize - answeredCount - 1, 0)}
-              </dd>
-            </div>
-          </dl>
-
-          {/* Says plainly why this behaves differently from the palette they know. */}
-          <p className="mt-4 pt-3 border-t border-slate-200 dark:border-white/10 text-[11.5px] leading-relaxed text-slate-500 dark:text-gray-400">
-            This test adapts as you go — each question is chosen from your previous answers, so you
-            cannot return to an earlier one.
-          </p>
-        </aside>
-      </div>
-
-      {/* ── Confidence, asked on Save & Next rather than the instant an option is clicked ── */}
-      <AnimatePresence>
-        {showConfidencePrompt && selectedAnswer !== null && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 flex items-end sm:items-center justify-center p-4"
-            onClick={() => setShowConfidencePrompt(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 16 }}
-              transition={{ duration: 0.2 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-white dark:bg-[#141416] border border-slate-300 dark:border-white/12 rounded-lg p-5 sm:p-6"
-            >
-              <h3 className="text-[15px] font-semibold">How sure are you of that answer?</h3>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500 dark:text-gray-400">
-                This is recorded alongside your answer. A confident wrong answer and a lucky guess
-                mean very different things about what you know, and only you can tell them apart.
-              </p>
-              <div className="mt-5 grid grid-cols-2 gap-2.5">
-                {(['Very Confident', 'Confident', 'Not Sure', 'Pure Guess'] as const).map((label) => (
-                  <button
-                    key={label}
-                    onClick={() => handleConfidenceSelect(label)}
-                    className="h-11 px-3 rounded-md border border-slate-300 dark:border-white/15 text-[13px] font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.06] transition-colors"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          </motion.div>
+          </fieldset>
         )}
-      </AnimatePresence>
+
+        <p className="mt-7 text-[12.5px] text-slate-500 dark:text-gray-400">{q.sourceLabel}</p>
+
+        <div className="sticky bottom-0 mt-auto -mx-5 sm:mx-0 px-5 sm:px-0 py-4 bg-white/95 dark:bg-[#0b0b0c]/95 border-t border-slate-100 dark:border-white/[0.07] flex items-center justify-between gap-3">
+          <button type="button" disabled={loading} onClick={() => send({ dontKnow: true })} className="h-11 pr-3 text-[14px] font-medium text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-50 transition-colors">I don&rsquo;t know this yet</button>
+          <Primary busy={loading} disabled={picked === null || loading} onClick={() => send({ userAnswer: picked!, confidence: confidence ?? undefined })}>{loading ? 'Next question' : 'Save and continue'}</Primary>
+        </div>
+      </main>
     </div>
+  );
+}
+
+// ─── Pieces ──────────────────────────────────────────────────────────────────
+
+const TITLE = 'text-[27px] sm:text-[34px] leading-[1.16] font-semibold tracking-[-0.03em]';
+const LEAD = 'mt-3 text-[15.5px] leading-relaxed text-slate-600 dark:text-gray-400 max-w-[36rem]';
+const PRIMARY = 'inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#c8e558] hover:bg-[#bcd94c] active:bg-[#b0cd40] disabled:opacity-45 text-slate-900 text-[14.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#8FAE2B] dark:focus-visible:ring-offset-[#0b0b0c]';
+
+function Page({ children, wide }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="min-h-screen bg-white dark:bg-[#0b0b0c] text-slate-900 dark:text-white antialiased">
+      <div className="max-w-[760px] mx-auto px-5 sm:px-8 pt-6 pb-16">
+        <BrandMark size={24} />
+        <main className={wide ? 'pt-12 sm:pt-16' : 'pt-[16vh]'}>{children}</main>
+      </div>
+    </div>
+  );
+}
+
+const Actions = ({ children }: { children: ReactNode }) => <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">{children}</div>;
+const Waiting = ({ children }: { children: ReactNode }) => <h1 role="status" className="inline-flex items-center gap-3 text-[20px] font-semibold tracking-[-0.02em]"><Loader2 className="w-5 h-5 animate-spin text-slate-400" aria-hidden />{children}</h1>;
+const PrimaryLink = ({ to, children }: { to: string; children: ReactNode }) => <Link to={to} className={PRIMARY}>{children}<ArrowRight className="w-4 h-4" strokeWidth={2.25} aria-hidden /></Link>;
+const Quiet = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <button type="button" onClick={onClick} className="h-11 text-[14.5px] font-medium text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors">{children}</button>;
+
+function Primary({ onClick, children, disabled, busy }: { onClick: () => void; children: ReactNode; disabled?: boolean; busy?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className={PRIMARY}>
+      {children}
+      {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <ArrowRight className="w-4 h-4" strokeWidth={2.25} aria-hidden />}
+    </button>
   );
 }

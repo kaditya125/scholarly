@@ -1,760 +1,399 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import {
-  ArrowRight, ArrowLeft, Check, Sparkles, Target as TargetIcon,
-  BookOpen, Clock, Languages, Palette, Layers, Compass, AlertCircle,
-} from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
-import GoalCapture from '../components/onboarding/GoalCapture';
 import { useProfile } from '../hooks/api/useProfile';
+import { useExamDraft } from '../hooks/useExamDraft';
 import { BrandMark } from '../components/auth/AuthShell';
+import { ExamPattern, ExamPicker, LevelPicker, PreferenceFields, StructureFields, SubjectPicker, TargetFields } from '../components/onboarding/ExamFields';
 import { sendRealNotification } from '../lib/api/realtimeNotifications';
-import {
-  clearOnboardingSkipped,
-  isOnboardingComplete,
-  markOnboardingSkipped,
-  ONBOARDING_COMPLETED_KEY,
-  validateOnboardingCompletion,
-  validateOnboardingStep,
-} from '../lib/authFlow';
-import {
-  LearningProfile, GOAL_GROUPS, BOARDS, STREAMS, SUBJECTS, LEVELS, TARGET_SUGGESTIONS,
-  STUDY_TIMES, LEARNING_STYLES, LANGUAGES, autoStream, showStreamStep, suggestedSubjects,
-} from '../lib/onboardingOptions';
+import { studentGoalApi } from '../lib/api/studentGoal';
+import { clearOnboardingSkipped, isOnboardingComplete, markOnboardingSkipped, ONBOARDING_COMPLETED_KEY } from '../lib/authFlow';
+import { selectionSummary, structureProblem, subjectProblem, targetProblem, targetText, type ExamConfig, type ExamSummary } from '../lib/examConfig';
+import { LEARNING_STYLES, LEVELS, STUDY_TIMES, type LearningProfile } from '../lib/onboardingOptions';
+import { cn } from '../lib/utils';
 
 /**
- * Student onboarding wizard.
+ * Student onboarding: the exam, then only the questions that exam needs. Every exam-specific question
+ * comes from the server's exam configuration through useExamDraft and ExamFields.
  *
- * DESIGN LANGUAGE — inherited wholesale from the landing page and AuthShell, which are the
- * two surfaces a student sees immediately before this one. Previously this wizard ran on an
- * indigo/violet palette with pill buttons and its own graduation-cap logo, so signing up went
- * lime → lime → purple and read as a different product mid-flow.
- *
- *   · lime #c8e558 is the ONLY accent; slate carries everything else
- *   · labels on lime are slate-900 — white text on this lime is ~1.7:1 and unreadable
- *   · rounded-xl controls, h-11 primary actions, hairline borders
- *   · Inter with the same negative tracking the landing headings use
- *   · one easing curve, one gesture (rise + fade); nothing scales or spins
- *
- * The brand mark is imported rather than redrawn — see BrandMark's note in AuthShell.
+ * The look is the landing page's and AuthShell's: lime #c8e558 is the only accent, labels on it are
+ * slate-900 (white on it is about 1.7:1), hairline borders, one easing curve.
  */
 
 const ACCENT = '#c8e558';
 const EASE = [0.16, 1, 0.3, 1] as const;
 
-type StepKey =
-  | 'welcome' | 'goal' | 'board' | 'stream' | 'subjects'
-  | 'level' | 'target' | 'studyTime' | 'style' | 'language';
+type StepKey = 'exam' | 'details' | 'subjects' | 'level' | 'target' | 'preferences';
+const STEP_NAMES: Record<StepKey, string> = { exam: 'Exam', details: 'Your paper', subjects: 'Subjects', level: 'Level', target: 'Target', preferences: 'Preferences' };
 
-interface StepDef {
-  key: StepKey;
-  /** Single-select steps auto-advance on choice; multi-select use the Continue button. */
-  multi?: boolean;
+/** The steps an exam needs. Before one is chosen, the usual ones, so the outline doesn't jump about. */
+function stepsFor(config: ExamConfig | undefined): StepKey[] {
+  if (!config) return ['exam', 'subjects', 'level', 'target', 'preferences'];
+  const steps: StepKey[] = ['exam'];
+  if (config.structure.fields.length) steps.push('details');
+  if (config.subjects.length) steps.push('subjects');
+  steps.push('level');
+  if (config.onboarding.showTargetSelection && config.target.kinds.length) steps.push('target');
+  steps.push('preferences');
+  return steps;
 }
 
-const GEN_MESSAGES = [
-  'Building your AI Learning Profile…',
-  'Analyzing your goals…',
-  'Selecting your syllabus…',
-  'Preparing an adaptive roadmap…',
-  'Creating your personalized dashboard…',
-  'Configuring your AI Tutor…',
-  'Building your knowledge context…',
-  'Almost done…',
-];
+const stepMemory = (uid?: string) => `sadhya_onboarding_step_${uid ?? 'anon'}`;
+const messageOf = (e: any) => e?.response?.data?.error || 'We couldn’t save that. Check your connection and try again.';
 
 export default function Onboarding() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const isEditMode = searchParams.get('edit') === '1';
   const { user } = useAuth();
-  const { profile: saved, isLoading: profileLoading, updateProfile } = useProfile();
+  const { profile: saved, isError: profileFailed, refetch, updateProfile } = useProfile();
   const reduced = useReducedMotion();
+  const exam = useExamDraft(saved);
+  const { draft, config } = exam;
 
-  const [profile, setProfile] = useState<LearningProfile>({});
-  const profileRef = useRef<LearningProfile>({});
-  const [index, setIndex] = useState(0);
-  const [dir, setDir] = useState(1);
-  const [phase, setPhase] = useState<'wizard' | 'generating'>('wizard');
-  const [genStep, setGenStep] = useState(0);
-  const [stepError, setStepError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const seeded = useRef(false);
-  const advancing = useRef(false);
-  const finishingRef = useRef(false);
+  const [step, setStep] = useState<StepKey>('exam');
+  const [furthest, setFurthest] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  const [busy, setBusy] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const restored = useRef(false);
+  /** Saves run one after another, so an older answer can never land on top of a newer one. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  const firstName = (user?.displayName || '').trim().split(' ')[0] || 'there';
+  const steps = stepsFor(config);
+  const index = Math.max(0, steps.indexOf(step));
+  const firstName = (user?.displayName || '').trim().split(' ')[0];
 
-  const commitProfile = (next: LearningProfile): LearningProfile => {
-    profileRef.current = next;
-    setProfile(next);
-    return next;
-  };
-
-  // Seed local state from any previously-saved profile once (returning/partial users).
-  // Allow editing completed profiles when explicitly opened via ?edit=1.
+  // Finished students belong on the dashboard; others return to the step they left.
   useEffect(() => {
-    if (seeded.current || profileLoading || !saved) return;
-    seeded.current = true;
+    if (!exam.ready || restored.current) return;
     if (isOnboardingComplete(saved) && !isEditMode) {
+      restored.current = true;
       navigate('/dashboard', { replace: true });
       return;
     }
-    commitProfile(saved);
-  }, [saved, profileLoading, isEditMode, navigate]);
+    if (draft.examId && !config) return;
+    restored.current = true;
+    const left = isEditMode ? null : (localStorage.getItem(stepMemory(user?.uid)) as StepKey | null);
+    if (isEditMode) setFurthest(steps.length - 1);
+    else if (left && config && steps.includes(left)) {
+      setStep(left);
+      setFurthest(steps.indexOf(left));
+    }
+  }, [exam.ready, config, draft.examId, saved, isEditMode, navigate, steps, user?.uid]);
 
-  // The step list is dynamic: the Stream step only appears when the goal calls for it.
-  const steps: StepDef[] = useMemo(() => {
-    const list: StepDef[] = [
-      { key: 'welcome' }, { key: 'goal' }, { key: 'board' },
-    ];
-    if (showStreamStep(profile.goal)) list.push({ key: 'stream' });
-    list.push(
-      { key: 'subjects', multi: true }, { key: 'level' }, { key: 'target' },
-      { key: 'studyTime' }, { key: 'style', multi: true }, { key: 'language' },
+  const goTo = (key: StepKey, from: StepKey[] = steps) => {
+    setStep(key);
+    setFurthest((f) => Math.max(f, from.indexOf(key)));
+    if (!isEditMode) localStorage.setItem(stepMemory(user?.uid), key);
+    window.scrollTo({ top: 0 });
+    // Announces the new question to a screen reader and puts the keyboard at its start.
+    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+  };
+
+  const payload = (d: LearningProfile): Partial<LearningProfile> => ({
+    examId: d.examId, examSelections: d.examSelections, subjects: d.subjects, preparationLevel: d.preparationLevel, dailyStudyHours: d.dailyStudyHours,
+    preferredLanguage: d.preferredLanguage, learningStyles: (d.learningStyles ?? []).filter((s) => LEARNING_STYLES.includes(s)),
+    target: d.target ?? '', targetKind: d.targetKind ?? '', targetYear: d.targetYear ?? '',
+  });
+
+  const save = (d: LearningProfile, markComplete = false) => {
+    setSaveState('saving');
+    const run = queue.current.catch(() => {}).then(() => updateProfile({ ...payload(d), ...(markComplete ? { markComplete } : {}) }));
+    queue.current = run;
+    run.then(
+      () => { if (queue.current === run) setSaveState('saved'); },
+      () => { if (queue.current === run) setSaveState('failed'); },
     );
-    return list;
-  }, [profile.goal]);
-
-  const total = steps.length;
-  const step = steps[Math.min(index, total - 1)];
-  const pct = Math.round(((index + 1) / total) * 100);
-
-  const patch = (p: Partial<LearningProfile>) => {
-    setStepError(null);
-    setSaveError(null);
-    commitProfile({ ...profileRef.current, ...p });
+    return run;
   };
 
-  const persist = (snapshot: LearningProfile) => {
-    // Fire-and-forget autosave using latest merged snapshot (never a stale closure).
-    updateProfile(snapshot).catch(() => {});
+  const pickExam = async (picked: ExamSummary) => {
+    setError(null);
+    try {
+      const { config: c, next } = await exam.pickExam(picked);
+      save(next).catch(() => {});
+      const now = stepsFor(c);
+      setFurthest(1);
+      goTo(now[1], now);
+    } catch {
+      setError(`We couldn’t load ${picked.shortName}. Check your connection and try again.`);
+    }
   };
 
-  const goNext = (extra?: Partial<LearningProfile>) => {
-    if (advancing.current || finishingRef.current) return;
-    const merged = extra ? commitProfile({ ...profileRef.current, ...extra }) : profileRef.current;
+  /** What stops the student from moving on, if anything. */
+  const problem = (): string | null => {
+    if (!config) return 'Choose what you are preparing for.';
+    if (step === 'details') return structureProblem(config, draft.examSelections ?? {});
+    if (step === 'subjects') return subjectProblem(config, draft.subjects ?? []);
+    if (step === 'level') return draft.preparationLevel ? null : 'Choose the one that sounds most like you.';
+    if (step === 'target') return targetProblem(config, exam.target);
+    return null;
+  };
 
-    const validationError = validateOnboardingStep(step.key, merged);
-    if (validationError) {
-      setStepError(validationError);
+  const next = async (d: LearningProfile = draft, checked = false) => {
+    const wrong = checked ? null : problem();
+    setError(wrong);
+    if (wrong || !config || busy) return;
+    let current = d;
+
+    if (step === 'target') {
+      const { kind, value } = exam.target;
+      // Text typed into an earlier version of this form is kept unless a new target replaces it.
+      const text = targetText(config, exam.target);
+      current = { ...d, target: text || (draft.targetKind ? '' : draft.target ?? ''), targetKind: kind };
+      exam.patch({ target: current.target, targetKind: current.targetKind });
+      if (kind && kind !== 'qualify' && user?.uid) {
+        setBusy(true);
+        try {
+          await save(current);
+          await studentGoalApi.saveGoal(user.uid, {
+            kind, value: Number(value), scoreUnit: kind === 'score' ? (config.target.maxMarks ? 'MARKS' : 'PERCENT') : undefined,
+            examId: config.goal, examCycle: draft.targetYear || undefined,
+          });
+        } catch (e) {
+          setSaveState('failed');
+          setError(messageOf(e));
+          setBusy(false);
+          return;
+        }
+        setBusy(false);
+        goTo(steps[index + 1]);
+        return;
+      }
+    }
+
+    if (index < steps.length - 1) {
+      save(current).catch(() => {});
+      goTo(steps[index + 1]);
       return;
     }
 
-    setStepError(null);
-    setSaveError(null);
-    advancing.current = true;
-    setTimeout(() => { advancing.current = false; }, 260);
-    if (index >= total - 1) {
-      void finish(merged);
-      return;
+    setBusy(true);
+    try {
+      const updated = await save(current, true);
+      if (!isOnboardingComplete(updated as LearningProfile)) throw new Error('not complete');
+      clearOnboardingSkipped(user?.uid);
+      localStorage.removeItem(stepMemory(user?.uid));
+      if (user?.uid && !isEditMode) {
+        sendRealNotification({
+          userId: user.uid, type: 'welcome', category: 'system', title: `Welcome to Sadhya${firstName ? `, ${firstName}` : ''}`,
+          body: config.assessment.enabled ? `You’re set up for ${config.shortName}. Take the short starting check when you’re ready.` : `You’re set up for ${config.shortName}.`,
+          actionUrl: config.assessment.enabled ? '/baseline-assessment' : '/dashboard', priority: 'high',
+        }).catch(() => {});
+      }
+      sessionStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
+      navigate(isEditMode ? '/dashboard' : '/baseline-assessment', { replace: true });
+    } catch (e: any) {
+      // Never leave the page on a failed save: the student would think they were set up.
+      setError(messageOf(e));
+      const field: string = e?.response?.data?.field ?? '';
+      if (field.startsWith('examSelections') && steps.includes('details')) goTo('details');
+      else if (field === 'subjects' && steps.includes('subjects')) goTo('subjects');
+      setBusy(false);
     }
-    persist(merged);
-    setDir(1);
-    setIndex((i) => i + 1);
-  };
-
-  const goBack = () => {
-    if (index === 0 || finishingRef.current) return;
-    setStepError(null);
-    setSaveError(null);
-    persist(profileRef.current);
-    setDir(-1);
-    setIndex((i) => i - 1);
   };
 
   const skipAll = () => {
     markOnboardingSkipped(user?.uid);
-    persist(profileRef.current);
     navigate('/dashboard', { replace: true });
   };
 
-  const finish = async (finalSnapshot?: LearningProfile) => {
-    if (finishingRef.current) return;
-    const merged = finalSnapshot ?? profileRef.current;
-    const completionError = validateOnboardingCompletion(merged);
-    if (completionError) {
-      setSaveError(completionError);
-      const goalIdx = steps.findIndex((s) => s.key === 'goal');
-      const subjectsIdx = steps.findIndex((s) => s.key === 'subjects');
-      if (!((merged.goal || merged.targetExam || '').trim()) && goalIdx >= 0) {
-        setIndex(goalIdx);
-      } else if ((!merged.subjects || merged.subjects.length === 0) && subjectsIdx >= 0) {
-        setIndex(subjectsIdx);
-      }
-      return;
-    }
+  if (profileFailed || exam.catalogue.isError) {
+    return (
+      <Centered>
+        <h1 className="text-[22px] font-semibold tracking-[-0.02em]">We couldn&rsquo;t load your setup</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-slate-500 dark:text-gray-400">Check your connection and try again. Anything you already saved is safe.</p>
+        <div className="mt-6"><PrimaryButton onClick={() => { void refetch(); void exam.catalogue.refetch(); }}>Try again</PrimaryButton></div>
+      </Centered>
+    );
+  }
+  if (!exam.ready || !exam.catalogue.data) {
+    return <Centered><p role="status" className="inline-flex items-center gap-2.5 text-[15px] text-slate-500 dark:text-gray-400"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />Loading your setup</p></Centered>;
+  }
 
-    finishingRef.current = true;
-    setSaveError(null);
-    setStepError(null);
-    setPhase('generating');
-    try {
-      const updated = await updateProfile({ ...merged, markComplete: true });
-      if (!isOnboardingComplete(updated)) {
-        throw new Error('Profile save did not confirm onboarding completion.');
-      }
-      commitProfile(updated);
-      clearOnboardingSkipped(user?.uid);
-
-      if (user?.uid) {
-        sendRealNotification({
-          userId: user.uid,
-          type: 'welcome',
-          category: 'system',
-          title: `Welcome to Sadhya, ${firstName}!`,
-          body: `Your academic profile is ready for ${updated.goal || updated.targetExam || 'your target exam'}. Take the Baseline Assessment to establish your starting level and weak areas.`,
-          actionUrl: '/baseline-assessment',
-          priority: 'high',
-        }).catch(() => {});
-      }
-
-      sessionStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
-      // Edit mode returns to Dashboard; first-time completion heads to Baseline Assessment.
-      navigate(isEditMode ? '/dashboard' : '/baseline-assessment', { replace: true });
-    } catch (err: any) {
-      // Fail closed: NEVER set onboarding_completed or navigate away when save fails.
-      setPhase('wizard');
-      setSaveError(
-        err?.response?.data?.error ||
-          err?.message ||
-          'Could not save your profile right now. Please check your connection and try again.'
-      );
-    } finally {
-      finishingRef.current = false;
-    }
+  const answers: Partial<Record<StepKey, string>> = {
+    exam: config?.shortName,
+    details: config && selectionSummary(config, draft.examSelections ?? {}),
+    subjects: draft.subjects?.length ? (draft.subjects.length > 2 ? `${draft.subjects.length} subjects` : draft.subjects.join(', ')) : undefined,
+    level: LEVELS.find((l) => l.value === draft.preparationLevel)?.label,
+    target: [draft.targetYear, draft.target].filter(Boolean).join(', ') || 'Not set',
+    preferences: STUDY_TIMES.find((t) => t.value === draft.dailyStudyHours)?.label,
   };
-
-  // Single-select choice: set + auto-advance for a snappy, non-form feel.
-  const choose = (p: Partial<LearningProfile>) => goNext(p);
-
-  // Cycle the generation messages while the profile is created.
-  useEffect(() => {
-    if (phase !== 'generating') return;
-    const t = setInterval(() => setGenStep((s) => Math.min(s + 1, GEN_MESSAGES.length - 1)), 650);
-    return () => clearInterval(t);
-  }, [phase]);
-
-  if (phase === 'generating') return <GenerationScreen genStep={genStep} firstName={firstName} />;
-
-  const slide = reduced ? 0 : 32;
-  const displayedError = saveError || stepError;
+  const isLast = index === steps.length - 1;
 
   return (
     <div className="min-h-screen w-full bg-white dark:bg-[#0b0b0c] text-slate-900 dark:text-white antialiased flex flex-col">
-      {/* ── Header: brand + progress ─────────────────────────────────────────── */}
-      <header className="w-full border-b border-slate-100 dark:border-white/[0.07]">
-        <div className="w-full max-w-[640px] mx-auto px-6 pt-6 pb-5">
-          <div className="flex items-center justify-between mb-4">
-            <BrandMark size={24} />
-            <span className="text-[12px] font-medium tabular-nums text-slate-500 dark:text-gray-400">
-              Step {index + 1} of {total}
-            </span>
+      <header className="border-b border-slate-100 dark:border-white/[0.07]">
+        <div className="w-full max-w-[1000px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+          <BrandMark size={24} />
+          <div className="flex items-center gap-5 text-[13px]">
+            <SaveNote state={saveState} onRetry={() => void save(draft).catch(() => {})} />
+            {!isEditMode && <button type="button" onClick={skipAll} className="font-medium text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors">Finish later</button>}
           </div>
-
-          <div
-            className="h-1 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"
-            role="progressbar"
-            aria-valuenow={pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Onboarding progress"
-          >
-            <motion.div
-              className="h-full rounded-full"
-              style={{ backgroundColor: ACCENT }}
-              initial={false}
-              animate={{ width: `${pct}%` }}
-              transition={{ duration: reduced ? 0 : 0.5, ease: EASE }}
-            />
+        </div>
+        {/* On a phone the outline becomes one line. */}
+        <div className="md:hidden px-5 pb-3">
+          <div className="flex gap-1" role="progressbar" aria-label="Setup progress" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={index + 1}>
+            {steps.map((s, i) => <span key={s} className={cn('h-1 flex-1 rounded-full', i > index && 'bg-slate-200 dark:bg-white/10')} style={i <= index ? { backgroundColor: ACCENT } : undefined} />)}
           </div>
+          <p className="mt-2 text-[12.5px] text-slate-500 dark:text-gray-400">{STEP_NAMES[step]}, {index + 1} of {steps.length}</p>
         </div>
       </header>
 
-      {/* ── Step body ────────────────────────────────────────────────────────── */}
-      <div className="flex-1 w-full max-w-[640px] mx-auto px-6 py-10 sm:py-14 flex flex-col">
-        <AnimatePresence mode="wait" custom={dir}>
-          <motion.div
-            key={step.key}
-            custom={dir}
-            initial={{ opacity: 0, x: dir * slide }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: dir * -slide }}
-            transition={{ duration: reduced ? 0 : 0.32, ease: EASE }}
-            className="flex-1 flex flex-col"
-          >
-            <StepContent
-              step={step}
-              userId={user?.uid}
-              profile={profile}
-              firstName={firstName}
-              patch={patch}
-              choose={choose}
-              goNext={goNext}
-            />
+      <div className="flex-1 w-full max-w-[1000px] mx-auto px-5 sm:px-8 grid md:grid-cols-[208px_minmax(0,1fr)] md:gap-14">
+        <nav aria-label="Setup steps" className="hidden md:block pt-12">
+          <ol className="sticky top-12">
+            {steps.map((s, i) => {
+              const done = i < index || (i <= furthest && i !== index);
+              return (
+                <li key={s} className="relative pb-6 pl-8 last:pb-0">
+                  {i < steps.length - 1 && <span aria-hidden className="absolute left-[9px] top-5 bottom-0 w-px bg-slate-200 dark:bg-white/10" />}
+                  <span
+                    aria-hidden
+                    className={cn('absolute left-0 top-0.5 w-[19px] h-[19px] rounded-full border flex items-center justify-center', i === index ? 'border-slate-900 dark:border-[#c8e558]' : done ? 'border-[#c8e558] bg-[#c8e558]' : 'border-slate-300 dark:border-white/20')}
+                  >
+                    {done ? <Check className="w-3 h-3 text-slate-900" strokeWidth={3} /> : i === index ? <span className="w-[7px] h-[7px] rounded-full bg-slate-900 dark:bg-[#c8e558]" /> : null}
+                  </span>
+                  <button
+                    type="button" disabled={i > furthest || i === index || busy} onClick={() => { setError(null); goTo(s); }} aria-current={i === index ? 'step' : undefined}
+                    className={cn('block text-left text-[14px] leading-6 disabled:cursor-default', i === index ? 'font-semibold' : done ? 'font-medium text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white' : 'text-slate-400 dark:text-gray-500')}
+                  >
+                    {STEP_NAMES[s]}
+                  </button>
+                  {done && answers[s] && <p className="text-[12.5px] leading-snug text-slate-500 dark:text-gray-400 break-words">{answers[s]}</p>}
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+
+        <main className="pt-7 md:pt-12 flex flex-col min-w-0">
+          <motion.div key={step} initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="flex-1">
+            {StepBody()}
           </motion.div>
-        </AnimatePresence>
 
-        {displayedError && (
-          <div
-            role="alert"
-            className="mt-6 flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3.5 py-2.5 text-[13px] text-rose-700 dark:text-rose-300"
-          >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{displayedError}</span>
-          </div>
-        )}
-
-        {/* ── Footer nav ─────────────────────────────────────────────────────── */}
-        <div className="flex items-center justify-between gap-4 pt-10 mt-auto">
-          <button
-            onClick={goBack}
-            disabled={index === 0}
-            className="group inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-0 disabled:pointer-events-none transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" strokeWidth={2.25} />
-            Back
-          </button>
-
-          {step.key !== 'target' && (
-            <div className="flex items-center gap-4">
-              {!isEditMode && (
-                <button
-                  onClick={skipAll}
-                  className="text-[13px] font-medium text-slate-400 dark:text-gray-500 hover:text-slate-700 dark:hover:text-gray-300 transition-colors"
-                >
-                  Skip for now
-                </button>
-              )}
-              {step.key !== 'welcome' && (
-                <PrimaryButton onClick={() => goNext()}>
-                  {index >= total - 1 ? (saveError ? 'Retry save' : isEditMode ? 'Save changes' : 'Finish') : 'Continue'}
-                </PrimaryButton>
-              )}
+          {error && (
+            <div role="alert" className="mt-6 flex items-start gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3.5 py-2.5 text-[14px] text-rose-700 dark:text-rose-300">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
+              <span>{error}</span>
             </div>
           )}
-        </div>
+
+          {(step !== 'exam' || config) && (
+            <div className="sticky bottom-0 mt-8 -mx-5 sm:mx-0 px-5 sm:px-0 py-4 bg-white/95 dark:bg-[#0b0b0c]/95 border-t border-slate-100 dark:border-white/[0.07] flex items-center justify-between gap-4">
+              {index > 0 ? (
+                <button type="button" disabled={busy} onClick={() => { setError(null); goTo(steps[index - 1]); }} className="inline-flex items-center gap-1.5 h-11 pr-3 text-[14px] font-medium text-slate-500 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors">
+                  <ArrowLeft className="w-4 h-4" aria-hidden />Back
+                </button>
+              ) : <span />}
+              <PrimaryButton onClick={() => void next()} busy={busy}>
+                {busy ? 'Saving' : isLast ? (isEditMode ? 'Save changes' : 'Finish setup') : 'Continue'}
+              </PrimaryButton>
+            </div>
+          )}
+        </main>
       </div>
     </div>
   );
-}
 
-// ─── Step content ─────────────────────────────────────────────────────────────
-
-interface StepContentProps {
-  step: StepDef;
-  profile: LearningProfile;
-  firstName: string;
-  patch: (p: Partial<LearningProfile>) => void;
-  choose: (p: Partial<LearningProfile>) => void;
-  goNext: (extra?: Partial<LearningProfile>) => void;
-  userId?: string;
-}
-
-function StepContent({ step, profile, firstName, patch, choose, goNext, userId }: StepContentProps) {
-  switch (step.key) {
-    case 'welcome':
+  // A plain function call, not a component, so typing in a field never remounts it.
+  function StepBody() {
+    if (step === 'exam') {
       return (
-        <div className="flex-1 flex flex-col items-center justify-center text-center">
-          <span
-            className="w-14 h-14 rounded-2xl flex items-center justify-center mb-7"
-            style={{ backgroundColor: ACCENT }}
+        <Question ref={heading} title={isEditMode || !firstName ? 'What are you preparing for?' : <><Underline>Welcome, {firstName}.</Underline><br />What are you preparing for?</>} help="Your subjects, questions and plan all follow from this.">
+          <ExamPicker catalogue={exam.catalogue.data!} selectedId={draft.examId} busyId={exam.busyExam} onPick={(e) => void pickExam(e)} />
+        </Question>
+      );
+    }
+    if (!config) {
+      return exam.configFailed
+        ? <Question ref={heading} title="We couldn’t load this exam" help="Check your connection and try again."><PrimaryButton onClick={exam.retryConfig}>Try again</PrimaryButton></Question>
+        : <p role="status" className="inline-flex items-center gap-2.5 text-[15px] text-slate-500"><Loader2 className="w-4 h-4 animate-spin" aria-hidden />Loading your exam</p>;
+    }
+    const sel = draft.examSelections ?? {};
+    switch (step) {
+      case 'details':
+        return (
+          <Question ref={heading} title={config.examId === 'SCHOOL' ? 'Tell us about your class' : `Which part of ${config.shortName}?`} help="So you only see what is in your own paper." notice={exam.notice}>
+            <StructureFields config={config} selections={sel} onChange={(k, v) => { setError(null); exam.answer(k, v); }} />
+            <ExamPattern config={config} selections={sel} />
+          </Question>
+        );
+      case 'subjects':
+        return (
+          <Question
+            ref={heading} title={`Your ${config.shortName} subjects`} notice={exam.notice}
+            help={config.assessment.enabled ? 'The starting check asks only about the subjects ticked here. Untick any you don’t want to prepare.' : 'Your practice and plan follow the subjects ticked here.'}
           >
-            <Sparkles className="w-7 h-7 text-slate-900" strokeWidth={1.9} />
-          </span>
-
-          <h1 className="text-[32px] sm:text-[38px] leading-[1.1] font-semibold tracking-[-0.03em]">
-            Welcome, <Underline>{firstName}</Underline>
-          </h1>
-          <p className="mt-5 text-[15.5px] sm:text-[16.5px] leading-relaxed text-slate-500 dark:text-gray-400 max-w-[26rem]">
-            Let&rsquo;s build your personal AI study companion — one that understands exactly what
-            you&rsquo;re working toward. This takes less than two minutes.
-          </p>
-
-          <div className="mt-9">
-            <PrimaryButton onClick={() => goNext()} size="lg">
-              Let&rsquo;s begin
-            </PrimaryButton>
-          </div>
-        </div>
-      );
-
-    case 'goal':
-      return (
-        <Prompt icon={Compass} eyebrow="Your goal" title="What are you preparing for?" subtitle="This shapes everything — pick your primary goal.">
-          <div className="space-y-6">
-            {GOAL_GROUPS.map((group) => (
-              <div key={group.label}>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.13em] text-slate-400 dark:text-gray-500 mb-2.5">
-                  {group.label}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {group.options.map((g) => (
-                    <Chip
-                      key={g}
-                      label={g}
-                      selected={profile.goal === g}
-                      onClick={() => {
-                        const stream = autoStream(g) || undefined;
-                        choose({ goal: g, targetExam: g, stream, subjects: suggestedSubjects(g, stream) });
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Prompt>
-      );
-
-    case 'board':
-      return (
-        <Prompt icon={BookOpen} eyebrow="Your syllabus" title="Which syllabus do you follow?" subtitle="We'll ground answers in your board's curriculum.">
-          <ChoiceGrid options={BOARDS} value={profile.board} onSelect={(v) => choose({ board: v })} />
-        </Prompt>
-      );
-
-    case 'stream':
-      return (
-        <Prompt icon={Layers} eyebrow="Your stream" title="Which stream?" subtitle="Pick the stream you're studying.">
-          <ChoiceGrid options={STREAMS} value={profile.stream} onSelect={(v) => choose({ stream: v, subjects: suggestedSubjects(profile.goal, v) })} />
-        </Prompt>
-      );
-
-    case 'subjects':
-      return (
-        <Prompt icon={BookOpen} eyebrow="Your subjects" title="Which subjects?" subtitle="Choose all that apply — you can change these later.">
-          <MultiGrid
-            options={SUBJECTS}
-            values={profile.subjects || []}
-            onToggle={(v) => patch({ subjects: toggle(profile.subjects, v) })}
-          />
-        </Prompt>
-      );
-
-    case 'level':
-      return (
-        <Prompt icon={TargetIcon} eyebrow="Your level" title="Where are you right now?" subtitle="So the tutor pitches explanations at the right level.">
-          <div className="grid gap-2.5">
-            {LEVELS.map((l) => (
-              <BigOption
-                key={l.value}
-                title={l.label}
-                hint={l.hint}
-                selected={profile.preparationLevel === l.value}
-                onClick={() => choose({ preparationLevel: l.value })}
-              />
-            ))}
-          </div>
-        </Prompt>
-      );
-
-    case 'target':
-      return (
-        <Prompt icon={TargetIcon} eyebrow="Your target" title="What's the target?" subtitle="Give us something concrete to chase.">
-          {/* Structured capture replacing the previous free-text field. That field stored strings
-              like "95%" or "AIR under 500" — real intent, but unparseable, which is precisely why
-              the mentor could never say how far the student was from their goal. Persisted through
-              the backend (which owns validation and provenance), never written directly. */}
-          {userId ? (
-            <GoalCapture
-              userId={userId}
-              examId={profile.targetExam || profile.goal}
-              examCycle={profile.targetYear}
-              onSaved={() => goNext()}
-              onSkip={() => goNext()}
-            />
-          ) : (
-            <p className="text-[13px] text-slate-500 dark:text-gray-400">
-              Sign-in is still initialising — one moment.
-            </p>
-          )}
-        </Prompt>
-      );
-
-    case 'studyTime':
-      return (
-        <Prompt icon={Clock} eyebrow="Your time" title="How much time can you study daily?" subtitle="We'll size your roadmap to fit your day.">
-          <div className="flex flex-wrap gap-2.5">
-            {STUDY_TIMES.map((s) => (
-              <PillOption
-                key={s.value}
-                label={s.label}
-                selected={profile.dailyStudyHours === s.value}
-                onClick={() => choose({ dailyStudyHours: s.value })}
-              />
-            ))}
-          </div>
-        </Prompt>
-      );
-
-    case 'style':
-      return (
-        <Prompt icon={Palette} eyebrow="How you learn" title="How do you learn best?" subtitle="Pick a few — the tutor will lean on these formats.">
-          <MultiGrid
-            options={LEARNING_STYLES}
-            values={profile.learningStyles || []}
-            onToggle={(v) => patch({ learningStyles: toggle(profile.learningStyles, v) })}
-          />
-        </Prompt>
-      );
-
-    case 'language':
-      return (
-        <Prompt icon={Languages} eyebrow="Your language" title="Preferred language?" subtitle="Your tutor will teach in the language you're most comfortable with.">
-          <ChoiceGrid options={LANGUAGES} value={profile.preferredLanguage} onSelect={(v) => choose({ preferredLanguage: v })} />
-        </Prompt>
-      );
-
-    default:
-      return null;
+            <SubjectPicker config={config} selections={sel} picked={draft.subjects ?? []} onToggle={(n) => { setError(null); exam.toggleSubject(n); }} />
+            {!config.structure.fields.length && <ExamPattern config={config} selections={sel} />}
+          </Question>
+        );
+      case 'level':
+        return (
+          <Question ref={heading} title="Where would you say you are?" help={config.assessment.enabled ? 'Your own view, not a score. It only sets how hard the first question is. After that your answers decide.' : 'Your own view. The tutor starts its explanations here.'}>
+            <LevelPicker value={draft.preparationLevel} onPick={(v) => { setError(null); exam.patch({ preparationLevel: v }); void next({ ...draft, preparationLevel: v }, true); }} />
+          </Question>
+        );
+      case 'target':
+        return (
+          <Question ref={heading} title="Do you have a target?" help="Optional. Leave it empty if you are not sure, and add it later in Settings.">
+            <TargetFields config={config} draft={exam.target} year={draft.targetYear} error={error} onDraft={(t) => { setError(null); exam.setTarget(t); }} onYear={(y) => exam.patch({ targetYear: y })} />
+          </Question>
+        );
+      default:
+        return (
+          <Question ref={heading} title="How do you like to study?" help="All optional, and you can change any of it in Settings.">
+            <PreferenceFields profile={draft} onChange={exam.patch} />
+          </Question>
+        );
+    }
   }
 }
 
-// ─── Generation screen ─────────────────────────────────────────────────────────
-
-function GenerationScreen({ genStep, firstName }: { genStep: number; firstName: string }) {
-  const reduced = useReducedMotion();
-
+function Question({ title, help, notice, children, ref }: { title: ReactNode; help: string; notice?: string | null; children: ReactNode; ref?: React.Ref<HTMLHeadingElement> }) {
   return (
-    <div className="min-h-screen w-full bg-white dark:bg-[#0b0b0c] flex flex-col items-center justify-center px-6 text-center">
-      <span
-        className="w-14 h-14 rounded-2xl flex items-center justify-center mb-8"
-        style={{ backgroundColor: ACCENT }}
-      >
-        <Sparkles className="w-7 h-7 text-slate-900" strokeWidth={1.9} />
-      </span>
-
-      <h2 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.03em] leading-[1.15] text-slate-900 dark:text-white">
-        Setting up your AI mentor, {firstName}
-      </h2>
-
-      <div className="mt-3 h-6">
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={genStep}
-            initial={reduced ? false : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduced ? undefined : { opacity: 0, y: -6 }}
-            transition={{ duration: 0.3, ease: EASE }}
-            className="text-[15px] text-slate-500 dark:text-gray-400"
-          >
-            {GEN_MESSAGES[genStep]}
-          </motion.p>
-        </AnimatePresence>
-      </div>
-
-      {/* Indeterminate sweep rather than a spinner — matches the progress bar it replaces. */}
-      <div className="mt-8 w-[200px] h-1 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
-        <motion.div
-          className="h-full w-1/3 rounded-full"
-          style={{ backgroundColor: ACCENT }}
-          animate={reduced ? { x: 0 } : { x: ['-100%', '300%'] }}
-          transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-        />
-      </div>
-    </div>
+    <section>
+      <h1 ref={ref} tabIndex={-1} className="text-[27px] sm:text-[32px] leading-[1.18] font-semibold tracking-[-0.03em] outline-none">{title}</h1>
+      <p className="mt-3 max-w-[34rem] text-[15.5px] leading-relaxed text-slate-500 dark:text-gray-400">{help}</p>
+      {notice && <p role="status" className="mt-5 border-l-2 pl-3.5 text-[14px] leading-relaxed text-slate-700 dark:text-gray-200" style={{ borderColor: ACCENT }}>{notice}</p>}
+      <div className="mt-7">{children}</div>
+    </section>
   );
 }
 
-// ─── Small building blocks ──────────────────────────────────────────────────────
+function SaveNote({ state, onRetry }: { state: 'idle' | 'saving' | 'saved' | 'failed'; onRetry: () => void }) {
+  if (state === 'idle') return null;
+  if (state === 'failed') return <button type="button" onClick={onRetry} className="font-medium text-rose-600 dark:text-rose-400 underline underline-offset-2">Not saved. Retry</button>;
+  return <span role="status" className="text-slate-400 dark:text-gray-500">{state === 'saving' ? 'Saving' : 'Saved'}</span>;
+}
 
-/** The hand-drawn arc from the landing hero and the auth footer — the brand's one flourish. */
+const Centered = ({ children }: { children: ReactNode }) => (
+  <div className="min-h-screen bg-white dark:bg-[#0b0b0c] text-slate-900 dark:text-white flex items-center justify-center px-6"><div className="max-w-[26rem]">{children}</div></div>
+);
+
+/** The hand-drawn arc from the landing hero. */
 function Underline({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
   return (
-    <span className="relative inline-block whitespace-nowrap">
+    <span className="relative inline-block">
       {children}
-      <svg
-        className="absolute -bottom-1 left-0 w-full overflow-visible pointer-events-none"
-        height="11"
-        viewBox="0 0 100 11"
-        preserveAspectRatio="none"
-        fill="none"
-        aria-hidden
-      >
-        <motion.path
-          d="M1.5 5C18 8.8 44 9.6 98.5 2.6"
-          stroke={ACCENT}
-          strokeWidth="3"
-          strokeLinecap="round"
-          initial={reduced ? false : { pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: reduced ? 0 : 0.7, ease: EASE, delay: reduced ? 0 : 0.35 }}
-        />
+      <svg className="absolute -bottom-1 left-0 w-full overflow-visible pointer-events-none" height="9" viewBox="0 0 100 11" preserveAspectRatio="none" fill="none" aria-hidden>
+        <motion.path d="M1.5 5C18 8.8 44 9.6 98.5 2.6" stroke={ACCENT} strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: reduced ? 0 : 0.7, ease: EASE, delay: reduced ? 0 : 0.3 }} />
       </svg>
     </span>
   );
 }
 
-/**
- * Primary action. Lime with a slate-900 label — white on this lime is ~1.7:1, so the dark
- * label is a contrast requirement rather than a style choice.
- */
-function PrimaryButton({
-  children,
-  onClick,
-  size = 'md',
-}: {
-  children: ReactNode;
-  onClick: () => void;
-  size?: 'md' | 'lg';
-}) {
+function PrimaryButton({ children, onClick, busy }: { children: ReactNode; onClick: () => void; busy?: boolean }) {
   return (
-    <button
-      onClick={onClick}
-      className={[
-        'group inline-flex items-center justify-center gap-2 rounded-xl bg-[#c8e558] hover:bg-[#bcd94c] active:bg-[#b0cd40] text-slate-900 font-semibold transition-colors',
-        size === 'lg' ? 'h-12 px-6 text-[14.5px]' : 'h-11 px-5 text-[14px]',
-      ].join(' ')}
-    >
+    <button type="button" onClick={onClick} disabled={busy} className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#c8e558] hover:bg-[#bcd94c] active:bg-[#b0cd40] disabled:opacity-70 text-slate-900 text-[14.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#8FAE2B] dark:focus-visible:ring-offset-[#0b0b0c]">
       {children}
-      <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" strokeWidth={2.25} />
+      {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <ArrowRight className="w-4 h-4" strokeWidth={2.25} aria-hidden />}
     </button>
   );
-}
-
-function Prompt({
-  icon: Icon,
-  eyebrow,
-  title,
-  subtitle,
-  children,
-}: {
-  icon: React.ElementType;
-  eyebrow: string;
-  title: string;
-  subtitle: string;
-  children: ReactNode;
-}) {
-  return (
-    <div>
-      {/* Inverted slate tile — the same icon treatment the landing capability cards use. */}
-      <span className="inline-flex w-10 h-10 rounded-xl bg-slate-900 dark:bg-white items-center justify-center">
-        <Icon className="w-[18px] h-[18px] text-white dark:text-slate-900" strokeWidth={1.9} />
-      </span>
-
-      <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.13em] text-slate-500 dark:text-gray-400">
-        {eyebrow}
-      </p>
-      <h2 className="mt-2.5 text-[26px] sm:text-[30px] leading-[1.12] font-semibold tracking-[-0.03em]">
-        {title}
-      </h2>
-      <p className="mt-3 mb-8 text-[15px] leading-relaxed text-slate-500 dark:text-gray-400">
-        {subtitle}
-      </p>
-
-      {children}
-    </div>
-  );
-}
-
-/** Shared selected/unselected treatment, so every control type stays in step. */
-const selectedCls = 'border-[#c8e558] bg-[#c8e558]/[0.09] ring-1 ring-[#c8e558]/40 text-slate-900 dark:text-white';
-const restCls =
-  'border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-slate-700 dark:text-gray-200 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50 dark:hover:bg-white/[0.07]';
-
-function Chip({ label, selected, onClick }: { label: string; selected?: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={selected}
-      className={[
-        'px-3.5 py-2 rounded-lg text-[13px] font-medium border transition-colors',
-        selected ? selectedCls : restCls,
-      ].join(' ')}
-    >
-      {label}
-    </button>
-  );
-}
-
-function PillOption({ label, selected, onClick }: { label: string; selected?: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={selected}
-      className={[
-        'h-11 px-5 rounded-xl text-[14px] font-semibold border transition-colors',
-        selected ? selectedCls : restCls,
-      ].join(' ')}
-    >
-      {label}
-    </button>
-  );
-}
-
-function ChoiceGrid({ options, value, onSelect }: { options: string[]; value?: string; onSelect: (v: string) => void }) {
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-      {options.map((o) => (
-        <button
-          key={o}
-          onClick={() => onSelect(o)}
-          aria-pressed={value === o}
-          className={[
-            'px-4 py-3 rounded-xl text-[14px] font-semibold border text-left transition-colors',
-            value === o ? selectedCls : restCls,
-          ].join(' ')}
-        >
-          {o}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function MultiGrid({ options, values, onToggle }: { options: string[]; values: string[]; onToggle: (v: string) => void }) {
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-      {options.map((o) => {
-        const on = values.includes(o);
-        return (
-          <button
-            key={o}
-            onClick={() => onToggle(o)}
-            aria-pressed={on}
-            className={[
-              'flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-[13.5px] font-medium border text-left transition-colors',
-              on ? selectedCls : restCls,
-            ].join(' ')}
-          >
-            <span
-              className={[
-                'w-4 h-4 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors',
-                on ? 'bg-[#c8e558] border-[#c8e558]' : 'border-slate-300 dark:border-white/25',
-              ].join(' ')}
-              aria-hidden
-            >
-              {on && <Check className="w-3 h-3 text-slate-900" strokeWidth={3} />}
-            </span>
-            {o}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function BigOption({ title, hint, selected, onClick }: { title: string; hint: string; selected?: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={selected}
-      className={[
-        'w-full text-left px-4 py-3.5 rounded-xl border transition-colors',
-        selected ? selectedCls : restCls,
-      ].join(' ')}
-    >
-      <div className="text-[15px] font-semibold text-slate-900 dark:text-white">{title}</div>
-      <div className="text-[12.5px] text-slate-500 dark:text-gray-400 mt-0.5">{hint}</div>
-    </button>
-  );
-}
-
-function toggle(arr: string[] | undefined, v: string): string[] {
-  const set = new Set(arr || []);
-  if (set.has(v)) set.delete(v); else set.add(v);
-  return Array.from(set);
 }

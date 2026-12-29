@@ -4,7 +4,6 @@ import {
   Sparkles,
   BookOpen,
   ArrowRight,
-  Flame,
   BrainCircuit,
   Compass,
   Cpu,
@@ -280,7 +279,7 @@ export function SyllabusRevisionHub({ selectedExam }: SyllabusRevisionHubProps) 
     selectedExam === 'SSC JE' ||
     selectedExam?.toLowerCase().includes('imd') ||
     selectedExam?.toLowerCase().includes('scientific assistant') ||
-    selectedExam?.toLowerCase().includes('je');
+    /\bje\b/i.test(selectedExam ?? '');
 
   if (!isRelevantExam) return null;
 
@@ -348,10 +347,6 @@ Let's begin!`;
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/50">
-              <Flame className="w-3 h-3 text-rose-500 animate-pulse" />
-              CBT Window: Nov 2 – Nov 6 (30 Days Left)
-            </span>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">
               <Sparkles className="w-3 h-3 text-indigo-500" />
               Authentic Syllabus Tutor

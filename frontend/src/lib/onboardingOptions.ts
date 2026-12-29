@@ -1,8 +1,7 @@
 /**
- * Single source of truth for the student onboarding / learning profile — the option lists, the
- * profile shape, the small derivation helpers (stream auto-selection, which steps apply), and the
- * completion-percentage calc. Shared by the onboarding wizard, the Settings > Learning Profile
- * editor, and the dashboard profile card so they never drift.
+ * The learning profile's shape, the choices that are the same for every exam, and the completion
+ * percentage. Anything that depends on the exam comes from the server's exam configuration
+ * (lib/examConfig.ts). GOAL_GROUPS, BOARDS and SUBJECTS are the teacher screens' own lists.
  */
 
 export type PreparationLevel = 'beginner' | 'intermediate' | 'advanced';
@@ -10,6 +9,11 @@ export type PreparationLevel = 'beginner' | 'intermediate' | 'advanced';
 export interface LearningProfile {
   /** Primary goal — an exam ("NEET") or a class ("Class 10"). */
   goal?: string;
+  /** The exam in the central configuration (/exam-config), and the student's answers about it. */
+  examId?: string;
+  examSelections?: Record<string, string>;
+  /** Those answers in words, written by the server: "Tier II · Most posts". */
+  examDetail?: string;
   /** Mirrored from goal by the backend for legacy checks. */
   targetExam?: string;
   board?: string;
@@ -19,6 +23,7 @@ export interface LearningProfile {
   preparationLevel?: PreparationLevel;
   /** Concrete aspiration, e.g. "650+ marks", "AIR under 1000". */
   target?: string;
+  targetKind?: string;
   /** Hours per day (0.5 = 30 min). */
   dailyStudyHours?: number;
   learningStyles?: string[];
@@ -27,6 +32,10 @@ export interface LearningProfile {
   weakAreas?: string[];
   onboardedAt?: string;
   isComplete?: boolean;
+  /** The result of the starting check, written by the server. */
+  baselineSummary?: {
+    examId?: string; completedAt?: number; assessedLevel?: 'foundation' | 'developing' | 'strong' | null; evidence?: 'low' | 'moderate' | 'high'; accuracyPct?: number | null;
+  };
   hasCelebratedOnboarding?: boolean;
 }
 
@@ -42,13 +51,9 @@ export const GOAL_GROUPS: { label: string; options: string[] }[] = [
   { label: 'Other (Planned)', options: ['GATE', 'Olympiads', 'Foundation', 'College', 'Other'] },
 ];
 
-export const TARGET_YEARS = ['2026', '2027', '2028', '2029'];
-
 export const GOALS: string[] = GOAL_GROUPS.flatMap((g) => g.options);
 
 export const BOARDS = ['CBSE', 'ICSE', 'State Board', 'IB', 'Cambridge', 'Other'];
-
-export const STREAMS = ['PCB (Physics, Chemistry, Biology)', 'PCM (Physics, Chemistry, Maths)', 'Science', 'Commerce', 'Arts'];
 
 export const SUBJECTS = [
   'Physics', 'Chemistry', 'Biology', 'Mathematics',
@@ -58,14 +63,9 @@ export const SUBJECTS = [
 ];
 
 export const LEVELS: { value: PreparationLevel; label: string; hint: string }[] = [
-  { value: 'beginner', label: 'Beginner', hint: 'Just starting out — build from the ground up' },
-  { value: 'intermediate', label: 'Intermediate', hint: 'Know the basics — need practice & revision' },
-  { value: 'advanced', label: 'Advanced', hint: 'Strong grasp — aiming for mastery' },
-];
-
-export const TARGET_SUGGESTIONS = [
-  'Score above 95%', 'Crack the exam', 'AIR under 1000', 'Pass board exams',
-  'Improve fundamentals', 'Daily learning habit', 'School homework help', 'Competitive preparation',
+  { value: 'beginner', label: 'Beginner', hint: 'Most of this is new to me' },
+  { value: 'intermediate', label: 'Intermediate', hint: 'I know the basics and need practice' },
+  { value: 'advanced', label: 'Advanced', hint: 'I have covered most of it and want to sharpen' },
 ];
 
 export const STUDY_TIMES: { value: number; label: string }[] = [
@@ -76,68 +76,18 @@ export const STUDY_TIMES: { value: number; label: string }[] = [
   { value: 4, label: '4+ hours' },
 ];
 
-export const LEARNING_STYLES = [
-  'Visual explanations', 'Diagrams', 'Animations', 'Videos', 'AI Tutor', 'Mind Maps',
-  'Flashcards', 'Practice Questions', 'MCQs', 'Revision Notes', 'Podcasts', 'Mixed',
-];
+/** Only choices that change how the tutor writes an explanation. */
+export const LEARNING_STYLES = ['Step by step', 'Worked examples', 'Real-life examples', 'Diagrams and tables', 'Short summaries', 'Practice questions'];
 
 export const LANGUAGES = ['English', 'Hindi', 'Bilingual'];
 
-// ─── Derivation helpers ──────────────────────────────────────────────────────
-
-/** NEET implies PCB and JEE implies PCM — auto-derive so the student doesn't pick a stream twice. */
-export function autoStream(goal?: string): string | null {
-  if (!goal) return null;
-  if (goal === 'NEET') return 'PCB (Physics, Chemistry, Biology)';
-  if (goal === 'JEE Main' || goal === 'JEE Advanced') return 'PCM (Physics, Chemistry, Maths)';
-  return null;
-}
-
-/** Streams apply to Class 11+/college/CUET, and only when not already auto-derived by the goal. */
-export function showStreamStep(goal?: string): boolean {
-  if (!goal || autoStream(goal)) return false;
-  return ['Class 11', 'Class 12', 'CUET', 'College'].includes(goal);
-}
-
-/** Reasonable default subjects for a goal, so the Subjects step starts pre-filled (still editable). */
-export function suggestedSubjects(goal?: string, stream?: string): string[] {
-  const g = (goal || '').toLowerCase();
-  if (g.includes('neet')) return ['Physics', 'Chemistry', 'Biology'];
-  if (g.includes('jee')) return ['Physics', 'Chemistry', 'Mathematics'];
-  if (g.includes('ssc') || g.includes('rrb') || g.includes('ntpc')) return ['Quantitative Aptitude', 'Reasoning', 'English', 'General Knowledge'];
-  if (g.includes('ibps') || g.includes('sbi') || g.includes('rbi') || g.includes('bank')) return ['Quantitative Aptitude', 'Reasoning', 'English', 'General Knowledge'];
-  if (g.includes('upsc') || g.includes('bpsc') || g.includes('psc')) return ['History', 'Geography', 'Political Science', 'Economics', 'General Knowledge'];
-  const s = stream || '';
-  if (s.startsWith('PCB')) return ['Physics', 'Chemistry', 'Biology'];
-  if (s.startsWith('PCM')) return ['Physics', 'Chemistry', 'Mathematics'];
-  if (s.startsWith('Science')) return ['Physics', 'Chemistry', 'Mathematics', 'Biology'];
-  if (s.startsWith('Commerce')) return ['Accountancy', 'Business Studies', 'Economics', 'Mathematics'];
-  if (s.startsWith('Arts')) return ['History', 'Geography', 'Political Science', 'Economics'];
-  return [];
-}
-
-/** Relevant subject options filtered by selected exam so NEET students never see Accountancy, etc. */
-export function subjectsForGoal(goal?: string, stream?: string): string[] {
-  const g = (goal || '').toLowerCase();
-  if (g.includes('neet')) return ['Biology', 'Physics', 'Chemistry'];
-  if (g.includes('jee')) return ['Physics', 'Chemistry', 'Mathematics'];
-  if (g.includes('ssc') || g.includes('rrb') || g.includes('ntpc') || g.includes('ibps') || g.includes('sbi') || g.includes('rbi')) {
-    return ['Quantitative Aptitude', 'Reasoning', 'English', 'General Knowledge', 'Hindi', 'Computer Science'];
-  }
-  if (g.includes('upsc') || g.includes('bpsc') || g.includes('psc')) {
-    return ['History', 'Geography', 'Political Science', 'Economics', 'General Knowledge', 'English', 'Hindi', 'Reasoning'];
-  }
-  if (stream?.startsWith('PCB')) return ['Biology', 'Physics', 'Chemistry', 'English'];
-  if (stream?.startsWith('PCM')) return ['Physics', 'Chemistry', 'Mathematics', 'Computer Science', 'English'];
-  return SUBJECTS;
-}
-
 // ─── Completion ──────────────────────────────────────────────────────────────
 
-/** The fields that make up a "complete" learning profile, weighted equally. */
-const COMPLETION_FIELDS: (keyof LearningProfile)[] = [
-  'goal', 'board', 'subjects', 'preparationLevel', 'target', 'dailyStudyHours', 'learningStyles', 'preferredLanguage',
-];
+/**
+ * What makes a profile complete. Only things every student has: a board belongs to school students
+ * and a target is optional, so neither can hold the number below 100.
+ */
+const COMPLETION_FIELDS: (keyof LearningProfile)[] = ['goal', 'subjects', 'preparationLevel', 'dailyStudyHours', 'learningStyles', 'preferredLanguage'];
 
 function isFilled(value: unknown): boolean {
   if (value == null) return false;
